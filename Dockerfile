@@ -13,9 +13,8 @@ RUN npm install --global npm@10.9.4
 
 FROM node AS web
 WORKDIR /src/frontend/web
-COPY frontend/web/package.json frontend/web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
 COPY frontend/web/ ./
+RUN npm ci --no-audit --no-fund
 RUN NODE_OPTIONS=--max-old-space-size=4096 npm run generate
 
 FROM node AS admin
