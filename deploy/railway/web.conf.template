@@ -1,0 +1,49 @@
+resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+resolver_timeout 5s;
+
+upstream aid_api {
+    zone aid_api 64k;
+    server ${AID_API_HOST}:8080 resolve;
+}
+upstream aid_admin {
+    zone aid_admin 64k;
+    server ${AID_ADMIN_HOST}:8000 resolve;
+}
+
+map $http_x_forwarded_proto $aid_scheme {
+    default $scheme;
+    https https;
+}
+map $aid_scheme $aid_port {
+    default 80;
+    https 443;
+}
+
+server {
+    listen 8000;
+    listen [::]:8000;
+    server_name _;
+    absolute_redirect off;
+    root /var/www/aid;
+    index index.html;
+    include /etc/nginx/aid-public.inc;
+
+    location = /healthz {
+        access_log off;
+        proxy_pass http://aid_api/captchaImage;
+    }
+    location = /admin { return 302 /admin/; }
+    location ^~ /admin/ {
+        proxy_pass http://aid_admin;
+    }
+    location /prod-api/ {
+        proxy_pass http://aid_api/;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $aid_scheme;
+        proxy_set_header X-Forwarded-Port $aid_port;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;
+    }
+    location /_next/ { try_files $uri =404; }
+    location / { try_files $uri $uri/ @aid_public_page; }
+}

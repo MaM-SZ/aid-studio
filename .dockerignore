@@ -21,6 +21,10 @@
 !deploy/railway/
 !deploy/railway/nginx.conf
 !deploy/railway/supervisor.conf
+!deploy/railway/admin.conf
+!deploy/railway/web.conf.template
+!deploy/railway/render-public-config.sh
+!deploy/railway/start-api.sh
 **/target
 **/node_modules
 **/dist
