@@ -7,7 +7,7 @@ import { message } from 'antd'
 import type { GlobalSettingData } from '@/types'
 import type { StudioCanvasNode } from '@/types/studio'
 import { useCreationStore } from '@/stores/creation'
-import { useStudioUiStore } from '@/stores/studioUi'
+import { useStudioComposerStore } from './studioComposerStoreContext'
 import { StyleLibraryMorePanel } from '@/components/steps/global-setting/StyleLibraryMorePanel'
 import { useGlobalSettingStyleLibrary } from '@/components/steps/global-setting/useGlobalSettingStyleLibrary'
 import { StudioComposerChip } from './StudioComposerChip'
@@ -19,6 +19,7 @@ import '@/components/steps/global-setting/global-setting.css'
 type SelectedStyle = NonNullable<GlobalSettingData['selectedStyle']>
 
 export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
+  const composerStore = useStudioComposerStore()
   const [open, setOpen] = useState(false)
   const { rendered } = useStudioPanelPresence(open)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -53,7 +54,7 @@ export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
           open={open}
           selectedStyle={selectedStyle}
           onSelect={(style) => {
-            useStudioUiStore.getState().updateNodeData(node.id, {
+            composerStore.getState().updateNodeData(node.id, {
               generationOptions: {
                 ...options,
                 styleId: style.id,

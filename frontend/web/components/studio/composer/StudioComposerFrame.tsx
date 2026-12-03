@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CompressOutlined, ExpandAltOutlined, SlidersOutlined } from '@ant-design/icons'
 import { Tooltip, message } from 'antd'
 import { useBillingQuote } from '@/hooks/useBillingQuote'
@@ -13,7 +13,8 @@ import { canvasComposerInputFeedback } from '@/utils/studio/canvasComposerInputF
 import type { CanvasQuoteState } from '@/hooks/studio/useCanvasQuote'
 import { requestCanvasImageQuote, useCanvasImageQuote } from '@/hooks/studio/useCanvasImageQuote'
 import type { UserImageGenerationRequest } from '@/types/generation-api'
-import { useStudioUiStore } from '@/stores/studioUi'
+import { useStore } from 'zustand'
+import { StudioComposerDraftContext, useStudioComposerStore } from './studioComposerStoreContext'
 import { markStudioQuoteReferences } from '@/stores/studioQuoteReferenceIssues'
 import type { BillingQuoteRequest, BillingQuoteVO, UserModelListItem } from '@/types/business-api'
 import type { StudioCanvasNode, StudioComposerRef } from '@/types/studio'
@@ -130,6 +131,8 @@ export function StudioComposerFrame({
   cameraLibrary?: boolean
   attachmentControl?: ReactNode
 }) {
+  const standalone = useContext(StudioComposerDraftContext) !== null
+  const composerStore = useStudioComposerStore()
   const canvasRuntime = useCanvasProjectRuntime()
   const presentation = useStudioComposerPresentation()
   const [rejectedInput, setRejectedInput] = useState<{ node: string; model?: string; capability?: string | null; prompt: string; message: string } | null>(null)
@@ -172,10 +175,10 @@ export function StudioComposerFrame({
     panel.scrollIntoView({ block: 'nearest' })
     panel.querySelector<HTMLButtonElement>('[role="switch"]')?.focus({ preventScroll: true })
   }, [advancedOpen, presentation?.expandOnly])
-  const updateNodeData = useStudioUiStore((state) => state.updateNodeData)
-  const removeComposerReference = useStudioUiStore((state) => state.removeComposerReference)
-  const studioMode = useStudioUiStore((state) => state.studioMode)
-  const scopeKey = useStudioUiStore((state) => state.scopeKey)
+  const updateNodeData = useStore(composerStore, (state) => state.updateNodeData)
+  const removeComposerReference = useStore(composerStore, (state) => state.removeComposerReference)
+  const studioMode = useStore(composerStore, (state) => state.studioMode)
+  const scopeKey = useStore(composerStore, (state) => state.scopeKey)
   const voiceDraftRef = useRef<{
     nodeId: string
     scopeKey: string
@@ -186,10 +189,10 @@ export function StudioComposerFrame({
     refs: StudioComposerRef[]
   } | null>(null)
   /** 仅订上游媒体签名，避免跟整表 nodes/edges 抖动。 */
-  const upstreamSignature = useStudioUiStore((state) => (
+  const upstreamSignature = useStore(composerStore, (state) => (
     studioComposerUpstreamSignature(node.id, state.nodes, state.edges)
   ))
-  const task = useStudioUiStore((state) => state.tasks.find(
+  const task = useStore(composerStore, (state) => state.tasks.find(
     (item) => item.nodeId === node.id && (item.status === 'running' || item.status === 'queued')
   ))
   const generationBusy = Boolean(task || (studioMode === 'free' && (
@@ -198,7 +201,7 @@ export function StudioComposerFrame({
   const options = node.data.generationOptions ?? {}
   const autoLinkEnabled = isStudioAutoLinkEnabled(options)
   const richPrompt = !readOnly && (node.data.kind === 'image' || node.data.kind === 'video')
-  const showAdvanced = richPrompt
+  const showAdvanced = richPrompt && !standalone
   const useCatalogPricing = Boolean(canvasRuntime && ['text', 'image', 'video'].includes(node.data.kind))
   const localIsFree = useCatalogPricing ? Boolean(pricingModel?.isFree) : Boolean(node.data.modelIsFree)
   const modelCostCredits = useCatalogPricing ? pricingModel?.costCredits : node.data.modelCostCredits
@@ -229,7 +232,7 @@ export function StudioComposerFrame({
     ? `当前模型的提示词最多支持 ${promptLimit.toLocaleString('zh-CN')} 个字符，已输入 ${promptDraft.length.toLocaleString('zh-CN')} 个，请缩短内容。`
     : ''
   // 引用源节点变化也必须重新报价；只订阅当前引用，避免订阅整个画布节点表。
-  const quoteReferenceSignature = useStudioUiStore(state => JSON.stringify(
+  const quoteReferenceSignature = useStore(composerStore, state => JSON.stringify(
     [...new Set([...(node.data.composerRefs ?? []).flatMap(ref => ref.nodeId ? [ref.nodeId] : []), ...(node.data.imageDescribe ? [node.data.imageDescribe.sourceNodeId] : [])])]
       .map(id => { const source = state.nodes.find(item => item.id === id); return [id, source?.data.mediaUrl,
         source?.data.canvasPrimaryResourceId, source?.data.canvasResourceIds, source?.data.documentContent, source?.data.prompt] })
@@ -279,12 +282,12 @@ export function StudioComposerFrame({
   const canvasQuote = useCanvasImageQuote(canvasQuoteRequest)
   const activeQuote = quoteOverride ?? (resolveCanvasQuoteRequest ? canvasQuote : usesGenerationQuote ? ordinaryCanvasQuote : canvasRuntime ? canvasBillingQuote : billingQuote)
   const activeCanvasQuote = quoteOverride ?? (resolveCanvasQuoteRequest ? canvasQuote : usesGenerationQuote ? ordinaryCanvasQuote : canvasBillingQuote)
-  const quotedCredits = canvasRuntime
+  const quotedCredits = canvasRuntime || standalone
     ? studioCanvasQuoteCredits(activeQuote.quote)
     : billingQuoteCreditsForDisplay(activeQuote.quote)
   const referencePreparationBlocked = Boolean(referencePreparation.busy || referencePreparation.error || quoteOverride?.preparingReferences)
   const authoritativeQuote = quotedCredits != null && !referencePreparationBlocked
-  const serverQuoteExpected = Boolean(canvasRuntime && creditsVisible)
+  const serverQuoteExpected = Boolean((canvasRuntime || standalone) && creditsVisible)
   const quoteInputReason = serverQuoteExpected && !pricingLoading && activeCanvasQuote.status === 'IDLE'
     ? ordinaryQuote.error || submitDisabledReason || (node.data.kind === 'text' && !promptDraft.trim() ? '输入要求后获取报价'
       : !pricingModel && (node.data.kind === 'image' || node.data.kind === 'video') ? '请选择当前业务可用的模型'
@@ -310,7 +313,7 @@ export function StudioComposerFrame({
   }, [node.id])
 
   const commitPrompt = useCallback((value = promptDraft) => {
-    const state = useStudioUiStore.getState()
+    const state = composerStore.getState()
     const current = state.scopeKey === scopeKey ? state.nodes.find(item => item.id === node.id) : undefined
     if (!current) return
     const offsets = state.studioMode === 'free' ? promptEditorRef.current?.getMentionOffsets() : undefined
@@ -320,16 +323,16 @@ export function StudioComposerFrame({
     if (value !== current.data.prompt || composerRefs !== current.data.composerRefs) {
       updateNodeData(node.id, { prompt: value, composerRefs })
     }
-  }, [node.id, promptDraft, scopeKey, updateNodeData])
+  }, [composerStore, node.id, promptDraft, scopeKey, updateNodeData])
 
   const resolvePastedMentions = useCallback(() => {
-    const state = useStudioUiStore.getState()
+    const state = composerStore.getState()
     if (state.scopeKey !== scopeKey || !state.nodes.some(item => item.id === node.id)) return []
     return state.nodes.filter(item => item.id !== node.id && hasStudioMentionableContent(item)).map(studioNodeToComposerRef)
-  }, [node.id, scopeKey])
+  }, [composerStore, node.id, scopeKey])
 
   const savePastedMentions = useCallback((prompt: string, added: StudioComposerRef[], offsets: Map<string, number[]>) => {
-    const state = useStudioUiStore.getState()
+    const state = composerStore.getState()
     const current = state.scopeKey === scopeKey ? state.nodes.find(item => item.id === node.id) : undefined
     if (!current) return
     updateNodeData(node.id, {
@@ -338,7 +341,7 @@ export function StudioComposerFrame({
     })
     setPromptDraft(prompt, prompt)
     setMentionPanel(null)
-  }, [node.id, scopeKey, setPromptDraft, updateNodeData])
+  }, [composerStore, node.id, scopeKey, setPromptDraft, updateNodeData])
 
   const dismissMentionPanel = useCallback((mode: MentionPanelState['mode']) => {
     if (mode === 'trigger') {
@@ -355,7 +358,7 @@ export function StudioComposerFrame({
     && !generationBusy && !submitting
   const isVoiceCurrent = () => {
     const snapshot = voiceDraftRef.current
-    const state = useStudioUiStore.getState()
+    const state = composerStore.getState()
     const currentNode = state.nodes.find((item) => item.id === snapshot?.nodeId)
     return Boolean(snapshot && state.scopeKey === snapshot.scopeKey && state.studioMode === 'free'
       && state.activeNodeId === snapshot.nodeId && currentNode?.data.prompt === snapshot.expected)
@@ -427,7 +430,7 @@ export function StudioComposerFrame({
   // Stop immediately on store changes, rather than waiting for the next browser event.
   useEffect(() => {
     if (!voice.active) return
-    return useStudioUiStore.subscribe(() => {
+    return composerStore.subscribe(() => {
       if (!isVoiceCurrent()) voice.stop()
     })
     // The guard reads the fixed session identity and the live store.
@@ -438,7 +441,7 @@ export function StudioComposerFrame({
   const insertInlineMention = useCallback((base: StudioComposerRef) => {
     const editor = promptEditorRef.current
     if (!editor) return
-    const current = useStudioUiStore.getState().nodes.find(item => item.id === node.id)
+    const current = composerStore.getState().nodes.find(item => item.id === node.id)
     if (!current) return
     const appended = appendComposerRefInstance(current.data.composerRefs, {
       kind: base.kind,
@@ -462,7 +465,7 @@ export function StudioComposerFrame({
     })
     setPromptDraft(nextPrompt, nextPrompt)
     setMentionPanel(null)
-  }, [node.id, setPromptDraft, studioMode, updateNodeData])
+  }, [composerStore, node.id, setPromptDraft, studioMode, updateNodeData])
 
   const removeReference = useCallback((ref: StudioComposerRef) => {
     promptEditorRef.current?.removeMentionById(ref.id)
@@ -485,7 +488,7 @@ export function StudioComposerFrame({
       x: node.position.x + size.width / 2,
       y: node.position.y + size.height / 2
     }
-    const nodes = useStudioUiStore.getState().nodes
+    const nodes = composerStore.getState().nodes
     const liveRefs = nodes.find(item => item.id === node.id)?.data.composerRefs
     const candidates = collectStudioAutoLinkCandidates({ target: node, nodes })
     const existingRefIds = new Set((liveRefs ?? []).map((ref) => ref.id))
@@ -533,7 +536,7 @@ export function StudioComposerFrame({
     setPromptDraft(result.prompt, result.prompt)
     promptEditorRef.current?.setFromPrompt(result.prompt, nextRefs ?? [])
     return result.prompt
-  }, [node, setPromptDraft, showAdvanced, studioMode, updateNodeData])
+  }, [composerStore, node, setPromptDraft, showAdvanced, studioMode, updateNodeData])
 
   const reportRejectedLength = (length: number, limit: number) => {
     setRejectedInput({ node: node.id, model: node.data.model, capability: selectedCapability, prompt: promptDraft,
@@ -541,7 +544,7 @@ export function StudioComposerFrame({
   }
   const rejectedMessage = rejectedInput?.node === node.id && rejectedInput.model === node.data.model
     && rejectedInput.capability === selectedCapability && rejectedInput.prompt === promptDraft ? rejectedInput.message : ''
-  const generationBlockReason = !generationBusy && canvasRuntime ? canvasComposerInputFeedback({
+  const generationBlockReason = !generationBusy && (canvasRuntime || standalone) ? canvasComposerInputFeedback({
     ruleError: promptError,
     referenceError: referencePreparation.error,
     quoteError: activeQuote.error || ordinaryQuote.error,
@@ -562,7 +565,7 @@ export function StudioComposerFrame({
       activeCanvasQuote.refresh?.()
       return
     }
-    if (canvasRuntime) {
+    if (canvasRuntime || standalone) {
       const promptMaxLength = resolvePromptMaxLength(latest)
       if (latest.length > promptMaxLength) {
         message.warning(`提示词不能超过 ${promptMaxLength.toLocaleString('zh-CN')} 个字符`)
@@ -577,7 +580,7 @@ export function StudioComposerFrame({
       const submittedPrompt = canvasRuntime ? linked : linked.trim()
       if (!submittedPrompt.trim() && !canSendEmpty) return
       if (usesGenerationQuote && canvasRuntime && ordinaryKind && pricingModel) {
-        const current = useStudioUiStore.getState().nodes.find(item => item.id === node.id)
+        const current = composerStore.getState().nodes.find(item => item.id === node.id)
         if (!current) throw new Error('节点已变化，请重新选择')
         const projected = !current.data.model && node.data.model ? { ...current, data: { ...current.data, model: node.data.model,
           generationOptions: node.data.generationOptions } } : current
@@ -650,7 +653,7 @@ export function StudioComposerFrame({
   const upstreamThumbs = useMemo(() => {
     if (!richPrompt) return []
     void upstreamSignature
-    const { nodes, edges } = useStudioUiStore.getState()
+    const { nodes, edges } = composerStore.getState()
     const attachedNodeIds = new Set((node.data.composerRefs ?? [])
       .filter((ref) => isComposerRefStripVisible(ref))
       .map((ref) => ref.nodeId)
@@ -673,7 +676,7 @@ export function StudioComposerFrame({
         sourceKey: `node:${item.nodeId}`
       })
       }))
-  }, [insertInlineMention, node.data.composerRefs, node.id, richPrompt, upstreamSignature])
+  }, [composerStore, insertInlineMention, node.data.composerRefs, node.id, richPrompt, upstreamSignature])
 
   const quoteFeedbackError = pricingLoading ? '' : referencePreparation.error || activeQuote.error || quoteInputReason
     || (activeQuote.quote?.matched === false ? '当前参数没有可用计费规则' : '')
@@ -709,7 +712,7 @@ export function StudioComposerFrame({
       const direct = get(String(ref.assetId))
       if (direct) return direct
     }
-    const source = useStudioUiStore.getState().nodes.find(item => item.id === ref.nodeId)
+    const source = composerStore.getState().nodes.find(item => item.id === ref.nodeId)
     if (!source) return undefined
     const ids = [source.data.canvasPrimaryResourceId, ...(source.data.canvasResourceIds ?? [])]
     for (const id of ids) {
@@ -720,16 +723,16 @@ export function StudioComposerFrame({
       }
     }
     return undefined
-  }, [canvasRuntime, groups, referenceIndex])
+  }, [canvasRuntime, composerStore, groups, referenceIndex])
 
   const linkedIssueCount = useMemo(() => {
     if (!groups.size) return 0
-    const { nodes, edges } = useStudioUiStore.getState()
+    const { nodes, edges } = composerStore.getState()
     return new Set(listStudioComposerUpstreamThumbs(node.id, nodes, edges)
       .map(item => issueForRef({ ...item, kind: 'node', mediaKind: item.mediaKind ?? 'image' }))
       .map(item => item?.invalid ? item.resourceId : undefined)
       .filter(Boolean)).size
-  }, [groups.size, issueForRef, node.id, upstreamSignature])
+  }, [composerStore, groups.size, issueForRef, node.id, upstreamSignature])
   useEffect(() => {
     if (linkedIssueCount) return markStudioQuoteReferences(node.id, linkedIssueCount)
   }, [linkedIssueCount, node.id])
@@ -744,7 +747,7 @@ export function StudioComposerFrame({
 
   const referenceIssueAction = (group: VideoReferenceIssueGroup) => {
     if (readOnly || !canvasRuntime?.canMutate) return null
-    const state = useStudioUiStore.getState()
+    const state = composerStore.getState()
     const ref = node.data.composerRefs?.find(item => issueForRef(item)?.resourceId === group.resourceId)
     if (ref && !ref.nodeId && ref.kind === 'upload') return <StudioComposerUploadButton node={node} replaceRef={ref} />
     const sources = state.edges.filter(edge => edge.target === node.id).map(edge => edge.source)
@@ -829,7 +832,7 @@ export function StudioComposerFrame({
                 key={node.id}
                 ref={promptEditorRef}
                 placeholder={voice.active ? '聆听中…' : placeholder}
-                readOnly={voice.active}
+                readOnly={voice.active || (standalone && submitting)}
                 initialPrompt={voice.active ? promptDraft : node.data.prompt}
                 initialRefs={node.data.composerRefs ?? EMPTY_COMPOSER_REFS}
                 resolvePastedMentions={studioMode === 'free' ? resolvePastedMentions : undefined}
@@ -839,7 +842,7 @@ export function StudioComposerFrame({
                   setPromptDraft(prompt)
                 }}
                 onBlurCommit={(prompt) => {
-                  const state = useStudioUiStore.getState()
+                  const state = composerStore.getState()
                   if (voice.active || state.scopeKey !== scopeKey || !state.nodes.some(item => item.id === node.id)) return
                   commitPrompt(prompt)
                   if (!promptEditorRef.current?.hasPastedMentions()) runAutoLink(prompt)
@@ -860,7 +863,7 @@ export function StudioComposerFrame({
                 }) : undefined}
                 onSubmit={studioMode === 'free' ? undefined : () => void submit()}
                 onRejectedLength={reportRejectedLength}
-                resolveMaxLength={canvasRuntime ? resolvePromptMaxLength : undefined}
+                resolveMaxLength={canvasRuntime || standalone ? resolvePromptMaxLength : undefined}
               />
             ) : (
               <textarea

@@ -124,12 +124,22 @@ export function StudioComposerUploadButton({ node, replaceRef }: {
       {replaceRef ? <button type="button"
         disabled={progress !== null || Boolean(disabledReason)}
         onClick={() => inputRef.current?.click()}>{progress == null ? '更换参考图' : '上传中…'}</button> :
-      <StudioCanvasTooltip title={disabledReason || (progress == null ? '上传素材' : `上传中 ${Math.round(progress)}%`)}>
-        <button type="button" className="studio-composer__upload" disabled={progress !== null || Boolean(disabledReason)} onClick={() => inputRef.current?.click()} aria-label="上传素材">
-          {progress == null ? <PaperClipOutlined /> : <LoadingOutlined spin />}
-        </button>
-      </StudioCanvasTooltip>}
+      <StudioComposerAttachmentButton progress={progress} disabledReason={disabledReason} onClick={() => inputRef.current?.click()} />}
       <input ref={inputRef} hidden type="file" accept={accept} onChange={(event) => { void handleFile(event) }} />
     </>
+  )
+}
+
+export function StudioComposerAttachmentButton({ progress, disabledReason, onClick }: {
+  progress: number | null
+  disabledReason?: string
+  onClick: () => void
+}) {
+  return (
+    <StudioCanvasTooltip title={disabledReason || (progress == null ? '上传素材' : `上传中 ${Math.round(progress)}%`)}>
+      <button type="button" className="studio-composer__upload" disabled={progress !== null || Boolean(disabledReason)} onClick={onClick} aria-label="上传素材">
+        {progress == null ? <PaperClipOutlined /> : <LoadingOutlined spin />}
+      </button>
+    </StudioCanvasTooltip>
   )
 }

@@ -19,4 +19,8 @@ public class MediaTaskListRequest {
 
     // 任务状态：PENDING / QUEUED / PROCESSING / SUCCEEDED / FAILED（可选）
     private String status;
+
+    private boolean standaloneGeneration;
+    private Long beforeTaskId;
+    private Integer limit;
 }

@@ -22,6 +22,7 @@ import com.aid.generation.service.GenerationResourceResolver.ResolvedMessages;
 import com.aid.generation.service.GenerationResourceResolver.ResolvedResource;
 import com.aid.generation.service.GenerationStreamSink;
 import com.aid.generation.service.GenerationTargetBindingService;
+import com.aid.generation.service.StandaloneGenerationReferenceService;
 import com.aid.generation.service.IGenericGenerationFacade;
 import com.aid.generation.vo.GenerationResponse;
 import com.aid.generation.vo.GenerationTaskView;
@@ -67,6 +68,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
     private final IMediaGenerationService mediaGenerationService;
     private final MediaBillingQuoteService mediaBillingQuoteService;
     private final GenerationResourceResolver resourceResolver;
+    private final StandaloneGenerationReferenceService standaloneReferences;
     private final com.aid.common.aid.oss.util.MediaUrlResolver mediaUrlResolver;
     private final GenerationConversationStore conversationStore;
     private final GenerationTargetBindingService targetBindingService;
@@ -265,8 +267,8 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         GenerationResponse existing = existing(session, request, requestHash, trusted.getUserId());
         if (existing != null) return existing;
         requireSessionIdle(session);
-        List<ResolvedResource> resources = resourceResolver.resolve(
-                session.workspaceId(), request.getReferences(), trusted.getUserId());
+        List<ResolvedResource> resources = visualReferences(request, session.workspaceId(), projectId, request.getReferences(),
+                request.getReferenceUploadId(), trusted.getUserId(), "REFERENCE");
         List<ResolvedResource> storedResources = new ArrayList<>(resources);
         MediaImageGenerateRequest mediaRequest = imageRequest(request, trusted,
                 session.workspaceId(), projectId, session.episodeId(), resources, storedResources);
@@ -285,8 +287,8 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
     private MediaImageGenerateRequest imageRequest(GenerationRequests.Image request,
                                                     GenerationInvocationContext trusted,
                                                     Long workspaceId, Long projectId, Long episodeId) {
-        List<ResolvedResource> resources = resourceResolver.resolve(
-                workspaceId, request.getReferences(), trusted.getUserId());
+        List<ResolvedResource> resources = visualReferences(request, workspaceId, projectId, request.getReferences(),
+                request.getReferenceUploadId(), trusted.getUserId(), "REFERENCE");
         return imageRequest(request, trusted, workspaceId, projectId, episodeId, resources, null);
     }
 
@@ -763,8 +765,8 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
     private VideoInvocation videoRequest(GenerationRequests.Video request,
                                          GenerationInvocationContext trusted,
                                          Long workspaceId, Long projectId, Long episodeId) {
-        List<ResolvedResource> resources = resourceResolver.resolve(
-                workspaceId, request.getReferences(), trusted.getUserId());
+        List<ResolvedResource> resources = visualReferences(request, workspaceId, projectId, request.getReferences(),
+                request.getReferenceUploadId(), trusted.getUserId(), "FIRST_FRAME");
         MediaVideoGenerateRequest mediaRequest = new MediaVideoGenerateRequest();
         common(request, trusted, mediaRequest, projectId, episodeId);
         mediaRequest.setWorkspaceId(workspaceId);
@@ -778,6 +780,18 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         Map<String, Object> options = resourceResolver.sanitizeParameters(request.getParameters());
         com.aid.generation.service.GenerationVideoReferences.apply(mediaRequest, resources, options, mediaUrlResolver);
         return new VideoInvocation(mediaRequest, List.copyOf(resources));
+    }
+
+    private List<ResolvedResource> visualReferences(GenerationRequests.Base request, Long workspaceId,
+            Long projectId, List<GenerationRequests.ResourceReference> references, String uploadId,
+            Long userId, String role) {
+        if (StrUtil.isBlank(uploadId)) return resourceResolver.resolve(workspaceId, references, userId);
+        String capability = "FIRST_FRAME".equals(role) ? "image_to_video" : "image_to_image";
+        if (workspaceId != null || projectId != null || request.getCanvasNode() != null
+                || CollectionUtil.isNotEmpty(references) || !capability.equals(request.getCapabilityCode())) {
+            throw new ServiceException("参考图回执仅用于图片参考或首帧生成");
+        }
+        return List.of(standaloneReferences.requireImage(uploadId, userId, role));
     }
 
     @Override

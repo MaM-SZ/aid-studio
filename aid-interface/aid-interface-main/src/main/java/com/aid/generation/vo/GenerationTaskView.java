@@ -10,6 +10,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 /** 通用生成接口使用的任务视图，确保平台雪花 ID 对 JavaScript 无损。 */
 @Data
@@ -36,6 +37,8 @@ public class GenerationTaskView {
     private String originUrl;
     @MediaUrl
     private String ossUrl;
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private List<MediaTaskResponse.ImageResult> imageResults;
     private String textContent;
     @com.fasterxml.jackson.annotation.JsonIgnore
     @com.alibaba.fastjson2.annotation.JSONField(serialize = false, deserialize = false)
@@ -73,6 +76,7 @@ public class GenerationTaskView {
                 .providerTaskId(source.getProviderTaskId())
                 .originUrl(source.getOriginUrl())
                 .ossUrl(source.getOssUrl())
+                .imageResults(source.getImageResults())
                 .textContent(source.getTextContent())
                 .toolMessage(source.getToolMessage())
                 .toolContextAvailable(source.getToolContextAvailable())

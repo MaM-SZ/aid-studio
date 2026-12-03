@@ -9,7 +9,7 @@ import {
   type Viewport,
   type XYPosition
 } from '@xyflow/react'
-import { create } from 'zustand'
+import { create, createStore, type StateCreator } from 'zustand'
 import { guardStudioReadOnlyActions } from '@/utils/studio/studioReadOnly'
 import type { StudioEmotionSession } from '@/types/studio'
 import { createEmotionSession, patchEmotionSession } from '@/utils/studio/studioEmotionSession'
@@ -443,7 +443,7 @@ function planStudioConnections(
   }
 }
 
-export const useStudioUiStore = create<StudioUiState>((set, get) => guardStudioReadOnlyActions<StudioUiState>({
+const studioUiState: StateCreator<StudioUiState> = (set, get) => guardStudioReadOnlyActions<StudioUiState>({
   readOnly: false,
   scopeKey: '',
   studioMode: 'free',
@@ -2255,7 +2255,17 @@ export const useStudioUiStore = create<StudioUiState>((set, get) => guardStudioR
     dirtyRevision: revision != null && state.dirtyRevision === revision ? 0 : state.dirtyRevision
   })),
   markSaveError: (saveError) => set({ saveStatus: 'error', saveError })
-}, get))
+}, get)
+
+export const useStudioUiStore = create(studioUiState)
+
+/** Local editor state for the shared composer, independent of any open workspace. */
+export function createStudioComposerDraft(kind: 'image' | 'video') {
+  const store = createStore(studioUiState)
+  const node = createStudioNode(kind, { x: 0, y: 0 }, { mediaKind: kind, prompt: '', generationOptions: { count: 1 } })
+  store.setState({ scopeKey: node.id, nodes: [node], activeNodeId: node.id })
+  return store
+}
 
 export function getStudioWorkspaceData(): StudioWorkspaceData {
   const state = useStudioUiStore.getState()

@@ -1,7 +1,8 @@
 'use client'
 
 import { useMemo } from 'react'
-import { useStudioUiStore } from '@/stores/studioUi'
+import { useStore } from 'zustand'
+import { useStudioComposerStore } from './studioComposerStoreContext'
 import type { StudioComposerRef, StudioMediaKind } from '@/types/studio'
 import { isComposerRefStripVisible } from '@/utils/studio/studioComposerRefs'
 import { resolveStudioScriptNodeText } from '@/utils/studio/studioScriptNode'
@@ -60,6 +61,7 @@ export function StudioComposerAttachmentStrip({
   issueForRef?: (ref: Pick<StudioComposerRef, 'nodeId' | 'assetId' | 'kind' | 'mediaKind' | 'previewUrl'>) =>
     { resourceId: string; index: number; invalid: boolean } | undefined
 }) {
+  const composerStore = useStudioComposerStore()
   const visibleRefs = useMemo(
     () => (refs ?? []).filter((ref) => isComposerRefStripVisible(ref)),
     [refs]
@@ -68,14 +70,14 @@ export function StudioComposerAttachmentStrip({
     () => new Set(visibleRefs.flatMap((ref) => (ref.nodeId ? [ref.nodeId] : []))),
     [visibleRefs]
   )
-  const sourceSignature = useStudioUiStore((state) => state.nodes
+  const sourceSignature = useStore(composerStore, (state) => state.nodes
     .filter((node) => nodeIds.has(node.id))
     .map((node) => `${node.id}\0${node.data.title}\0${node.data.mediaKind ?? ''}\0${node.data.mediaUrl ?? ''}\0${resolveStudioScriptNodeText(node.data)}\0${node.data.prompt}`)
     .join('\n'))
   void sourceSignature
 
   const items = useMemo(() => {
-    const nodes = useStudioUiStore.getState().nodes
+    const nodes = composerStore.getState().nodes
     const byId = new Map(nodes.map((node) => [node.id, node]))
     return visibleRefs.flatMap<StudioComposerAttachmentItem>((ref, index) => {
       const source = ref.nodeId ? byId.get(ref.nodeId) : undefined
@@ -114,7 +116,7 @@ export function StudioComposerAttachmentStrip({
         }
       }]
     })
-  }, [onInsert, onRemove, visibleRefs, sourceSignature, issueForRef])
+  }, [composerStore, onInsert, onRemove, visibleRefs, sourceSignature, issueForRef])
 
   if (!upstream.length && !items.length) return null
 

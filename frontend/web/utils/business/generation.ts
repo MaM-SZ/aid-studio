@@ -69,3 +69,14 @@ export function userGenerationSessionList(pageNum = 1, pageSize = 20) {
     '/sessions/list', { pageNum, pageSize }
   )
 }
+
+export interface UserStandaloneGenerationTask extends UserGenerationTask {
+  prompt?: string | null
+  createTime?: string | null
+}
+
+export function userStandaloneGenerationTasks(kind: 'image' | 'video', beforeTaskId?: string) {
+  return post<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }>(
+    '/task/list', { mediaType: kind.toUpperCase(), beforeTaskId }
+  )
+}

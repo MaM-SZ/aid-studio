@@ -52,6 +52,7 @@ export interface UserTextGenerationRequest extends UserGenerationBaseRequest {
 }
 
 export interface UserImageGenerationRequest extends UserGenerationBaseRequest {
+  referenceUploadId?: string
   funcCode?: string
   prompt: string
   negativePrompt?: string
@@ -85,6 +86,7 @@ export interface UserImageGenerationRequest extends UserGenerationBaseRequest {
 }
 
 export interface UserVideoGenerationRequest extends UserGenerationBaseRequest {
+  referenceUploadId?: string
   prompt: string
   durationSeconds?: number
   aspectRatio?: string
@@ -107,6 +109,7 @@ export interface UserGenerationTask {
   providerTaskId?: string | null
   originUrl?: string | null
   ossUrl?: string | null
+  imageResults?: Array<{ url: string }>
   textContent?: string | null
   errorMessage?: string | null
   errorCode?: string | null

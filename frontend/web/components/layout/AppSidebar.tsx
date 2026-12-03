@@ -15,6 +15,7 @@ import { openLoginModal } from '~/stores/loginModal'
 import { useUserStore } from '~/stores/user'
 import { retainFloatingPosition } from '~/utils/reactUpdateGuards'
 import { toLayoutPx } from '~/utils/viewportZoom'
+import { HOME_MEDIA } from '@/components/home/generation/homeMediaGeneration'
 
 const RechargeModal = dynamic(() => import('~/components/common/RechargeModal'), { ssr: false })
 
@@ -35,6 +36,7 @@ export function AppSidebar({ flow = false, navigate }: {
   const [rechargeReady, setRechargeReady] = useState(false)
   const menuOpen = Boolean(menu && token && menu.token === token && menu.path === pathname)
   const gallery = pathname === '/'
+  const routePath = pathname.replace(/\/$/, '')
 
   useEffect(() => {
     if (recharge) setRechargeReady(true)
@@ -151,6 +153,10 @@ export function AppSidebar({ flow = false, navigate }: {
         assetsActive={pathname.startsWith('/assets')}
         inviteActive={pathname.startsWith('/invite')}
         onGallery={openGallery}
+        imageActive={routePath === HOME_MEDIA.image.path}
+        videoActive={routePath === HOME_MEDIA.video.path}
+        onImage={flow ? undefined : () => go(HOME_MEDIA.image.path)}
+        onVideo={flow ? undefined : () => go(HOME_MEDIA.video.path)}
         onWorks={() => go('/works', true)}
         onAssets={() => go('/assets', true)}
         onInvite={() => go('/invite', true)}

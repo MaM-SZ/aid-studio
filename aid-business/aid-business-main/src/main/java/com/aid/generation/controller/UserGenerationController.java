@@ -8,9 +8,15 @@ import com.aid.generation.dto.GenerationRequests;
 import com.aid.generation.service.GenerationInvocationContext;
 import com.aid.generation.service.GenerationStreamSink;
 import com.aid.generation.service.IGenericGenerationFacade;
+import com.aid.media.dto.MediaTaskListItem;
+import com.aid.media.dto.MediaTaskListRequest;
+import com.aid.media.service.IMediaGenerationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +30,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -36,7 +43,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class UserGenerationController {
     private static final long SSE_TIMEOUT_MILLIS = 15L * 60L * 1000L;
     private final IGenericGenerationFacade generationFacade;
-    private final com.aid.media.service.IMediaGenerationService mediaGenerationService;
+    private final IMediaGenerationService mediaGenerationService;
 
     @PostMapping(value = "/text", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "通用文本生成", description = "非流式创建统一文本媒体任务并返回任务状态；可选关联画布节点，多模态内容仅接受已鉴权资源编号。")
@@ -121,6 +128,26 @@ public class UserGenerationController {
         return AjaxResult.success(generationFacade.sessions(request.getPageNum(), request.getPageSize(),
                 GenerationInvocationContext.user(SecurityUtils.getUserId())));
     }
+
+    @PostMapping("/task/list")
+    @Operation(summary = "本人独立生成任务列表", description = "按媒体类型分页返回当前用户的无项目图片或视频生成任务。")
+    public AjaxResult tasks(@Valid @RequestBody StandaloneTaskQuery request) {
+        int pageSize = 24;
+        MediaTaskListRequest query = new MediaTaskListRequest();
+        query.setStandaloneGeneration(true);
+        query.setMediaType(request.mediaType());
+        query.setBeforeTaskId(request.beforeTaskId());
+        query.setLimit(pageSize + 1);
+        List<MediaTaskListItem> results = mediaGenerationService.listUserTasks(query, SecurityUtils.getUserId());
+        Map<String, Object> data = new LinkedHashMap<>();
+        boolean hasMore = results.size() > pageSize;
+        data.put("items", hasMore ? results.subList(0, pageSize) : results);
+        data.put("nextCursor", hasMore ? results.get(pageSize - 1).getTaskId().toString() : null);
+        return AjaxResult.success(data);
+    }
+
+    public record StandaloneTaskQuery(@NotBlank @Pattern(regexp = "IMAGE|VIDEO") String mediaType,
+                                      @Min(1) Long beforeTaskId) { }
 
     @PostMapping("/task/status")
     @Operation(summary = "通用生成任务状态", description = "仅返回当前登录用户自己的统一媒体任务。")

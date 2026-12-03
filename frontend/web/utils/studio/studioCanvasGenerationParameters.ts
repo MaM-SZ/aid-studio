@@ -1,15 +1,17 @@
 import type { UserModelListItem } from '@/types/business-api'
-import type { StudioCanvasNode } from '@/types/studio'
+import type { StudioNodeData } from '@/types/studio'
 import type { ModelParameter } from '@/types/modelParameters'
 import { parseModelCapability, resolveCapabilityRecord, resolveFixedImageSizeSelection } from '@/utils/modelCapability'
 import { studioCameraMarkParameters, studioPromptForModel } from './studioCameraMark'
+
+type GenerationParametersSource = { data: Pick<StudioNodeData, 'generationOptions'> }
 
 function optionalText(value: string | undefined): string | undefined {
   return value?.trim() || undefined
 }
 
 /** 固定像素模型的历史选择在报价与提交时使用同一对比例和尺寸。 */
-export function studioCanvasImageParameters(node: StudioCanvasNode, model?: UserModelListItem | null) {
+export function studioCanvasImageParameters(node: GenerationParametersSource, model?: UserModelListItem | null) {
   const options = node.data.generationOptions ?? {}
   const supportsSizePreset = model?.supportsSizePreset ?? resolveCapabilityRecord(model).supportsSizePreset
   const selectedQuality = optionalText(options.quality)
@@ -28,7 +30,7 @@ export function studioCanvasImageParameters(node: StudioCanvasNode, model?: User
   }
 }
 
-export function studioCanvasImagePrompt(node: StudioCanvasNode, prompt: string): string {
+export function studioCanvasImagePrompt(node: GenerationParametersSource, prompt: string): string {
   const options = node.data.generationOptions
   const style = optionalText(options?.stylePrompt)
   if ((options?.styleId || options?.styleName) && !style) {
@@ -45,7 +47,7 @@ function declaresVideoOption(parameters: ModelParameter[] | null | undefined, na
 }
 
 /** 运镜标记保留在创作正文；仅为明确声明对应字段的模型附加结构参数。 */
-export function studioCanvasVideoParameters(node: StudioCanvasNode, prompt: string, model?: UserModelListItem | null) {
+export function studioCanvasVideoParameters(node: GenerationParametersSource, prompt: string, model?: UserModelListItem | null) {
   const options = node.data.generationOptions ?? {}
   const camera = studioCameraMarkParameters(prompt)
   const parameters = Object.fromEntries(Object.entries({

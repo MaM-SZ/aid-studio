@@ -1,7 +1,7 @@
 'use client'
 
 /* eslint-disable @next/next/no-img-element -- 引用面板需预览 blob / 运行时素材 URL。 */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStudioComposerPresentation } from './studioComposerPresentationContext'
 import {
@@ -14,7 +14,8 @@ import {
   SearchOutlined,
   UpOutlined
 } from '@ant-design/icons'
-import { useStudioUiStore } from '@/stores/studioUi'
+import { useStore } from 'zustand'
+import { StudioComposerDraftContext, useStudioComposerStore } from './studioComposerStoreContext'
 import type { StudioCanvasNode, StudioComposerRef, StudioMediaKind, StudioSavedAsset } from '@/types/studio'
 import { studioComposerRefFromAsset } from '@/utils/studio/studioConnectionReference'
 import { hasStudioMentionableContent, studioNodeToComposerRef } from '@/utils/studio/studioReferencePicker'
@@ -120,10 +121,12 @@ export function StudioMentionPanel({
   onQueryChange: (query: string) => void
   exiting?: boolean
 }) {
-  const assets = useStudioUiStore((state) => state.savedAssets)
+  const standalone = useContext(StudioComposerDraftContext) !== null
+  const composerStore = useStudioComposerStore()
+  const assets = useStore(composerStore, (state) => state.savedAssets)
   const presentation = useStudioComposerPresentation()
   /** 面板挂载时拍快照，避免打开期间跟整表 nodes 订阅。 */
-  const [nodes] = useState(() => useStudioUiStore.getState().nodes)
+  const [nodes] = useState(() => composerStore.getState().nodes)
   const [panelSearch, setPanelSearch] = useState(query)
   const [activeCategory, setActiveCategory] = useState<MentionCategory>('image')
   const [referencedCollapsed, setReferencedCollapsed] = useState(false)
@@ -161,11 +164,14 @@ export function StudioMentionPanel({
 
   const referenced = useMemo(() => {
     const ids = new Set((target.data.composerRefs ?? []).map((ref) => ref.nodeId).filter(Boolean))
-    return nodes
+    const linked = nodes
       .filter((node) => ids.has(node.id) && node.id !== target.id && hasStudioMentionableContent(node))
       .map(candidateFromNode)
-      .filter((item) => !keyword || item.title.toLowerCase().includes(keyword))
-  }, [keyword, nodes, target.data.composerRefs, target.id])
+    const uploads = standalone ? (target.data.composerRefs ?? [])
+      .filter(ref => ref.kind === 'upload' && ref.channel === 'attachment')
+      .map(ref => ({ id: ref.id, title: ref.title, mediaKind: ref.mediaKind, previewUrl: ref.previewUrl, ref })) : []
+    return [...linked, ...uploads].filter(item => !keyword || item.title.toLowerCase().includes(keyword))
+  }, [keyword, nodes, standalone, target.data.composerRefs, target.id])
 
   useEffect(() => {
     if (referenced.length <= REFERENCED_COLLAPSE_THRESHOLD) setReferencedCollapsed(false)
@@ -308,5 +314,5 @@ export function StudioMentionPanel({
   )
 
   if (typeof document === 'undefined') return null
-  return createPortal(panel, presentation?.centered ? presentation.getOverlayContainer() ?? document.body : document.body)
+  return createPortal(panel, (standalone || presentation?.centered) ? presentation?.getOverlayContainer() ?? document.body : document.body)
 }

@@ -421,12 +421,14 @@ export async function userAssetOfficialList(body?: UserAssetListRequest): Promis
 export async function ossRemoteUploadSingle(
   file: File,
   customDir?: string,
-  onProgress?: (percent: number) => void
-): Promise<OssRemoteUploadResult> {
+  onProgress?: (percent: number) => void,
+  options?: { generationReference?: boolean }
+): Promise<OssRemoteUploadResult & { referenceUploadId?: string }> {
   const fd = new FormData()
   fd.append('files', file)
   if (customDir != null && customDir !== '') fd.append('customDir', customDir)
-  const res = await request.post<ApiEnvelope<OssRemoteUploadResult[]>>(
+  if (options?.generationReference) fd.append('generationReference', 'true')
+  const res = await request.post<ApiEnvelope<OssRemoteUploadResult[]> & { referenceUploadId?: string }>(
     '/api/user/oss/upload',
     fd,
     {
@@ -440,12 +442,10 @@ export async function ossRemoteUploadSingle(
     }
   )
   const data = unwrap(res)
-  if (Array.isArray(data)) {
-    if (data.length === 0) throw Object.assign(new Error('上传失败：未返回文件地址'), { code: 500 })
-    return data[0]!
-  }
-  if (data && typeof data === 'object') return data as OssRemoteUploadResult
-  throw Object.assign(new Error('上传失败：返回数据格式异常'), { code: 500 })
+  const result = Array.isArray(data) ? data[0] : data
+  if (!result && Array.isArray(data)) throw Object.assign(new Error('上传失败：未返回文件地址'), { code: 500 })
+  if (!result || typeof result !== 'object') throw Object.assign(new Error('上传失败：返回数据格式异常'), { code: 500 })
+  return options?.generationReference && res.referenceUploadId ? { ...result, referenceUploadId: res.referenceUploadId } : result
 }
 
 /** OSS 多文件上传（/api/user/oss/upload） */

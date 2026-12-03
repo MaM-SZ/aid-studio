@@ -6,6 +6,7 @@ import lombok.Builder;
 import lombok.Data;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @Builder
@@ -13,6 +14,11 @@ public class MediaTaskResponse {
 
     // 平台任务ID：前端轮询主键。
     private Long taskId;
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private List<ImageResult> imageResults;
+
+    public record ImageResult(@MediaUrl String url) { }
 
     // 画布任务的绑定身份；其它媒体接口不填充这些字段。
     @JsonInclude(JsonInclude.Include.NON_NULL)

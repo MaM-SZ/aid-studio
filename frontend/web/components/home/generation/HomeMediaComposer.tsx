@@ -1,0 +1,172 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { Button } from 'antd'
+import { useStore } from 'zustand'
+import { StudioCameraMovePanel } from '@/components/studio/composer/StudioCameraMovePanel'
+import { StudioComposerFrame } from '@/components/studio/composer/StudioComposerFrame'
+import { StudioComposerAttachmentButton } from '@/components/studio/composer/StudioComposerUploadButton'
+import { StudioComposerDraftContext } from '@/components/studio/composer/studioComposerStoreContext'
+import { StudioModelPicker } from '@/components/studio/composer/StudioModelPicker'
+import { StudioParamsPopover } from '@/components/studio/composer/StudioParamsPopover'
+import { StudioPromptAssistant } from '@/components/studio/composer/StudioPromptAssistant'
+import { StudioStylePicker } from '@/components/studio/composer/StudioStylePicker'
+import { StudioFreeThemeScope } from '@/components/studio/theme/StudioFreeThemeProvider'
+import { useCanvasQuote } from '@/hooks/studio/useCanvasQuote'
+import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
+import { createStudioComposerDraft } from '@/stores/studioUi'
+import { useUserStore } from '@/stores/user'
+import type { UserImageGenerationRequest, UserVideoGenerationRequest } from '@/types/generation-api'
+import { apiErrorMessage } from '@/utils/apiError'
+import { ossRemoteUploadSingle } from '@/utils/business/asset'
+import { userGenerationImage, userGenerationQuote, userGenerationVideo } from '@/utils/business/generation'
+import { canvasGenerationCapability } from '@/utils/studio/canvasGenerationModels'
+import { canvasThemeFromSite } from '@/utils/studio/studioSiteTheme'
+import { useV10Theme } from '@/utils/v10ThemePreference'
+import { buildHomeMediaRequest, HOME_MEDIA, type HomeMediaKind } from './homeMediaGeneration'
+import '@/components/studio/composer/studio-composer.css'
+
+type Props = { kind: HomeMediaKind; token: string; onAccepted: (taskId: string) => void }
+
+export function HomeMediaComposer({ kind, token, onAccepted }: Props) {
+  const { label } = HOME_MEDIA[kind]
+  const theme = useV10Theme()
+  const [store] = useState(() => createStudioComposerDraft(kind))
+  const node = useStore(store, state => state.nodes[0])
+  const [promptDraft, setPromptDraft] = useState(node.data.prompt)
+  const [uploading, setUploading] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const referenceInput = useRef<HTMLInputElement>(null)
+  const preview = useRef<string>(null)
+  const uploadingRef = useRef(false)
+  const sendingRef = useRef(false)
+  const mounted = useRef(false)
+  const attempt = useRef<{ fingerprint: string; id: string } | null>(null)
+  const referenceId = node.data.composerRefs?.find(ref => ref.kind === 'upload' && ref.channel === 'attachment')?.assetId
+  const options = node.data.generationOptions ?? {}
+  const capability = canvasGenerationCapability(kind, Boolean(referenceId))
+  const models = useStudioModels(kind, { generateMode: capability, enabled: Boolean(token) })
+  const model = models.data.find(item => item.modelCode === node.data.model)
+  const requestFor = (prompt: string) => prompt.trim() && model
+    ? buildHomeMediaRequest(kind, prompt, model.modelCode, 'home-preview', options, model, referenceId)
+    : null
+  const request = requestFor(promptDraft)
+  const quote = useCanvasQuote(`home-${kind}`, request, (payload, signal) => userGenerationQuote(kind, payload, signal))
+  const disabledReason = uploading ? '正在上传参考图' : models.loading ? '正在读取模型'
+    : models.error || (!model ? '请选择生成模型' : null)
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (preview.current) URL.revokeObjectURL(preview.current)
+    }
+  }, [])
+
+  const updateNode = (patch: Partial<typeof node.data>) => store.getState().updateNodeData(node.id, patch)
+  const currentAccount = () => mounted.current && useUserStore.getState().token === token
+  const openFilePicker = () => referenceInput.current?.click()
+
+  async function uploadReference(file?: File) {
+    if (!file || uploadingRef.current || sendingRef.current) return
+    uploadingRef.current = true
+    setUploading(true)
+    setError('')
+    try {
+      const { referenceUploadId } = await ossRemoteUploadSingle(file, undefined, undefined, { generationReference: true })
+      if (!currentAccount()) return
+      if (!referenceUploadId) throw new Error('未收到参考图上传回执')
+      const url = URL.createObjectURL(file)
+      if (preview.current) URL.revokeObjectURL(preview.current)
+      preview.current = url
+      const currentRefs = store.getState().nodes[0].data.composerRefs ?? []
+      updateNode({ composerRefs: [
+        { id: referenceUploadId, assetId: referenceUploadId, title: '参考图', kind: 'upload', mediaKind: 'image', channel: 'attachment', previewUrl: url },
+        ...currentRefs.filter(ref => ref.channel === 'mention').map(ref => ({ ...ref, assetId: referenceUploadId, previewUrl: url }))
+      ] })
+    } catch (reason) {
+      if (currentAccount()) setError(apiErrorMessage(reason, '参考图上传失败'))
+    } finally {
+      uploadingRef.current = false
+      if (currentAccount()) setUploading(false)
+    }
+  }
+
+  async function send(prompt: string) {
+    if (sendingRef.current || uploadingRef.current || quote.status !== 'READY' || quote.quote?.matched === false) return
+    const body = requestFor(prompt)
+    if (!body) return
+    const fingerprint = JSON.stringify(body)
+    if (fingerprint !== JSON.stringify(request)) {
+      setPromptDraft(prompt)
+      return
+    }
+    sendingRef.current = true
+    setSending(true)
+    setError('')
+    try {
+      const id = attempt.current?.fingerprint === fingerprint ? attempt.current.id : crypto.randomUUID()
+      attempt.current = { fingerprint, id }
+      const payload = { ...body, clientRequestId: id }
+      const response = kind === 'image'
+        ? await userGenerationImage(payload as UserImageGenerationRequest)
+        : await userGenerationVideo(payload as UserVideoGenerationRequest)
+      if (!currentAccount()) return
+      if (!response?.task?.taskId) throw new Error('未收到任务编号，请重试')
+      onAccepted(String(response.task.taskId))
+    } catch (reason) {
+      if (currentAccount()) setError(apiErrorMessage(reason, '提交生成任务失败，请重试'))
+    } finally {
+      sendingRef.current = false
+      if (currentAccount()) setSending(false)
+    }
+  }
+
+  return (
+    <section className="home-media-input" aria-label={`${label}输入面板`} data-home-theme={theme}>
+      <StudioFreeThemeScope themeOverride={canvasThemeFromSite(theme)}>
+        <div className="studio-workspace studio-workspace--free home-media-composer">
+          <StudioComposerDraftContext.Provider value={store}>
+            <StudioComposerFrame
+              node={node}
+              cameraLibrary
+              showCredits
+              pricingModel={model}
+              pricingLoading={models.loading}
+              quoteOverride={quote}
+              submitDisabledReason={disabledReason}
+              onPromptDraftChange={setPromptDraft}
+              onSubmit={send}
+              topLeft={<>
+                {kind === 'image' && <StudioStylePicker node={node} />}
+                <StudioCameraMovePanel imageOnly={kind === 'image'} />
+              </>}
+              topRight={<StudioPromptAssistant nodeId={node.id} mediaKind={kind} prompt={promptDraft}
+                onApply={prompt => { updateNode({ prompt }); setPromptDraft(prompt) }} />}
+              attachmentControl={<>
+                <StudioComposerAttachmentButton progress={uploading ? 0 : null} disabledReason={sending ? '正在发送任务' : undefined} onClick={openFilePicker} />
+                <input ref={referenceInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  void uploadReference(file)
+                }} />
+              </>}
+              bottomLeft={<>
+                <StudioModelPicker value={node.data.model} mediaKind={kind} options={models.data} optionsLoading={models.loading}
+                  optionsError={models.error} optionsReload={models.reload} popupPlacement="topRight" disabled={sending}
+                  onChange={(model, item) => updateNode({ model, modelName: item.modelName, modelIsFree: item.isFree })} />
+                {model && <StudioParamsPopover mode={kind} value={options} modelCode={model.modelCode} modelOptions={models.data}
+                  singleResultVideo audioControls={kind === 'video'} onChange={next => { if (!sendingRef.current) updateNode({ generationOptions: next }) }} />}
+              </>}
+            />
+          </StudioComposerDraftContext.Provider>
+        </div>
+      </StudioFreeThemeScope>
+      {quote.error && <div className="home-media-form-error" role="alert">
+        {quote.error} <Button type="link" size="small" onClick={quote.refresh}>重新报价</Button>
+      </div>}
+      {error && <p className="home-media-form-error" role="alert">{error}</p>}
+    </section>
+  )
+}

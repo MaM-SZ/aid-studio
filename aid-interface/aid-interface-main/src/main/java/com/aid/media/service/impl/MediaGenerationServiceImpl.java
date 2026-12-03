@@ -2373,7 +2373,17 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             log.info("queryTaskByOwner 归属校验失败, ownerUserId={}, taskId={}", ownerUserId, taskId);
             throw new ServiceException("任务不存在");
         }
-        return toResponse(task);
+        MediaTaskResponse response = toResponse(task);
+        if (task.getProjectId() == null && "GENERIC_GENERATION".equals(task.getBizTaskType())
+                && MediaType.IMAGE.name().equals(task.getMediaType())
+                && MediaTaskStatus.SUCCEEDED.name().equals(response.getStatus())) {
+            response.setImageResults(selectOrderedTaskResults(taskId).stream()
+                    .map(result -> StrUtil.blankToDefault(result.getOssUrl(), result.getOriginUrl()))
+                    .filter(StrUtil::isNotBlank)
+                    .map(MediaTaskResponse.ImageResult::new)
+                    .toList());
+        }
+        return response;
     }
 
     @Override
@@ -6691,7 +6701,17 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             wrapper.eq(AidMediaTask::getStatus, request.getStatus());
         }
 
-        wrapper.orderByDesc(AidMediaTask::getCreateTime);
+        if (request != null && request.isStandaloneGeneration()) {
+            wrapper.isNull(AidMediaTask::getProjectId)
+                    .eq(AidMediaTask::getBizTaskType, "GENERIC_GENERATION");
+            if (request.getBeforeTaskId() != null) {
+                wrapper.lt(AidMediaTask::getId, request.getBeforeTaskId());
+            }
+            int limit = Math.min(51, Math.max(1, request.getLimit() == null ? 26 : request.getLimit()));
+            wrapper.orderByDesc(AidMediaTask::getId).last("LIMIT " + limit);
+        } else {
+            wrapper.orderByDesc(AidMediaTask::getCreateTime);
+        }
 
         // 列表读取紧凑终态错误快照，不读取原始请求和响应。
         // frozenAmount 必须查出，供 RefundStatusMapper.resolveWithFrozen 精确区分"预冻结失败"与"已退款"。

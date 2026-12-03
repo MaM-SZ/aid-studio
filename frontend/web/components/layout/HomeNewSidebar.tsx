@@ -4,6 +4,7 @@ import { useUnreadStudioNotifications } from '@/hooks/studio/useStudioNotificati
 import { NotificationBadge } from '@/components/common/NotificationBadge'
 
 import Link from 'next/link'
+import { FileImageOutlined, VideoCameraOutlined } from '@ant-design/icons'
 import {
   forwardRef,
   useCallback,
@@ -53,6 +54,10 @@ export interface HomeNewSidebarHandle {
 
 interface HomeNewSidebarProps {
   galleryActive?: boolean
+  imageActive?: boolean
+  videoActive?: boolean
+  onImage?: () => void
+  onVideo?: () => void
   worksActive?: boolean
   assetsActive?: boolean
   inviteActive?: boolean
@@ -77,6 +82,10 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
   function HomeNewSidebar(
     {
       galleryActive = false,
+      imageActive = false,
+      videoActive = false,
+      onImage,
+      onVideo,
       worksActive = false,
       assetsActive = false,
       inviteActive = false,
@@ -362,6 +371,16 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
                 <SidebarNavHoverIcon type="gallery" className="home-new-nav-ico" />
                 <span>案例广场</span>
               </button>
+              {onImage && <button type="button" className={`home-new-nav-item${imageActive ? ' is-active' : ''}`}
+                aria-current={imageActive ? 'page' : undefined} onClick={onImage}>
+                <FileImageOutlined className="home-new-nav-ico" />
+                <span>图片</span>
+              </button>}
+              {onVideo && <button type="button" className={`home-new-nav-item${videoActive ? ' is-active' : ''}`}
+                aria-current={videoActive ? 'page' : undefined} onClick={onVideo}>
+                <VideoCameraOutlined className="home-new-nav-ico" />
+                <span>视频</span>
+              </button>}
               <button
                 type="button"
                 className={worksActive ? 'home-new-nav-item is-active' : 'home-new-nav-item'}

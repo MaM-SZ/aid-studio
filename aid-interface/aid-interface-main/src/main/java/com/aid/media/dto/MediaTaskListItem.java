@@ -1,6 +1,8 @@
 package com.aid.media.dto;
 
 import com.aid.common.aid.oss.annotation.MediaUrl;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import lombok.Builder;
 import lombok.Data;
 
@@ -13,6 +15,7 @@ import java.math.BigDecimal;
 @Builder
 public class MediaTaskListItem {
 
+    @JsonSerialize(using = ToStringSerializer.class)
     private Long taskId;
 
     private Long projectId;

@@ -11,6 +11,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.aid.aid.domain.dto.OssUploadResponse;
 import com.aid.aid.service.IOssBusinessService;
 import com.aid.common.core.domain.AjaxResult;
+import com.aid.common.utils.SecurityUtils;
+import com.aid.generation.service.StandaloneGenerationReferenceService;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -31,23 +33,40 @@ public class OssUploadController
     @Resource
     private IOssBusinessService ossBusinessService;
 
+    @Resource
+    private StandaloneGenerationReferenceService standaloneReferences;
+
     /**
      * 统一批量上传：支持 1..N 个文件，按 aid_config `oss.uploadMode` 自动分发到当前存储服务。
      *
      * @param files 上传的文件列表（1..N，上限由 oss.maxBatchCount 控制）
      * @param customDir 自定义子目录（可选，仅 OSS 模式生效）
+     * @param generationReference 是否作为独立生成参考图上传（单张图片，额外返回当前用户的引用回执）
      * @return 上传结果列表（顺序与入参一致）
      */
     @PostMapping("/upload")
     public AjaxResult upload(@RequestParam("files") List<MultipartFile> files,
-            @RequestParam(value = "customDir", required = false) String customDir)
+            @RequestParam(value = "customDir", required = false) String customDir,
+            @RequestParam(value = "generationReference", defaultValue = "false") boolean generationReference)
     {
         try
         {
-            // 由业务层按 uploadMode 自动分发，并完成 maxBatchCount / maxFileSize / allowedExtensions 校验
-            List<OssUploadResponse> responses = ossBusinessService.uploadList(files, customDir);
-
             AjaxResult ajax = AjaxResult.success("上传成功");
+            List<OssUploadResponse> responses;
+            if (generationReference)
+            {
+                if (files.size() != 1)
+                {
+                    return AjaxResult.error("生成参考图每次仅支持上传一张图片");
+                }
+                var reference = standaloneReferences.uploadImage(files.get(0), SecurityUtils.getUserId());
+                responses = List.of(reference.file());
+                ajax.put("referenceUploadId", reference.referenceUploadId());
+            }
+            else
+            {
+                responses = ossBusinessService.uploadList(files, customDir);
+            }
             ajax.put("data", responses);
             ajax.put("count", responses.size());
             return ajax;

@@ -83,6 +83,8 @@ public final class GenerationRequests {
         @Min(value = 1, message = "图片数量错误")
         @Max(value = 100, message = "图片数量过大")
         private Integer expectedImageCount;
+        @Pattern(regexp = "[a-f0-9-]{36}", message = "参考图上传回执无效")
+        private String referenceUploadId;
         @Size(max = 32, message = "素材数量过多")
         private List<@Valid ResourceReference> references = new ArrayList<>();
         @Size(max = 20, message = "节点引用过多")
@@ -196,6 +198,8 @@ public final class GenerationRequests {
         private String audioType;
         @Size(max = 200, message = "音色标识过长")
         private String voiceId;
+        @Pattern(regexp = "[a-f0-9-]{36}", message = "参考图上传回执无效")
+        private String referenceUploadId;
         @Size(max = 32, message = "素材数量过多")
         private List<@Valid ResourceReference> references = new ArrayList<>();
         @Size(max = 20, message = "节点引用过多")
