@@ -27,6 +27,8 @@ printf 'admin js\n' > "$work/admin/admin/static/app.js"
 cat > "$work/api.conf" <<'CONF'
 server {
     listen 8080;
+    # Tomcat rejects upstream hostnames containing underscores.
+    if ($http_host ~ _) { return 400; }
     location = /captchaImage { return 200 "api ready"; }
     location = /seo/public/page { return 200 "seo $http_x_aid_public_path"; }
     location / { return 200 "$request_method $request_uri $http_x_forwarded_proto $http_x_forwarded_port $http_upgrade"; }
@@ -46,7 +48,7 @@ docker run -d --name "$network-web" --network "$network" -p 127.0.0.1::8000 \
   -v "$work/web:/var/www/aid:ro" "$image" >/dev/null
 url="http://$(docker port "$network-web" 8000/tcp)"
 for attempt in {1..20}; do
-  if curl -fsS "$url/healthz" >/dev/null 2>&1; then break; fi
+  if curl -fsS "$url/" >/dev/null 2>&1; then break; fi
   sleep 1
 done
 assert_body() {
