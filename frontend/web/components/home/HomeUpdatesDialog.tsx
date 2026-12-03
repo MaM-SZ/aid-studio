@@ -1,5 +1,6 @@
 'use client'
 
+import SiteLogo from '@/components/atoms/SiteLogo'
 import { CloseOutlined, LeftOutlined } from '@ant-design/icons'
 import Image from 'next/image'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -130,7 +131,7 @@ export default function HomeUpdatesDialog({ onDismiss }: { onDismiss: () => void
             }}>
               <LeftOutlined aria-hidden />
             </button>
-          ) : <span className="home-updates-mark">AID</span>}
+          ) : <SiteLogo className="home-updates-mark" size={27} decorative />}
           <h2 id={titleId}>{selected ? '公告详情' : '最新公告'}</h2>
         </div>
         <button type="button" aria-label="关闭弹窗" className="home-updates-icon" onClick={close}>

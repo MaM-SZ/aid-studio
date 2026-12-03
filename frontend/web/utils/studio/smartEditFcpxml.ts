@@ -1,3 +1,4 @@
+import { getSiteBrand } from '@/hooks/useAuthPublicConfig'
 import type { SmartEditAudioClip, SmartEditSubtitleCue, SmartEditTextItem, SmartEditTimeline, SmartEditTrack, SmartEditVideoClip } from '@/types/studio'
 import { clipEndSeconds, smartEditMediaClips, timelineDurationSeconds } from './studioSmartEdit'
 import { validateSmartEditExport } from './smartEditExport'
@@ -59,5 +60,5 @@ export function buildSmartEditFcpxml(timeline: SmartEditTimeline, options: { pro
   timeline.subtitles.forEach((cue, index) => connected.push(title(cue, index + 1, true)))
   timeline.texts.forEach((item, index) => connected.push(title(item, timeline.subtitles.length + index + 1, false)))
   const duration = time(timelineDurationSeconds(timeline))
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9"><resources>${resources.join('')}</resources><library><event name="AID Studio"><project name="${xml(options.projectName)}"><sequence format="r1" duration="${duration}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k"><spine><gap name="剪辑成片" offset="0s" start="0s" duration="${duration}">${connected.join('')}</gap></spine></sequence></project></event></library>${notes.join('\n')}</fcpxml>`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE fcpxml>\n<fcpxml version="1.9"><resources>${resources.join('')}</resources><library><event name="${xml(getSiteBrand().name)}"><project name="${xml(options.projectName)}"><sequence format="r1" duration="${duration}" tcStart="0s" tcFormat="NDF" audioLayout="stereo" audioRate="48k"><spine><gap name="剪辑成片" offset="0s" start="0s" duration="${duration}">${connected.join('')}</gap></spine></sequence></project></event></library>${notes.join('\n')}</fcpxml>`
 }

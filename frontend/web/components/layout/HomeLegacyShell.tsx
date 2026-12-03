@@ -27,6 +27,7 @@ import myWorkNorIconMod from '~/assets/img/icon/myWork-nor.svg'
 import myWorkSelIconMod from '~/assets/img/icon/myWork-sel.svg'
 import myAssetNorIconMod from '~/assets/img/icon/myAsset-nor.svg'
 import myAssetSelIconMod from '~/assets/img/icon/myAsset-sel.svg'
+import SiteLogo from '@/components/atoms/SiteLogo'
 import logoMod from '~/assets/img/home/logo.svg'
 import starlightCoinMod from '~/assets/img/home/starlightCoin.svg'
 import navActiveBgMod from '~/assets/img/home/Rectangle.svg'
@@ -40,7 +41,6 @@ const myWorkNorIcon = assetUrl(myWorkNorIconMod)
 const myWorkSelIcon = assetUrl(myWorkSelIconMod)
 const myAssetNorIcon = assetUrl(myAssetNorIconMod)
 const myAssetSelIcon = assetUrl(myAssetSelIconMod)
-const logoUrl = assetUrl(logoMod)
 const starlightCoinUrl = assetUrl(starlightCoinMod)
 const groupAvtorUrl = assetUrl(groupAvtorMod)
 
@@ -261,7 +261,7 @@ export function HomeLegacyShell({ children }: { children: ReactNode }) {
       <div className="home-page">
         <aside className="sidebar" aria-label="主导航">
           <Link href="/" className="brand">
-            <img src={logoUrl} width={111} height={43} alt="" className="logo-img" />
+            <SiteLogo fallbackSrc={assetUrl(logoMod)} size={44} className="logo-img" />
           </Link>
 
           <nav className="nav">

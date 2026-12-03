@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { ApartmentOutlined, LoadingOutlined } from '@ant-design/icons'
 import type { StudioMode } from '@/types/studio'
 
@@ -12,11 +13,12 @@ export function StudioModeGate({
   enteringMode?: StudioMode | null
   error?: string
 }) {
+  const { name } = useSiteBrand()
   const entering = enteringMode !== null
   return (
     <main className="studio-mode-gate">
       <div className="studio-mode-gate__panel">
-        <span className="studio-mode-gate__eyebrow">AID Studio · 创作工作台</span>
+        <span className="studio-mode-gate__eyebrow">{name} · 创作工作台</span>
         <h1>进入自由画布</h1>
         <p>从任意节点开始，独立组织素材与创作内容。</p>
         {error ? <p className="studio-mode-gate__error" role="alert">{error}</p> : null}

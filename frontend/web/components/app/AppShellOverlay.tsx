@@ -1,9 +1,9 @@
 'use client'
 
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { ViewportCompactScaleToggle } from '@/components/common/ViewportCompactScaleToggle'
-import { useAuthPublicConfig } from '~/composables/useAuthPublicConfig'
 import { useEnterCreateFlowOverlay } from '~/composables/useEnterCreateFlowOverlay'
 import { usePublicSiteHead } from '~/composables/usePublicSiteHead'
 import { endCreateFlowNavTransition, isCreateFlowNavPath } from '~/utils/createFlowNavSerialize'
@@ -87,14 +87,7 @@ export function AppShellOverlay() {
   usePublicSiteHead()
 
   const pathname = usePathname()
-  const { siteName } = useAuthPublicConfig()
-  /**
-   * 全屏加载品牌统一走 /auth/public-config → basic.site_name。
-   * 接口未返回时用「视觉·AID」兜底。
-   * （首屏还会读 sessionStorage 缓存，多数情况一进来就是接口名。）
-   */
-  const brandDisplayName = siteName || '视觉·AID'
-  const brandShortName = siteName || '视觉·AID'
+  const { name: brandDisplayName } = useSiteBrand()
   const { enterCreateFlowOverlayPending, endEnterCreateFlowOverlay } = useEnterCreateFlowOverlay()
 
   // 全局 loading 仅作为遮罩，不再通过 v-if 卸载 NuxtLayout（避免路由切换时空 vnode 报错）
@@ -306,7 +299,7 @@ export function AppShellOverlay() {
       {/* OnboardingProvider 已由 app/layout.tsx 挂载（原 app.vue 在此处挂载），不重复挂载 */}
 
       {routeOverlayVisible && (
-        <RouteLoadingScreen label="正在进入创作流程…" brand={brandShortName} />
+        <RouteLoadingScreen label="正在进入创作流程…" brand={brandDisplayName} />
       )}
     </>
   )

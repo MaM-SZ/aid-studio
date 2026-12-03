@@ -3,7 +3,7 @@
 import { Dropdown } from 'antd'
 import { DownOutlined, HomeOutlined, UserOutlined } from '@ant-design/icons'
 import { useRouter } from 'next/navigation'
-import AidHoverLogo from '@/components/atoms/AidHoverLogo'
+import SiteLogo from '@/components/atoms/SiteLogo'
 import { openLoginModal } from '@/stores/loginModal'
 import { StudioFreeThemeProvider } from '@/components/studio/theme/StudioFreeThemeProvider'
 import './canvas-signed-out.css'
@@ -20,7 +20,7 @@ export function CanvasSignedOutView() {
             items: [{ key: 'home', label: '返回首页', icon: <HomeOutlined />, onClick: () => router.push('/') }]
           }}>
             <button type="button" className="studio-topbar__aid-trigger canvas-signed-out__home" aria-label="作品菜单">
-              <AidHoverLogo className="studio-topbar__aid-logo" alt="AID" />
+              <SiteLogo className="studio-topbar__aid-logo" size={36} />
               <DownOutlined className="studio-topbar__project-chevron" aria-hidden />
             </button>
           </Dropdown>

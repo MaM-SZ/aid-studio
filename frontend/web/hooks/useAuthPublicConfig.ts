@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { DEFAULT_SITE_FAVICON_URL, DEFAULT_SITE_NAME } from '@/config/siteBrand'
 import type { AuthPublicConfigData } from '~/types/business-api'
 import {
   API_CRYPTO_CLIENT_TIME_CACHE_FIELD,
@@ -60,6 +61,23 @@ const usePublicConfigStore = create<AuthPublicConfigState>(() => ({
   loading: false,
   loaded: false
 }))
+
+function resolveSiteBrand(config: AuthPublicConfigData | null) {
+  return {
+    name: trimConfigText(config?.basic?.site_name) || DEFAULT_SITE_NAME,
+    logoUrl: trimConfigText(config?.brand?.platformLogoUrl),
+    faviconUrl: trimConfigText(config?.brand?.faviconUrl) || DEFAULT_SITE_FAVICON_URL
+  }
+}
+
+/** AppBootstrap hydrates and refreshes the shared public config for all brand surfaces. */
+export function useSiteBrand() {
+  return resolveSiteBrand(usePublicConfigStore((state) => state.config))
+}
+
+export function getSiteBrand() {
+  return resolveSiteBrand(usePublicConfigStore.getState().config)
+}
 
 function hydrateSharedFromCache() {
   if (usePublicConfigStore.getState().config || !isClient()) return

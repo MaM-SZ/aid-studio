@@ -38,8 +38,6 @@ export function useLoginModalSession({ smsOnly = false }: { smsOnly?: boolean } 
 
   const {
     wechatLoginEnabled,
-    siteName,
-    platformLogoUrl,
     termsOfServiceUrl,
     privacyPolicyUrl,
     loadPublicConfig,
@@ -221,8 +219,6 @@ export function useLoginModalSession({ smsOnly = false }: { smsOnly?: boolean } 
     wechatLoginEnabled,
     wechat,
     loginCodeMaxLength,
-    siteName,
-    platformLogoUrl,
     termsOfServiceUrl,
     privacyPolicyUrl
   }

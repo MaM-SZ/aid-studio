@@ -32,7 +32,7 @@ import { canvasProjectUpdate } from '@/utils/business/canvas'
 import type { CanvasProjectWorkspaceRuntime } from '@/hooks/studio/useCanvasProjectWorkspace'
 import { isProjectPublicLockError, projectPublicLockUserHint } from '@/utils/projectAudit'
 import { assetUrl } from '@/utils/assetUrl'
-import AidHoverLogo from '@/components/atoms/AidHoverLogo'
+import SiteLogo from '@/components/atoms/SiteLogo'
 import { PublicProjectReadonlyBadge } from '@/components/create/project-preview/PublicProjectReadonlyBadge'
 import { buildPublicProjectPreviewFlowHref } from '@/utils/publicProjectPreviewNavigation'
 import '@/components/home/composer/home-composer-flow.css'
@@ -355,7 +355,7 @@ export function StudioTopbar({
         <div className="studio-topbar__project">
           <Dropdown menu={projectMenu} trigger={['click']} placement="bottomLeft" classNames={dropdownClassNames}>
             <button type="button" className="studio-topbar__aid-trigger" aria-label="作品菜单">
-              <AidHoverLogo className="studio-topbar__aid-logo" alt="AID" />
+              <SiteLogo className="studio-topbar__aid-logo" size={36} />
               {studioMode === 'free' ? <DownOutlined className="studio-topbar__project-chevron" aria-hidden /> : null}
             </button>
           </Dropdown>

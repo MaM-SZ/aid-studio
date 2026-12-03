@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import '@xyflow/react/dist/style.css'
 import { retiredFlowCanvasHref } from '~/utils/retiredFlowCanvas'
 import { AppLoadingIndicator } from '~/components/common/AppLoadingIndicator'
@@ -50,6 +51,7 @@ function StudioPageContent() {
 }
 
 function StudioWorkspaceEntry() {
+  const { name } = useSiteBrand()
   const router = useRouter()
   const query = useSearchParams()
   const publicationId = query.get('publicationId')
@@ -85,8 +87,8 @@ function StudioWorkspaceEntry() {
   const displayTitle = canvasProjectId
     ? '正在载入自由画布'
     : projectId
-      ? `AID Studio · 项目 ${projectId}`
-      : 'AID Studio · 开始创作'
+      ? `${name} · 项目 ${projectId}`
+      : `${name} · 开始创作`
 
   useEffect(() => {
     // Hydrate before choosing between the workspace and signed-out view.

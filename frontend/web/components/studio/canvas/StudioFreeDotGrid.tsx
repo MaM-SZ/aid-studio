@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import { useStoreApi } from '@xyflow/react'
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import logoSvg from '@/assets/logo-animation/logo.svg'
+import { assetUrl } from '@/utils/assetUrl'
 import { useStudioUiStore } from '@/stores/studioUi'
 import type { StudioCanvasNode } from '@/types/studio'
-import { assetUrl } from '@/utils/assetUrl'
 import { studioNodeDimensions } from '@/utils/studio/studioNodeLod'
 import {
   DOT_GRID_AMBIENT,
@@ -25,7 +26,7 @@ const MIN_VISIBLE_ZOOM = 0.5
 const MASK_SIZE = 280
 /** Extra radius at full intensity; lit dots stay as fine as the lattice. */
 const NODE_BIRTH_DOT_GROWTH = 0.3
-/** Mask blur in mask pixels so the AID edge fades over a couple of lattice points. */
+/** Mask blur in mask pixels so the logo edge fades over a couple of lattice points. */
 const MASK_BLUR_PX = 7
 
 export type StudioFreeDotBirth = { node: StudioCanvasNode; started: number }
@@ -67,6 +68,7 @@ function mountStudioFreeDotLattice(
   canvas: HTMLCanvasElement,
   ambient: HTMLDivElement,
   minZoom: number,
+  logoUrl: string,
   read: () => StudioFreeDotFrame,
   assignRedraw: (redraw: () => void) => void
 ) {
@@ -86,6 +88,7 @@ function mountStudioFreeDotLattice(
   let hasHighlight = false
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const logoImage = new Image()
+  if (logoUrl) logoImage.crossOrigin = 'anonymous'
   logoImage.onload = () => {
     const buffer = document.createElement('canvas')
     buffer.width = MASK_SIZE
@@ -128,7 +131,7 @@ function mountStudioFreeDotLattice(
   const ensureLogo = (animate: boolean) => {
     if (!animate || logoRequested) return
     logoRequested = true
-    logoImage.src = assetUrl(logoSvg)
+    logoImage.src = logoUrl || assetUrl(logoSvg)
   }
 
   const draw = (now: number) => {
@@ -247,6 +250,7 @@ export function StudioFreeDotLattice({
   redrawRef?: MutableRefObject<() => void>
   minZoom?: number
 }) {
+  const { logoUrl } = useSiteBrand()
   const gridRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ambientRef = useRef<HTMLDivElement>(null)
@@ -256,10 +260,10 @@ export function StudioFreeDotLattice({
     const canvas = canvasRef.current
     const ambient = ambientRef.current
     if (!grid || !canvas || !ambient) return
-    return mountStudioFreeDotLattice(grid, canvas, ambient, minZoom, () => read.current(), (redraw) => {
+    return mountStudioFreeDotLattice(grid, canvas, ambient, minZoom, logoUrl, () => read.current(), (redraw) => {
       if (redrawRef) redrawRef.current = redraw
     })
-  }, [minZoom, read, redrawRef])
+  }, [minZoom, logoUrl, read, redrawRef])
 
   return <div ref={gridRef} className="studio-free-dot-grid" aria-hidden="true">
     <div ref={ambientRef} className="studio-free-dot-grid__ambient" />

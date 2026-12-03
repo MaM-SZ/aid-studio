@@ -1,7 +1,7 @@
 /* Porcelain material treatments from v10-light/light.css; geometry and motion stay shared. */
 html[data-v10-theme='paper'] body { background:var(--v10-bg); color:var(--v10-text); }
 html[data-v10-theme='paper'] :is(.home-new-page,.home-new-main,.home-new-main-wrap,.home-legacy-main-wrap,.global-page-loading,.route-overlay) { background:var(--v10-bg); color:var(--v10-text); }
-html[data-v10-theme='paper'] :is(.home-new-logo,.login-theme-logo,.aid-hover-logo) { filter:var(--v10-logo-filter); }
+html[data-v10-theme='paper'] :is(.login-theme-logo,.aid-hover-logo) { filter:var(--v10-logo-filter); }
 html[data-v10-theme='paper'] :is(.ant-btn-primary,.toolbar-btn-primary,.generate-btn,.dubbing-start-btn) img { filter:var(--v10-primary-icon-filter); }
 html[data-v10-theme='paper'] :is(.user-menu-card,.user-menu-dropdown,.account-settings__menu,.model-select-dropdown-portal,.setting-select-panel-fixed) { background:var(--v10-menu); }
 html[data-v10-theme='paper'] .scene-card-auto:hover { background-color:var(--v10-s1); }

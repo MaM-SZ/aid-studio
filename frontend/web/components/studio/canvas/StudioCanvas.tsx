@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { studioNodeVisualElement } from '@/utils/studio/studioNodeVisualBounds'
 
 import { StudioEditorSourceGuard } from './StudioEditorSourceGuard'
@@ -179,6 +180,7 @@ function StudioCanvasInner({
   readOnly?: boolean
 }) {
   const { theme } = useStudioFreeTheme()
+  const { name } = useSiteBrand()
   const canvasRuntime = useCanvasProjectRuntime()
   const nodes = useStudioUiStore((state) => state.nodes)
   const edges = useStudioUiStore((state) => state.edges)
@@ -1928,7 +1930,7 @@ function StudioCanvasInner({
       data-studio-guide="canvas"
       className={`studio-canvas${expandZoomLocked ? ' is-zoom-locked' : ''}`}
       role="region"
-      aria-label={studioMode === 'flow' ? 'AID Studio 流程画布' : 'AID Studio 无限画布'}
+      aria-label={`${name} ${studioMode === 'flow' ? '流程画布' : '无限画布'}`}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onKeyUp={(event) => { if (event.code === 'Space') setSpacePanning(false) }}

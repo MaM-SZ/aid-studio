@@ -2,36 +2,28 @@
 
 import { usePathname } from 'next/navigation'
 import { useEffect } from 'react'
-import { loadPublicConfig,useAuthPublicConfig } from '~/composables/useAuthPublicConfig'
+import { loadPublicConfig, useAuthPublicConfig, useSiteBrand } from '~/composables/useAuthPublicConfig'
 import { setBaseSeo } from '~/utils/seoHead'
-const DEFAULT_TITLE = '视觉·AID'
-const DEFAULT_DESCRIPTION = '专业的漫画动漫视频创作平台，提供从剧本到成片的全流程创作工具'
-const DEFAULT_FAVICON = '/favicon.svg'
 
-/** 按 name / property 查找或创建 meta 标签并写入 content（对应原 useHead meta 数组的 upsert 语义） */
-/**
- * 更新（或创建）rel 对应的 link 标签 href。
- * 原 useHead 通过 key: 'brand-favicon' / 'brand-apple-touch-icon' 去重复用同一节点；
- * Next 侧 metadata 已渲染同 rel 的默认 link，直接改写现有节点即等价于 key 去重。
- */
-function upsertLink(rel: string, href: string, isSvgIcon: boolean) {
-  const links = document.head.querySelectorAll<HTMLLinkElement>(`link[rel="${rel}"]`)
+const DEFAULT_DESCRIPTION = '专业的漫画动漫视频创作平台，提供从剧本到成片的全流程创作工具'
+
+/** 复用 Next metadata 创建的图标节点，确保服务端首屏与客户端导航使用同一品牌。 */
+function upsertLink(rel: 'icon' | 'apple-touch-icon', href: string) {
+  const isSvg = /\.svg(?:$|[?#])/i.test(href)
+  const links = Array.from(document.head.querySelectorAll<HTMLLinkElement>(`link[rel="${rel}"]`))
   if (links.length === 0) {
-    const el = document.createElement('link')
-    el.setAttribute('rel', rel)
-    if (isSvgIcon) el.setAttribute('type', 'image/svg+xml')
-    el.setAttribute('href', href)
-    document.head.appendChild(el)
-    return
+    const link = document.createElement('link')
+    link.rel = rel
+    document.head.appendChild(link)
+    links.push(link)
   }
-  links.forEach((el) => {
-    if (isSvgIcon) {
-      el.setAttribute('type', 'image/svg+xml')
-    } else {
-      el.removeAttribute('type')
-    }
-    el.setAttribute('href', href)
-  })
+  for (const link of links) {
+    if (isSvg) link.type = 'image/svg+xml'
+    else link.removeAttribute('type')
+    if (isSvg) link.setAttribute('sizes', 'any')
+    else link.removeAttribute('sizes')
+    if (link.getAttribute('href') !== href) link.href = href
+  }
 }
 
 /**
@@ -45,27 +37,44 @@ function upsertLink(rel: string, href: string, isSvgIcon: boolean) {
  * 路由切换后需要重申动态站点头，否则标题会被打回默认值。
  */
 export function usePublicSiteHead() {
-  const { siteName, siteDescription, siteKeywords, faviconUrl } = useAuthPublicConfig()
+  const { siteDescription, siteKeywords } = useAuthPublicConfig()
+  const { name, faviconUrl } = useSiteBrand()
   const pathname = usePathname()
 
   useEffect(() => {
     const route = pathname.replace(/\/+$/, '') || '/'
     const pageDefaults = route === '/faq'
-      ? { title: `常见问题 - ${siteName || DEFAULT_TITLE}`, description: '产品使用说明、常见问题与帮助中心' }
+      ? { title: `常见问题 - ${name}`, description: '产品使用说明、常见问题与帮助中心' }
       : route === '/about'
-        ? { title: `关于我们 - ${siteName || DEFAULT_TITLE}`, description: '了解产品、服务与创作平台' }
+        ? { title: `关于我们 - ${name}`, description: '了解产品、服务与创作平台' }
         : null
-    const title = pageDefaults?.title || siteName || DEFAULT_TITLE
+    const title = pageDefaults?.title || name
     const description = pageDefaults?.description || siteDescription || DEFAULT_DESCRIPTION
     const keywords = siteKeywords
-    const iconHref = faviconUrl || DEFAULT_FAVICON
-    const isSvgIcon = /\.svg(?:$|\?)/i.test(iconHref)
     const privateRoute = /^\/(?:admin|assets|billing|create|forgot-password|login|user|works|invite|mobile|index-legacy)(?:\/|$)/.test(pathname) || route === '/case' || route === '/discovery'
     const robots = privateRoute ? 'noindex,nofollow' : 'index,follow'
-    setBaseSeo({ title, description, keywords, robots })
-    upsertLink('icon', iconHref, isSvgIcon)
-    upsertLink('apple-touch-icon', iconHref, isSvgIcon)
-  }, [siteName, siteDescription, siteKeywords, faviconUrl, pathname])
+    const seo = { siteName: name, title, description, keywords, robots }
+    setBaseSeo(seo)
+
+    function updateIcons() {
+      upsertLink('icon', faviconUrl)
+      upsertLink('apple-touch-icon', faviconUrl)
+    }
+    updateIcons()
+
+    // Next may insert route metadata after this effect has run.
+    const observer = new MutationObserver((records) => {
+      const added = records.flatMap((record) => Array.from(record.addedNodes))
+      if (added.some((node) => node instanceof Element && node.matches('link[rel="icon"], link[rel="apple-touch-icon"]'))) {
+        updateIcons()
+      }
+      if (added.some((node) => node instanceof Element && node.matches('title, meta[property="og:site_name"]'))) {
+        setBaseSeo(seo)
+      }
+    })
+    observer.observe(document.head, { childList: true })
+    return () => observer.disconnect()
+  }, [name, siteDescription, siteKeywords, faviconUrl, pathname])
 
   // 原实现在 setup 内 import.meta.client 时 void loadPublicConfig()；React 侧 effect 天然仅客户端执行
   useEffect(() => {

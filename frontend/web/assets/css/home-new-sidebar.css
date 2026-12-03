@@ -30,6 +30,21 @@
   cursor: pointer;
 }
 
+.home-new-brand:has(.home-new-brand-name) {
+  flex-direction: column;
+  align-items: center;
+  color: var(--home-text);
+}
+
+.home-new-brand-name {
+  max-width: var(--home-new-sidebar-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 9px;
+  font-weight: 600;
+}
+
 .home-new-logo {
   display: block;
   width: 38px;

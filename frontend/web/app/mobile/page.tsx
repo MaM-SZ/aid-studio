@@ -9,6 +9,8 @@ import { HomeRecordFooter } from '@/components/home/HomeRecordFooter'
 import { openLoginModal, useLoginModalStore } from '@/stores/loginModal'
 import { useUserStore } from '@/stores/user'
 import { MOBILE_CASE_PLAZA_PAGE_SIZE, useCasePlazaFeed, type CasePlazaFeedItem, type CasePlazaFilter } from '@/hooks/useCasePlazaFeed'
+import SiteLogo from '@/components/atoms/SiteLogo'
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import logoMod from '~/assets/img/home/logo-new.svg'
 import heroMod from '~/assets/img/home/movie.png'
 import groupAvtorMod from '~/assets/img/home/Group-avtor.svg'
@@ -16,7 +18,6 @@ import { assetUrl } from '~/utils/assetUrl'
 import { MOBILE_DESKTOP_PATH } from '~/utils/mobileOnlyNavigation'
 import styles from './mobile-home.module.css'
 
-const logoUrl = assetUrl(logoMod)
 const heroUrl = assetUrl(heroMod)
 const defaultAvatarUrl = assetUrl(groupAvtorMod)
 const tabs: Array<{ value: CasePlazaFilter; label: string }> = [
@@ -73,6 +74,7 @@ function MobileFeedCard({
 }
 
 export default function MobileHomePage() {
+  const { name } = useSiteBrand()
   const router = useRouter()
   const token = useUserStore((state) => state.token)
   const user = useUserStore((state) => state.user)
@@ -191,7 +193,7 @@ export default function MobileHomePage() {
       <HtmlShellClass classes="mobile-only-shell" />
       <div className={styles.content}>
         <header className={styles.header}>
-          <div className={styles.brand}><img src={logoUrl} alt="视觉 AID" /></div>
+          <div className={styles.brand}><SiteLogo size={42} decorative fallbackSrc={assetUrl(logoMod)} />{name}</div>
           {token ? (
             <div className={styles.account} ref={accountRef}>
               <button

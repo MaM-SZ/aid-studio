@@ -1,4 +1,5 @@
 export interface PublicSeoMeta {
+  siteName?: string
   title?: string
   description?: string
   keywords?: string
@@ -49,6 +50,7 @@ function renderSeo() {
   setMeta('name', 'description', description)
   setMeta('name', 'keywords', value.keywords)
   setMeta('name', 'robots', value.robots || 'index,follow')
+  setMeta('property', 'og:site_name', value.siteName)
   setMeta('property', 'og:title', value.title)
   setMeta('property', 'og:description', description)
   setMeta('property', 'og:url', value.canonicalUrl || currentCanonical())

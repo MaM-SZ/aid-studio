@@ -13,6 +13,8 @@ import { AccountSettingsHost } from '@/components/account/AccountSettingsHost'
 import { V10_THEME_BOOTSTRAP_SCRIPT } from '@/utils/v10Surface'
 import { CreditConsumeHost } from '@/components/common/recharge/CreditConsumeHost'
 
+import { DEFAULT_SITE_NAME, DEFAULT_SITE_FAVICON_URL } from '@/config/siteBrand'
+
 import './globals.css'
 import 'antd/dist/reset.css'
 /* 以下引入顺序与原 Nuxt 项目 nuxt.config.ts 的 css 数组一致，顺序即优先级，勿调整 */
@@ -47,7 +49,7 @@ const baiduSiteVerification = process.env.NEXT_PUBLIC_BAIDU_SITE_VERIFICATION?.t
 export const metadata: Metadata = {
   title: {
     default: '视觉AID·AI漫剧工作流引导者',
-    template: '%s - 视觉·AID'
+    template: `%s - ${DEFAULT_SITE_NAME}`
   },
   description: '视觉AID是一站式AI漫剧、AI漫画与AI视频创作平台，支持从创意、剧本、角色场景设计、分镜生成、AI绘图、配音到成片输出，帮助个人创作者与内容团队高效完成作品生产',
   keywords: ['AI 视频', 'AI 创作', '剧本', '分镜', '视频生成'],
@@ -55,6 +57,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: '视觉AID·AI漫剧工作流引导者',
     description: '视觉AID,AI漫剧,AI漫画,AI视频,AI短剧,AI电影,小说推文,AI绘画,AI分镜,AI配音,图生视频,文生视频,一站式AI创作平台',
+    siteName: DEFAULT_SITE_NAME,
     type: 'website',
     locale: 'zh_CN'
   },
@@ -64,8 +67,8 @@ export const metadata: Metadata = {
     description: '视觉AID是一站式AI漫剧、AI漫画与AI视频创作平台，支持从创意、剧本、角色场景设计、分镜生成、AI绘图、配音到成片输出，帮助个人创作者与内容团队高效完成作品生产'
   },
   icons: {
-    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
-    apple: [{ url: '/favicon.svg' }]
+    icon: [{ url: DEFAULT_SITE_FAVICON_URL, type: 'image/svg+xml' }],
+    apple: [{ url: DEFAULT_SITE_FAVICON_URL }]
   },
   ...(baiduSiteVerification
     ? {

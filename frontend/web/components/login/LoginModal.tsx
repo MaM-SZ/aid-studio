@@ -1,19 +1,17 @@
 'use client'
 
-/* eslint-disable @next/next/no-img-element -- 站点配置提供的品牌图片沿用原始资源地址 */
-
 import { useState } from 'react'
 import { ConfigProvider, message } from 'antd'
 import { usePathname, useRouter } from 'next/navigation'
-import AidHoverLogo from '@/components/atoms/AidHoverLogo'
+import SiteLogo from '@/components/atoms/SiteLogo'
 import logoMod from '~/assets/img/home/logo-new.svg'
+import { assetUrl } from '~/utils/assetUrl'
 import { LoginAltMethods } from './LoginAltMethods'
 import { LoginCodePanel } from './LoginCodePanel'
 import { LoginPasswordPanel } from './LoginPasswordPanel'
 import { LoginWechatPanel } from './LoginWechatPanel'
 import { useLoginModalFitScale } from '@/hooks/useLoginModalFitScale'
 import { useLoginModalSession } from '@/hooks/useLoginModalSession'
-import { assetUrl } from '~/utils/assetUrl'
 import { closeLoginModal, enterForgotPasswordFlow } from '@/stores/loginModal'
 import { LOGIN_MODAL_ANTD_THEME } from '~/utils/loginModalAntdTheme'
 import {
@@ -31,7 +29,6 @@ import {
 } from '~/utils/loginModalLayout'
 import { LOGIN_VISUAL_VIDEO_URLS, nextLoginVisualVideoIndex } from '~/utils/loginVisualVideos'
 
-const MOBILE_LOGO_URL = assetUrl(logoMod)
 const LOGIN_VISUAL_POSTER = '/media/login/poster.webp'
 
 const TITLE_MAP = {
@@ -85,8 +82,6 @@ export function LoginModal({ visible = true }: LoginModalProps) {
   const {
     tab,
     selectTab,
-    siteName,
-    platformLogoUrl,
     codeLoginPresentation,
     wechatLoginEnabled
   } = session
@@ -108,7 +103,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
       <section className="mobile-login-card" role="dialog" aria-modal="true" aria-label="登录" onClick={(event) => event.stopPropagation()}>
         <button type="button" className="mobile-login-close" aria-label="关闭登录" onClick={closeLoginModal}>×</button>
         <div className="mobile-login-brand">
-          <img src={platformLogoUrl || MOBILE_LOGO_URL} alt="视觉 AID" />
+          <SiteLogo fallbackSrc={assetUrl(logoMod)} size={56} />
         </div>
         <h2>欢迎回来</h2>
         <p className="mobile-login-subtitle">登录后继续浏览与创作</p>
@@ -184,15 +179,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
 
           <div className={LOGIN_MODAL_BODY_CLASS}>
             <div className={LOGIN_MODAL_BRAND_CLASS}>
-              {platformLogoUrl ? (
-                <img
-                  src={platformLogoUrl}
-                  alt={siteName || 'AID'}
-                  className="h-16 w-16 object-contain"
-                />
-              ) : (
-                <AidHoverLogo className="!h-16 !w-16 !min-w-0" alt={siteName || 'AID'} />
-              )}
+              <SiteLogo size={64} className="h-16 w-16" fallbackClassName="!h-16 !w-16 !min-w-0" />
               <h2 className={LOGIN_MODAL_TITLE_CLASS}>{TITLE_MAP[tab]}</h2>
             </div>
             <div className="flex w-full justify-center">

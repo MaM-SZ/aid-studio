@@ -6,12 +6,12 @@ import { HtmlShellClass } from '@/components/app/HtmlShellClass'
 import { message } from 'antd'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import SiteLogo from '@/components/atoms/SiteLogo'
 import logoMod from '~/assets/img/home/logo-new.svg'
 import picMod from '~/assets/img/icon/pic.svg'
 import { assetUrl } from '~/utils/assetUrl'
 import styles from '../mobile-page.module.css'
 
-const logoUrl = assetUrl(logoMod)
 const picUrl = assetUrl(picMod)
 
 /** 手机端进入创作入口后的电脑端提示。 */
@@ -42,7 +42,7 @@ export default function MobileDesktopPage() {
     <div className={styles.page}>
       <HtmlShellClass classes="mobile-only-shell" />
       <div className={styles.panel}>
-        <img src={logoUrl} alt="AID Studio" className={styles.logo} />
+        <SiteLogo fallbackSrc={assetUrl(logoMod)} size={50} className={styles.logo} />
         <div className={styles.hero}>
           <img src={picUrl} alt="用AI重新定义短剧创作" className={styles.heroImage} />
         </div>

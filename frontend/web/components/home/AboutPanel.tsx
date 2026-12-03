@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { useEffect } from 'react'
 import aboutCard from '~/assets/img/about/about-card.svg'
 import VideoCameraOutlined from '~/assets/img/about/about-cp.svg'
@@ -50,6 +51,7 @@ const workflowSteps = [
 
 export default function AboutPanel() {
   const { serviceEmail, contactPhone, exchangeImageUrl, loadPublicConfig } = useAuthPublicConfig()
+  const { name } = useSiteBrand()
   const currentYear = new Date().getFullYear()
 
   /** tel: 链接去掉常见分隔符，保留数字与 + */
@@ -67,7 +69,7 @@ export default function AboutPanel() {
         <section className="about-page__hero">
           <img className="about-page__hero-bg" src={aboutBanner} alt="" aria-hidden="true" />
           <div className="about-page__hero-content">
-            <p className="about-page__intro">AID 漫剧工坊面向创作者与团队,</p>
+            <p className="about-page__intro">{name} 面向创作者与团队，</p>
             <p className="about-page__intro">提供从剧本创作、素材准备、分镜设计到视频生成、音画同步与成品输出的完整链路。</p>
             <p className="about-page__intro">通过多模型协同与可视化工作流，降低视频制作门槛，让创意更快落地。</p>
             <div className="about-page__mission">
@@ -165,7 +167,7 @@ export default function AboutPanel() {
         </section>
 
         <footer className="about-page__footer">
-          <span>© {currentYear} AID 漫剧工坊</span>
+          <span>© {currentYear} {name}</span>
         </footer>
       </div>
     </div>

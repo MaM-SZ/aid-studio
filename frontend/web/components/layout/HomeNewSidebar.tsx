@@ -13,7 +13,8 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent
 } from 'react'
-import AidHoverLogo from '~/components/atoms/AidHoverLogo'
+import SiteLogo from '~/components/atoms/SiteLogo'
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import SidebarNavHoverIcon from '~/components/atoms/SidebarNavHoverIcon'
 import OpenSourcePanel, { type FloatingPanelHandle } from '~/components/common/OpenSourcePanel'
 import DiscussionGroupPanel from '~/components/common/DiscussionGroupPanel'
@@ -313,7 +314,13 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
       }
     }, [isLoggedIn])
 
-    const brandChildren = <AidHoverLogo className="home-new-logo" alt="AID" />
+    const { name, logoUrl } = useSiteBrand()
+    const brandChildren = (
+      <>
+        <SiteLogo className="home-new-logo" size={38} decorative={Boolean(logoUrl)} />
+        {logoUrl && <span className="home-new-brand-name">{name}</span>}
+      </>
+    )
 
     return (
       <aside
@@ -332,14 +339,14 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
         ) : (
           <>
             {useRouterLinks ? (
-              <Link href="/" prefetch={false} className="home-new-brand" aria-label="首页" onClick={onBrandClick}>
+              <Link href="/" prefetch={false} className="home-new-brand" aria-label={`${name} 首页`} onClick={onBrandClick}>
                 {brandChildren}
               </Link>
             ) : (
               <button
                 type="button"
                 className="home-new-brand"
-                aria-label="首页"
+                aria-label={`${name} 首页`}
                 onClick={onBrandClick}
               >
                 {brandChildren}

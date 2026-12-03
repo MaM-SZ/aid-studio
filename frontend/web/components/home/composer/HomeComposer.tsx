@@ -1,5 +1,6 @@
 'use client'
 
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { message } from 'antd'
@@ -57,8 +58,6 @@ const ACTION_CARD_DESCRIPTIONS = {
   tutorial: '三分钟上手'
 } as const
 
-const HOME_TITLE = '和 AID 一起'
-
 const RATIO_OPTIONS: AspectRatioOption<HomeComposerRatio>[] = [
   { value: '16:9', label: '16:9' },
   { value: '9:16', label: '9:16' },
@@ -108,6 +107,8 @@ export interface HomeComposerProps {
 }
 
 export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeComposerProps) {
+  const { name } = useSiteBrand()
+  const homeTitle = `和 ${name} 一起`
   const homeCreateModal = useHomeShellCreateModal()
   const homeTheme = useHomeTheme()
   const composerRef = useRef<HTMLDivElement | null>(null)
@@ -357,8 +358,8 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
           <div className="home-hero-frame">
           <div className="home-title-row">
             <h1>
-              <span className="home-title__word" aria-label={HOME_TITLE}>
-                {Array.from(HOME_TITLE).map((char, index) => (
+              <span className="home-title__word" aria-label={homeTitle}>
+                {Array.from(homeTitle).map((char, index) => (
                   <span key={`${char}-${index}`} style={{ '--i': index } as CSSProperties} aria-hidden="true">
                     {char === ' ' ? '\u00A0' : char}
                   </span>

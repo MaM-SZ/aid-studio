@@ -1,3 +1,4 @@
+import { getSiteBrand } from '@/hooks/useAuthPublicConfig'
 import type { UserGenerationKind } from '@/types/generation-api'
 
 export type StudioDesktopNotificationPermission = NotificationPermission | 'unsupported'
@@ -50,7 +51,7 @@ export function studioGenerationCompleteNotice(task: StudioGenerationNoticeTask)
   const prompt = clipNoticeText(task.prompt || '', 80)
   const headline = `${project} · ${label}${spatial ? '' : '节点'}${named}`
   return {
-    title: `视觉AID · ${toastTitle}`,
+    title: `${getSiteBrand().name} · ${toastTitle}`,
     body: prompt ? `${headline}\n${prompt}` : `${headline}已完成`,
     toastTitle
   }
@@ -67,8 +68,9 @@ export function isNotifiableStudioGenerationSuccess(
 
 export function studioDesktopNotificationIconUrl(origin?: string): string {
   const base = origin || (typeof location === 'undefined' ? '' : location.origin)
-  if (!base) return STUDIO_DESKTOP_NOTIFICATION_ICON_PATH
-  return new URL(STUDIO_DESKTOP_NOTIFICATION_ICON_PATH, base.endsWith('/') ? base : `${base}/`).href
+  const iconPath = getSiteBrand().logoUrl || STUDIO_DESKTOP_NOTIFICATION_ICON_PATH
+  if (!base) return iconPath
+  return new URL(iconPath, base.endsWith('/') ? base : `${base}/`).href
 }
 
 function readPermission(): StudioDesktopNotificationPermission {
