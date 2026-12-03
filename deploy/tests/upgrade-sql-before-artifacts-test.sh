@@ -28,9 +28,10 @@ expected_order="$(printf '%s\n' \
 
 apply_source="${ROOT_DIR}/deploy/updater/internal/task/apply.go"
 backup_line="$(grep -nF 'r.beginVersionChange(t, tag)' "${apply_source}" | cut -d: -f1)"
-sql_line="$(grep -nF 'dbexec.ExecuteDir(r.cfg.Database, sqlDir)' "${apply_source}" | cut -d: -f1)"
+sql_line="$(grep -nF 'dbexec.ExecuteMigrations(r.cfg.Database, sqlDir, upgradeScripts)' "${apply_source}" | cut -d: -f1)"
 replace_line="$(grep -nF 'r.replaceArtifacts(packageRoot, newJar)' "${apply_source}" | cut -d: -f1)"
-(( backup_line < sql_line && sql_line < replace_line ))
+selected_line="$(grep -nF 'r.replaceSelectedArtifacts(packageRoot, scope)' "${apply_source}" | cut -d: -f1)"
+(( backup_line < sql_line && sql_line < replace_line && sql_line < selected_line ))
 grep -Fq -- '-apply-local-package' "${ROOT_DIR}/deploy/aid.sh"
 grep -Fq 'mark_sql_baseline_from_dir "${REPO_DIR}/sql"' "${ROOT_DIR}/deploy/aid.sh" \
   || { echo 'FAIL: fresh installs must record the migration baseline' >&2; exit 1; }

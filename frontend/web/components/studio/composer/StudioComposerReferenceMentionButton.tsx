@@ -5,7 +5,7 @@ export function StudioComposerReferenceMentionButton({ title, onInsert }: {
   onInsert: () => void
 }) {
   return (
-    <StudioCanvasTooltip title="插入正文引用" placement="bottom">
+    <StudioCanvasTooltip title="插入正文引用" placement="bottom" anchorToChild trigger={['hover', 'focus']}>
       <button
         type="button"
         className="studio-composer-reference-mention nodrag nopan"

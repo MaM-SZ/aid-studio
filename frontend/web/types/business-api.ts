@@ -4037,6 +4037,22 @@ export type BillingQuoteWire = Omit<BillingQuoteVO, 'amount' | 'preHoldAmount' |
 }
 
 /** POST /api/user/faq/list */
+export interface UserNoticeListItem {
+  id: string | number
+  title: string
+  description?: string | null
+  imageUrl?: string | null
+  isVideo?: boolean
+  videoUrl?: string | null
+  noticeType: 'system' | 'activity' | 'update'
+  isTop?: boolean
+  publishTime?: string | null
+}
+
+export interface UserNoticeDetail extends UserNoticeListItem {
+  content?: string | null
+}
+
 export interface UserFaqListRequest {
   pageNum?: number
   pageSize?: number

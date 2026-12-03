@@ -74,6 +74,9 @@ public class AiModelBusinessServiceImpl implements IAiModelBusinessService
     private final IAidAiModelService aiModelService;
 
     @org.springframework.beans.factory.annotation.Autowired
+    private com.aid.relay.OfficialRelayService officialRelay;
+
+    @org.springframework.beans.factory.annotation.Autowired
     private com.aid.model.definition.ModelDefinitionService modelDefinitions;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -139,7 +142,7 @@ public class AiModelBusinessServiceImpl implements IAiModelBusinessService
                 AidAiModel::getModelName, AidAiModel::getLogoUrl, AidAiModel::getModelType,
                 AidAiModel::getGenerateMode,
                 AidAiModel::getCostCredits, AidAiModel::getPriority,
-                AidAiModel::getProviderId, AidAiModel::getImageRefine,
+                AidAiModel::getProviderId, AidAiModel::getImageRefine, AidAiModel::getStatus, AidAiModel::getDelFlag,
                 // 模型能力扩展字段（图片/视频统一，前端动态渲染参数面板使用）
                 AidAiModel::getSupportsTextInput, AidAiModel::getSupportsImageInput,
                 AidAiModel::getSupportsMultiImageInput, AidAiModel::getMaxOutputCount,
@@ -168,14 +171,18 @@ public class AiModelBusinessServiceImpl implements IAiModelBusinessService
         if (models.isEmpty()) return List.of();
         // 注意：校验性查询，只查必要字段
         LambdaQueryWrapper<AidAiProvider> providerWrapper = Wrappers.lambdaQuery();
-        providerWrapper.select(AidAiProvider::getId, AidAiProvider::getProviderCode, AidAiProvider::getProviderName, AidAiProvider::getLogoUrl);
+        providerWrapper.select(AidAiProvider::getId, AidAiProvider::getProviderCode,
+                AidAiProvider::getProviderName, AidAiProvider::getLogoUrl, AidAiProvider::getStatus,
+                AidAiProvider::getDelFlag, AidAiProvider::getProviderCategory);
         providerWrapper.in(AidAiProvider::getId, models.stream().map(AidAiModel::getProviderId).filter(Objects::nonNull).distinct().toList());
-        providerWrapper.eq(AidAiProvider::getStatus, STATUS_NORMAL);
         providerWrapper.eq(AidAiProvider::getDelFlag, DEL_FLAG_NORMAL);
         List<AidAiProvider> providers = aiProviderService.list(providerWrapper);
 
         // 可用供应商ID集合
+        Set<Long> relayModelIds = officialRelay == null ? Set.of() : officialRelay.eligibleIds(models, providers);
         Set<Long> availableProviderIds = providers.stream()
+                .filter(provider -> STATUS_NORMAL.equals(provider.getStatus())
+                        && !com.aid.relay.OfficialRelayService.CODE.equals(provider.getProviderCode()))
                 .map(AidAiProvider::getId)
                 .collect(Collectors.toSet());
         // 供应商ID→名称映射
@@ -189,13 +196,13 @@ public class AiModelBusinessServiceImpl implements IAiModelBusinessService
                 .collect(Collectors.toMap(AidAiProvider::getId,
                         p -> BuiltInBrandIcons.resolve(p.getProviderCode(), p.getLogoUrl())));
 
-        if (CollectionUtil.isEmpty(availableProviderIds))
+        if (availableProviderIds.isEmpty() && relayModelIds.isEmpty())
         {
             log.info("无可用供应商");
             return new ArrayList<>();
         }
 
-        models = models.stream().filter(model -> availableProviderIds.contains(model.getProviderId())).toList();
+        models = models.stream().filter(model -> availableProviderIds.contains(model.getProviderId()) || relayModelIds.contains(model.getId())).toList();
         modelDefinitions.preload(models);
 
         if (CollectionUtil.isEmpty(models))
@@ -301,7 +308,7 @@ public class AiModelBusinessServiceImpl implements IAiModelBusinessService
                 AidAiModel::getModelName, AidAiModel::getLogoUrl, AidAiModel::getModelType,
                 AidAiModel::getGenerateMode,
                 AidAiModel::getCostCredits, AidAiModel::getPriority,
-                AidAiModel::getProviderId, AidAiModel::getImageRefine,
+                AidAiModel::getProviderId, AidAiModel::getImageRefine, AidAiModel::getStatus, AidAiModel::getDelFlag,
                 AidAiModel::getSupportsTextInput, AidAiModel::getSupportsImageInput,
                 AidAiModel::getSupportsMultiImageInput, AidAiModel::getMaxOutputCount,
                 AidAiModel::getDefaultOutputCount, AidAiModel::getSupportsAspectRatio,
@@ -324,11 +331,15 @@ public class AiModelBusinessServiceImpl implements IAiModelBusinessService
         }
 
         LambdaQueryWrapper<AidAiProvider> providerWrapper = Wrappers.lambdaQuery();
-        providerWrapper.select(AidAiProvider::getId, AidAiProvider::getProviderCode, AidAiProvider::getProviderName, AidAiProvider::getLogoUrl);
-        providerWrapper.eq(AidAiProvider::getStatus, STATUS_NORMAL);
+        providerWrapper.select(AidAiProvider::getId, AidAiProvider::getProviderCode,
+                AidAiProvider::getProviderName, AidAiProvider::getLogoUrl, AidAiProvider::getStatus,
+                AidAiProvider::getDelFlag, AidAiProvider::getProviderCategory);
         providerWrapper.eq(AidAiProvider::getDelFlag, DEL_FLAG_NORMAL);
         List<AidAiProvider> providers = aiProviderService.list(providerWrapper);
+        Set<Long> relayModelIds = officialRelay == null ? Set.of() : officialRelay.eligibleIds(models, providers);
         Set<Long> availableProviderIds = providers.stream()
+                .filter(provider -> STATUS_NORMAL.equals(provider.getStatus())
+                        && !com.aid.relay.OfficialRelayService.CODE.equals(provider.getProviderCode()))
                 .map(AidAiProvider::getId)
                 .collect(Collectors.toSet());
         Map<Long, String> providerNameMap = providers.stream()
@@ -361,7 +372,7 @@ public class AiModelBusinessServiceImpl implements IAiModelBusinessService
                 // 无效 ID（已删除 / 已停用 / 从未存在），跳过但不报错
                 continue;
             }
-            if (!availableProviderIds.contains(model.getProviderId()))
+            if (!availableProviderIds.contains(model.getProviderId()) && !relayModelIds.contains(model.getId()))
             {
                 // 模型对应的供应商已停用 / 已删除，视为该模型不可用
                 continue;

@@ -9,6 +9,7 @@ import com.aid.model.definition.ModelConfiguredRequestBody;
 import com.alibaba.fastjson2.JSON;
 import org.junit.jupiter.api.Test;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -18,6 +19,7 @@ class TextQuotedOutputPreparationRegressionTest {
         model.setCapabilityCode("text");
         model.setModelCode("deepseek-flash");
         model.setRealModelCode("deepseek-flash");
+        model.setCapabilityJson(JSON.toJSONString(Map.of("contextWindowTokens", 131072)));
         model.setModelExtraBodyJson(JSON.toJSONString(Map.of(field, maximum)));
         return model;
     }
@@ -97,12 +99,15 @@ class TextQuotedOutputPreparationRegressionTest {
         client.validateRequest(model("max_tokens", 65536), request);
         assertFalse(JSON.parseObject(client.body).getBooleanValue("stream"));
     }
-    @Test void preflightFindsFixedWireCollisionWithoutProviderOrCredentials() {
+    @Test void runtimeNormalizationPreservesTheSelectedStreamingMode() {
         var model = model("stream", false);
         var request = request("max_tokens", 8192);
         request.setStream(true);
-        assertThrows(ServiceException.class, () -> new GenericOpenAiCompatibleTextProviderClient()
-                .validateRequest(model, request));
+        var body = Map.<String, Object>of("stream", true,
+                "messages", List.of(Map.of("role", "user", "content", "测试消息")));
+        var result = ModelConfiguredRequestBody.applyAfterRuntimeNormalization(model, body, request,
+                TextReasoningOptionsResolver.RuntimeNormalization.OPENAI_CHAT);
+        assertEquals(true, result.get("stream"));
     }
     @Test void nullRequestCannotReachWirePreparation() {
         assertThrows(IllegalArgumentException.class, () -> new GenericOpenAiCompatibleTextProviderClient()

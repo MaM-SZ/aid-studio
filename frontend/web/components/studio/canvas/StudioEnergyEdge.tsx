@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { ScissorOutlined } from '@ant-design/icons'
 import { StudioCanvasTooltip } from './StudioCanvasTooltip'
+import { useStudioEdgeAnimation } from './StudioEdgeAnimationLayer'
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -17,6 +18,7 @@ import { edgeColor } from '@/utils/studio/studioGraph'
 import {
   STUDIO_EDGE_WASH_LAYERS as WASH_LAYERS,
   STUDIO_EDGE_MOTES as WASH_MOTES,
+  STUDIO_EDGE_MOTE_WIDTH,
   STUDIO_EDGE_WASH_SPACING as WASH_SPACING,
   STUDIO_EDGE_WASH_DURATION as WASH_DURATION,
   studioEdgeAnimationDelay
@@ -52,21 +54,21 @@ function StudioEnergyFlowOverlays({
   return (
     <g className="studio-energy-edge__stream" style={{ color, '--edge-inverse-zoom': 1 / zoom } as CSSProperties}>
       <path className="studio-energy-edge__thread" d={path} fill="none" />
-      {WASH_LAYERS.map(([layer, dash]) => (
+      {WASH_LAYERS.map(({ name, length, width, opacity }) => (
         <path
-          key={layer}
-          className={`studio-energy-edge__wash studio-energy-edge__wash--${layer}`}
+          key={name}
+          className={`studio-energy-edge__wash studio-energy-edge__wash--${name}`}
           d={path}
           fill="none"
           stroke="currentColor"
-          strokeDasharray={`${dash / zoom} ${(WASH_SPACING - dash) / zoom}`}
-          style={washStyle(dash, time, zoom)}
+          strokeDasharray={`${length / zoom} ${(WASH_SPACING - length) / zoom}`}
+          style={{ ...washStyle(length, time, zoom), strokeWidth: width / zoom, opacity }}
         />
       ))}
       {WASH_MOTES.map(({ behind, speed, glimmer }) => (
         <path key={behind} className="studio-energy-edge__mote" d={path} fill="none"
           strokeDasharray={`${.01 / zoom} ${(WASH_SPACING - .01) / zoom}`}
-          style={{ ...washStyle(behind, time, zoom, WASH_DURATION / speed),
+          style={{ ...washStyle(behind, time, zoom, WASH_DURATION / speed), strokeWidth: STUDIO_EDGE_MOTE_WIDTH / zoom,
             '--glimmer-duration': `${glimmer}s`, '--glimmer-delay': studioEdgeAnimationDelay(time, glimmer)
           } as CSSProperties} />
       ))}
@@ -75,6 +77,19 @@ function StudioEnergyFlowOverlays({
           style={washStyle(0, time, 1)} />
       </g> : null}
     </g>
+  )
+}
+
+function StudioSavedEdgeMotion({ path, color, targetX, targetY, zoom }: {
+  path: string; color: string; targetX: number; targetY: number; zoom: number
+}) {
+  const track = useStudioEdgeAnimation(path, targetX, targetY, color)
+  return track ? (
+    <g className="studio-energy-edge__stream" style={{ color, '--edge-inverse-zoom': 1 / zoom } as CSSProperties}>
+      <path ref={track} className="studio-energy-edge__thread" d={path} fill="none" />
+    </g>
+  ) : (
+    <StudioEnergyFlowOverlays path={path} color={color} target={{ x: targetX, y: targetY }} zoom={zoom} />
   )
 }
 
@@ -180,7 +195,7 @@ export function StudioEnergyEdge({
         style={{ ...style, strokeWidth: typeof style?.strokeWidth === 'number' ? style.strokeWidth / zoom : style?.strokeWidth ? `calc(${style.strokeWidth} / ${zoom})` : 1.5 / zoom, strokeDasharray: 'none' }}
       />
       {showEnergy ? (
-        <StudioEnergyFlowOverlays path={path} color={flowColor} target={{ x: targetX, y: targetY }} zoom={zoom} />
+        <StudioSavedEdgeMotion path={path} color={flowColor} targetX={targetX} targetY={targetY} zoom={zoom} />
       ) : null}
       {canCut ? (
         <path

@@ -47,6 +47,11 @@ public interface TextProviderClient {
         return false;
     }
 
+    /** Request cancellation only where an upstream task ID has a documented cancel endpoint. */
+    default ProviderTaskResult cancel(AiModelConfigVo modelConfig, String providerTaskId) {
+        throw new com.aid.common.exception.ServiceException("该协议不支持取消已提交任务");
+    }
+
     // 业务含义：模型名包含协议关键字（去掉 -text）时的弱匹配，用于多模型族自动选路。
     default boolean supportsModel(String modelName) {
         if (modelName == null || modelName.isBlank()) {

@@ -3,6 +3,7 @@ import { resolveCanvasApiUrl } from '@/utils/canvas/canvasApiClient'
 export interface CanvasCollaborationSocketEnv {
   nodeEnv?: string
   proxyTarget?: string
+  canvasApiBase?: string
   pageHref?: string
   wsProxyPort?: string | number
   wsProxyEnabled?: string
@@ -43,10 +44,6 @@ function developmentWsProxyPort(env: CanvasCollaborationSocketEnv, nodeEnv: stri
   return port
 }
 
-function hostWithPort(hostname: string, port: number): string {
-  return hostname.includes(':') ? `[${hostname}]:${port}` : `${hostname}:${port}`
-}
-
 /**
  * 协作 WebSocket 地址。
  * Next `/url` rewrite 不能升级 WebSocket。开发态默认连 `npm run dev` 拉起的本地 WS 代理，
@@ -70,17 +67,16 @@ export function canvasCollaborationWebsocketUrl(
   const href = env.pageHref ?? (typeof window === 'undefined' ? 'http://localhost' : window.location.href)
   const wsProxyPort = developmentWsProxyPort(env, nodeEnv)
   if (wsProxyPort != null) {
-    const page = new URL(href)
-    const protocol = page.protocol === 'https:' ? 'wss:' : 'ws:'
-    return `${protocol}//${hostWithPort(page.hostname, wsProxyPort)}${path}`
+    const target = new URL(path, href)
+    target.port = String(wsProxyPort)
+    target.protocol = target.protocol === 'https:' ? 'wss:' : 'ws:'
+    return target.toString()
   }
-  if (nodeEnv === 'development' && proxyTarget) {
-    const origin = new URL(proxyTarget)
-    origin.protocol = origin.protocol === 'https:' ? 'wss:' : 'ws:'
-    return new URL(path, origin.origin).toString()
-  }
-  const httpPath = nodeEnv === 'development' ? `/url${path}` : resolveCanvasApiUrl(path)
-  const target = new URL(httpPath, href)
+  const canvasApi = env.canvasApiBase ?? process.env.NEXT_PUBLIC_CANVAS_API_BASE_URL?.trim()
+  const direct = nodeEnv === 'development' ? canvasApi || proxyTarget : undefined
+  const target = direct
+    ? new URL(`${direct.replace(/\/$/, '')}${path}`, href)
+    : new URL(nodeEnv === 'development' ? `/url${path}` : resolveCanvasApiUrl(path), href)
   target.protocol = target.protocol === 'https:' ? 'wss:' : 'ws:'
   return target.toString()
 }

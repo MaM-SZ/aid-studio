@@ -1,6 +1,6 @@
 'use client'
 
-import { PlusOutlined } from '@ant-design/icons'
+import { StudioConnectionHandleGlyph } from './StudioConnectionHandleGlyph'
 import { useEffect, useImperativeHandle, useRef, useState, type PointerEvent, type Ref } from 'react'
 import type { XYPosition } from '@xyflow/react'
 import { useStudioUiStore } from '@/stores/studioUi'
@@ -235,7 +235,7 @@ export function StudioSelectionConnection({
               resetDrag()
             }}
           >
-            <span aria-hidden="true"><PlusOutlined /></span>
+            <StudioConnectionHandleGlyph />
           </button>
         </StudioCanvasTooltip>
       </div>

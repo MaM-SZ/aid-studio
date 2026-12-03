@@ -7,7 +7,6 @@ import { StudioNotificationClient } from '@/utils/studio/studioNotificationClien
 import { useCanvasGatewayIdentity } from './useCanvasGatewayIdentity'
 import { canvasQuoteIdentity } from '@/utils/canvas/canvasQuote'
 import { canvasCollaborationWebsocketUrl } from '@/utils/canvas/canvasCollaborationSocket'
-import { resolveCanvasApiUrl } from '@/utils/canvas/canvasApiClient'
 
 const NotificationContext = createContext<{ client: StudioNotificationClient; connected: boolean } | null>(null)
 
@@ -16,10 +15,7 @@ export function StudioNotificationProvider({ children }: { children: ReactNode }
   const client = useMemo(() => new StudioNotificationClient(studioNotificationApi,
     () => connected && canvasQuoteIdentity() === identity, ticket => {
       if (ticket.websocketPath !== '/ws/notification') throw new Error('通知通道地址无效')
-      const url = process.env.NEXT_PUBLIC_CANVAS_API_BASE_URL
-        ? new URL(resolveCanvasApiUrl(ticket.websocketPath), location.href) : new URL(canvasCollaborationWebsocketUrl(ticket.websocketPath))
-      url.protocol = url.protocol === 'https:' || url.protocol === 'wss:' ? 'wss:' : 'ws:'
-      return new WebSocket(url.toString(), ticket.protocols)
+      return new WebSocket(canvasCollaborationWebsocketUrl(ticket.websocketPath), ticket.protocols)
     }), [identity, connected])
   useEffect(() => {
     // Strict Mode's probe cannot consume a one-use ticket or duplicate bootstrap reads.

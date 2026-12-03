@@ -42,9 +42,14 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 	r.reportProgress(t, 3, "校验任务", "正在校验签名清单、版本与升级参数")
 	var mirrors []string
 	var sourceBuilder *manifest.SourceBuilderArtifact
+	var release *manifest.Manifest
+	var scope map[string]bool
+	var migrations map[string]string
 	var err error
 	buildFromSource := t.BuildFromSource
-	if t.localPackage == "" && !buildFromSource && !isRollback {
+	if t.signedManifest != nil {
+		buildFromSource = t.signedManifest.MatchSourceBuildVersion(t.TargetVersion)
+	} else if t.localPackage == "" && !buildFromSource && !isRollback {
 		buildFromSource, err = sourceBuildFromSignedManifest(ctx, t)
 		if err != nil {
 			if cancelErr := contextCancellationError(ctx); cancelErr != nil {
@@ -65,10 +70,14 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 		if isRollback {
 			return fmt.Errorf("源码构建暂不支持版本回退")
 		}
-		if sourceBuilder, err = verifySourceBuildTask(ctx, t); err != nil {
+		if sourceBuilder, release, err = verifySourceBuildTask(ctx, t); err != nil {
 			if cancelErr := contextCancellationError(ctx); cancelErr != nil {
 				return cancelErr
 			}
+			return err
+		}
+		scope, migrations, err = r.selectivePlan(release, t)
+		if err != nil {
 			return err
 		}
 	} else {
@@ -93,17 +102,26 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 		result = errors.Join(result, r.cleanupVersionTaskWork(t))
 	}()
 
-	if t.localPackage != "" {
+	buildScope := manifest.BuildScope(scope)
+	needsArchive := scope == nil || buildScope != ""
+	if !needsArchive {
+		if err := os.MkdirAll(extractDir, 0o700); err != nil {
+			return err
+		}
+	} else if t.localPackage != "" {
 		archivePath = t.localPackage
 	} else if buildFromSource {
-		r.reportProgress(t, 8, "构建源码", "正在拉取三端版本标签并编译，期间 CPU 占用会明显升高")
+		r.reportProgress(t, 8, "构建源码", "正在从目标版本标签准备升级所需产物")
+		if scope != nil {
+			log.Printf("本次按需源码构建: %s", buildScope)
+		}
 		if err := prepareTargetSourceBuilderContext(ctx, sourceBuilder, sourceBuilderPath); err != nil {
 			if cancelErr := contextCancellationError(ctx); cancelErr != nil {
 				return cancelErr
 			}
 			return err
 		}
-		if err := r.buildSourcePackage(ctx, t, archivePath, sourceWorkDir, sourceBuilderPath); err != nil {
+		if err := r.buildSourcePackageWithScope(ctx, t, archivePath, sourceWorkDir, sourceBuilderPath, buildScope, release.UpdaterVersionForProduct(t.TargetVersion)); err != nil {
 			return err
 		}
 	} else {
@@ -123,26 +141,34 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 	r.reportProgress(t, 50, "校验制品", "目标版本制品已准备完成")
 
 	// 2. 解压并校验包布局
-	r.reportProgress(t, 53, "检查发布包", "正在解压并检查服务端、后台和 Web 产物")
-	if err := artifact.ExtractTarGz(archivePath, extractDir); err != nil {
-		return fmt.Errorf("解压升级包失败: %w", err)
+	if needsArchive {
+		r.reportProgress(t, 53, "检查发布包", "正在解压并核对本次需要更新的组件")
+		if err := artifact.ExtractTarGz(archivePath, extractDir); err != nil {
+			return fmt.Errorf("解压升级包失败: %w", err)
+		}
 	}
-	packageRoot, err := locatePackageRoot(extractDir)
-	if err != nil {
-		return err
-	}
-	newJar, err := locateBackendJar(packageRoot)
-	if err != nil {
-		return err
-	}
-	if err := validateFrontendArtifacts(packageRoot, r.cfg); err != nil {
+	packageRoot := extractDir
+	var newJar string
+	if scope == nil {
+		packageRoot, err = locatePackageRoot(extractDir)
+		if err != nil {
+			return err
+		}
+		newJar, err = locateBackendJar(packageRoot)
+		if err != nil {
+			return err
+		}
+		if err := validateFrontendArtifacts(packageRoot, r.cfg); err != nil {
+			return err
+		}
+	} else if err := r.validateSelectedArtifacts(packageRoot, scope, needsArchive); err != nil {
 		return err
 	}
 	if err := contextCancellationError(ctx); err != nil {
 		return err
 	}
-	r.reportProgress(t, 58, "检查发布包", "三端发布包结构校验通过")
-	if !isRollback {
+	r.reportProgress(t, 58, "检查发布包", "升级所需产物结构校验通过")
+	if !isRollback && (scope == nil || scope[manifest.ComponentDeployment]) {
 		r.reportProgress(t, 59, "检查运行环境", "正在按目标版本校验并准备运行环境")
 		if err := r.preflightTargetRuntime(ctx, packageRoot); err != nil {
 			if cancelErr := contextCancellationError(ctx); cancelErr != nil {
@@ -174,7 +200,11 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 			}
 		}
 	} else {
-		upgradeScripts, err = dbexec.PlanUpgrade(sqlDir, t.SourceVersion, t.TargetVersion)
+		if scope == nil {
+			upgradeScripts, err = dbexec.PlanUpgrade(sqlDir, t.SourceVersion, t.TargetVersion)
+		} else {
+			upgradeScripts, err = r.stageSelectiveMigrations(ctx, packageRoot, t, release.ComponentRelease, migrations)
+		}
 		if err != nil {
 			return err
 		}
@@ -216,8 +246,13 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 	}
 	r.reportProgress(t, 75, "准备切换", "数据库检查完成，准备切换程序版本")
 
-	r.reportProgress(t, 79, "切换版本", "后端已停止，正在原子替换三端产物")
-	if err := r.replaceArtifacts(packageRoot, newJar); err != nil {
+	r.reportProgress(t, 79, "切换版本", "后端已停止，正在应用计划内的产物")
+	if scope == nil {
+		err = r.replaceArtifacts(packageRoot, newJar)
+	} else {
+		err = r.replaceSelectedArtifacts(packageRoot, scope)
+	}
+	if err != nil {
 		return r.restoreAndReport(t, snapshot, err, recoveryPath, databaseDirty)
 	}
 
@@ -247,6 +282,18 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 	}
 	r.reportProgress(t, 92, "健康检查", "新版本后端健康检查通过")
 
+	if scope != nil && !scope[manifest.ComponentDeployment] {
+		if scope[manifest.ComponentAdmin] || scope[manifest.ComponentWeb] {
+			if err := restartAuxServices(r.cfg); err != nil {
+				return r.restoreAndReport(t, snapshot, err, recoveryPath, databaseDirty)
+			}
+		}
+		if err := r.commitSelectiveVersion(t, release.ComponentRelease); err != nil {
+			return r.restoreAndReport(t, snapshot, err, recoveryPath, databaseDirty)
+		}
+		return r.completeVersionChange(t, recoveryPath, snapshot, databaseDirty)
+	}
+
 	// 8. 刷新部署资产并重启附属服务。只有数据库、核心产物、部署模板和所有健康
 	//    检查都完成后，才能提交完成状态并删除恢复记录。
 	r.reportProgress(t, 96, "刷新部署", "正在刷新部署脚本并重启 Web 与网关服务")
@@ -267,6 +314,11 @@ func (r *Runner) runApply(ctx context.Context, t *Task, isRollback bool) (result
 	}
 	if auxErr != nil {
 		return r.restoreAndReport(t, snapshot, auxErr, recoveryPath, databaseDirty)
+	}
+	if scope != nil {
+		if err := r.commitSelectiveVersion(t, release.ComponentRelease); err != nil {
+			return r.restoreAndReport(t, snapshot, err, recoveryPath, databaseDirty)
+		}
 	}
 	return r.completeVersionChange(t, recoveryPath, snapshot, databaseDirty)
 }
@@ -648,7 +700,7 @@ const (
 	sourceBuildModeCapability           = "AID_SOURCE_BUILD_MODE_CAPABILITY=explicit-v1"
 	sourceBuildGovernorCapability       = "AID_BUILD_RESOURCE_CONTROL_CAPABILITY=governor-v1"
 	maxSourceBuildScriptSize            = 1024 * 1024
-	dockerSourceBuildToolAttemptTimeout = 15 * time.Minute
+	dockerSourceBuildToolAttemptTimeout = 90 * time.Second
 )
 
 var (
@@ -718,7 +770,7 @@ func installDockerSourceBuildTools(ctx context.Context) error {
 			"https://dl-cdn.alpinelinux.org/alpine",
 		} {
 			attempts = append(attempts, []string{
-				"add", "--no-cache",
+				"add", "--no-cache", "--repositories-file", "/dev/null",
 				"--repository", mirror + "/" + alpineVersion + "/main",
 				"--repository", mirror + "/" + alpineVersion + "/community",
 			})
@@ -880,6 +932,10 @@ func prepareTargetSourceBuilderContext(ctx context.Context, builder *manifest.So
 // buildSourcePackage executes the already verified target-release builder in
 // an isolated work directory.
 func (r *Runner) buildSourcePackage(parentContext context.Context, t *Task, archivePath, sourceWorkDir, script string) error {
+	return r.buildSourcePackageWithScope(parentContext, t, archivePath, sourceWorkDir, script, "", "")
+}
+
+func (r *Runner) buildSourcePackageWithScope(parentContext context.Context, t *Task, archivePath, sourceWorkDir, script, scope, updaterVersion string) error {
 	info, err := os.Lstat(script)
 	if err != nil {
 		return fmt.Errorf("源码构建脚本不可用: %w", err)
@@ -908,10 +964,11 @@ func (r *Runner) buildSourcePackage(parentContext context.Context, t *Task, arch
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, interpreter, script,
-		"--version", t.TargetVersion,
-		"--output", archivePath,
-		"--work-dir", sourceWorkDir)
+	args := []string{script, "--version", t.TargetVersion, "--output", archivePath, "--work-dir", sourceWorkDir}
+	if scope != "" {
+		args = append(args, "--components", scope)
+	}
+	cmd := exec.CommandContext(ctx, interpreter, args...)
 	configureCancellableCommand(cmd)
 	deploymentState, err := r.cfg.ReadDeploymentState()
 	if err != nil {
@@ -934,6 +991,7 @@ func (r *Runner) buildSourcePackage(parentContext context.Context, t *Task, arch
 		filepath.Dir(filepath.Dir(r.cfg.Install.BackendJar)), sourceBuildMode,
 		dependencyMode, dependencyRegion, dockerMirrors)
 	cmd.Env = environmentWithOverride(cmd.Env, "AID_DOWNLOAD_TIMEOUT_SECONDS", downloadTimeout)
+	cmd.Env = environmentWithOverride(cmd.Env, "AID_BUILD_UPDATER_VERSION", updaterVersion)
 	cmd.Stdout = log.Writer()
 	cmd.Stderr = log.Writer()
 	log.Printf("开始远程源码构建 AID %s（模式: %s）", t.TargetVersion, sourceBuildMode)
@@ -972,19 +1030,23 @@ func verifyApplyTask(ctx context.Context, t *Task, isRollback bool) ([]string, e
 	return nil, fmt.Errorf("回退任务不在签名清单中")
 }
 
-func verifySourceBuildTask(ctx context.Context, t *Task) (*manifest.SourceBuilderArtifact, error) {
+func verifySourceBuildTask(ctx context.Context, t *Task) (*manifest.SourceBuilderArtifact, *manifest.Manifest, error) {
+	if t.signedManifest != nil {
+		builder, err := t.signedManifest.SelectSourceBuilderForVersion(t.TargetVersion)
+		return builder, t.signedManifest, err
+	}
 	if strings.TrimSpace(t.ManifestURL) == "" {
-		return nil, fmt.Errorf("任务缺少签名清单地址")
+		return nil, nil, fmt.Errorf("任务缺少签名清单地址")
 	}
 	m, err := manifest.FetchContext(ctx, t.ManifestURL, 30*time.Second)
 	if err != nil {
-		return nil, fmt.Errorf("验证升级清单失败: %w", err)
+		return nil, nil, fmt.Errorf("验证升级清单失败: %w", err)
 	}
 	builder, err := m.SelectSourceBuilderForVersion(t.TargetVersion)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return builder, nil
+	return builder, m, nil
 }
 
 // sourceBuildFromSignedManifest 兼容旧版后台生成的任务。只有清单签名有效且目标

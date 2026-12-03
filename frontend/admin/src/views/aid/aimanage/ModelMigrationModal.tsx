@@ -9,8 +9,8 @@ import type { Model } from './types';
 import StructuredValueEditor from './StructuredValueEditor';
 import JsonObjectEditor from './JsonObjectEditor';
 
-interface Group { identityNote?: string; providerId: number; upstreamIdentity: string; models: Model[]; conflicts: string[]; capabilities: ModelCapabilityDefinition[]; businessBindings: BusinessModelBinding[]; definitionSources?: Record<number, ModelCapabilityDefinition[]>; businessBindingSources?: Record<number, BusinessModelBinding[]>; capabilityConflicts?: string[]; businessDefaultsConflicts?: string[] }
-interface Decision { selected: boolean; modelIds: number[]; expectedVersions: Record<number, number>; canonicalModelId?: number; operationalModelId?: number; modelName: string; identityVerified: boolean; capabilities: ModelCapabilityDefinition[]; businessBindings: BusinessModelBinding[]; capabilitySources?: Record<string, number>; businessDefaultSources?: Record<string, number> }
+interface Group { identityNote?: string; providerId: number; upstreamIdentity: string; targetModelCode?: string; models: Model[]; conflicts: string[]; capabilities: ModelCapabilityDefinition[]; businessBindings: BusinessModelBinding[]; definitionSources?: Record<number, ModelCapabilityDefinition[]>; businessBindingSources?: Record<number, BusinessModelBinding[]>; capabilityConflicts?: string[]; businessDefaultsConflicts?: string[] }
+interface Decision { selected: boolean; modelIds: number[]; expectedVersions: Record<number, number>; canonicalModelId?: number; operationalModelId?: number; modelName: string; targetModelCode?: string; identityVerified: boolean; capabilities: ModelCapabilityDefinition[]; businessBindings: BusinessModelBinding[]; capabilitySources?: Record<string, number>; businessDefaultSources?: Record<string, number> }
 const fields: Record<string, string> = { status: '启停状态', billingMultiplier: '倍率', priority: '优先级', scheduleStrategyJson: '调度策略', isFree: '免费状态' };
 const load = () => sharedReadRequest('/aid/aidmodel/migration-preview', undefined, true);
 
@@ -29,7 +29,7 @@ export default function ModelMigrationModal({ open, onClose, onComplete }: { ope
       if (!active) return;
       const incoming: Group[] = result.data || [];
       setGroups(incoming);
-      setDecisions(incoming.map((group) => ({ selected: false, canonicalModelId: group.models.length === 1 ? group.models[0].id : undefined, operationalModelId: group.models.length === 1 ? group.models[0].id : undefined, modelIds: group.models.map((m) => m.id!), expectedVersions: Object.fromEntries(group.models.map((m) => [m.id!, m.configVersion || 0])), modelName: group.models.length === 1 ? group.models[0].modelName : '', identityVerified: false, capabilities: group.capabilities, businessBindings: group.businessBindings })));
+      setDecisions(incoming.map((group) => ({ selected: false, canonicalModelId: group.models.length === 1 ? group.models[0].id : undefined, operationalModelId: group.models.length === 1 ? group.models[0].id : undefined, modelIds: group.models.map((m) => m.id!), expectedVersions: Object.fromEntries(group.models.map((m) => [m.id!, m.configVersion || 0])), modelName: group.models.length === 1 ? group.models[0].modelName : '', identityVerified: false, targetModelCode: group.targetModelCode, capabilities: group.capabilities, businessBindings: group.businessBindings })));
     }).catch(() => { if (active) setError('预检读取失败，请重新打开后重试'); }).finally(() => { if (active) setBusy(false); });
     return () => { active = false; };
   }, [open]);
@@ -80,6 +80,10 @@ export default function ModelMigrationModal({ open, onClose, onComplete }: { ope
         <Form.Item label="保留的模型主记录"><Select value={decisions[index]?.canonicalModelId} options={group.models.map((m) => ({ value: m.id, label: `${m.id} · ${m.modelName}` }))} onChange={(canonicalModelId) => update(index, { canonicalModelId })} /></Form.Item>
         <Form.Item label="统一运营配置来源"><Select value={decisions[index]?.operationalModelId} options={group.models.map((m) => ({ value: m.id, label: `${m.id} · ${m.modelName}` }))} onChange={(operationalModelId) => update(index, { operationalModelId })} /></Form.Item>
         <Form.Item label="合并后的模型名称"><Input value={decisions[index]?.modelName} onChange={(e) => update(index, { modelName: e.target.value })} placeholder="填写模型名称，不附加业务能力名称" /></Form.Item>
+        {group.targetModelCode !== undefined && <Form.Item label="官方型号（模型代码与真实型号）">
+          <Input value={decisions[index]?.targetModelCode ?? group.targetModelCode}
+            onChange={(e) => update(index, { targetModelCode: e.target.value })} />
+        </Form.Item>}
         <Checkbox checked={decisions[index]?.identityVerified} onChange={(e) => update(index, { identityVerified: e.target.checked })}>已核对官方资料，这些记录属于同一真实模型和版本</Checkbox>
         <ModelCapabilitiesEditor value={decisions[index]?.capabilities || []} modelType={group.models[0].modelType} upstreamModel={group.upstreamIdentity} onChange={(capabilities) => update(index, { capabilities })} />
         <Collapse items={[{ key: 'business', label: '确认业务能力与默认参数', children: <ModelBusinessBindingEditor value={decisions[index]?.businessBindings || []} capabilities={decisions[index]?.capabilities || []} modelType={group.models[0].modelType} onChange={(businessBindings) => update(index, { businessBindings })} /> }]} />

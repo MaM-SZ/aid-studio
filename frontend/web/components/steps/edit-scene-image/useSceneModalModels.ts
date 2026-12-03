@@ -48,6 +48,7 @@ export interface SceneModalModelsApi {
   selectedDialogueRawModel: () => UserModelListItem | null
   multiViewSelectedModel: () => ModelOption
   dialogueAspectRatioSelectOptions: SelectOption<string>[]
+  updateDialogueDimensions: (patch: { aspectRatio?: string; quality?: string }) => void
   dialogueCountSelectOptions: SelectOption<number>[]
   dialogueQualitySelectOptions: SelectOption<string>[]
   handleSelectDialogueModel: (model: ModelOption) => void
@@ -290,6 +291,7 @@ export function useSceneModalModels(ctx: EditSceneImageModalCtx): SceneModalMode
     selectedDialogueModel,
     selectedDialogueRawModel,
     multiViewSelectedModel,
+    updateDialogueDimensions: syncDialogueSettingsToModel,
     dialogueAspectRatioSelectOptions,
     dialogueCountSelectOptions,
     dialogueQualitySelectOptions,

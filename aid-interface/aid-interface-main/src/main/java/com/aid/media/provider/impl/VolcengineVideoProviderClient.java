@@ -124,6 +124,7 @@ public class VolcengineVideoProviderClient implements VideoProviderClient {
 
     @Override
     public ProviderSubmitResult submit(AiModelConfigVo modelConfig, MediaVideoGenerateRequest request) {
+        request = withoutRelayStoryboardContext(modelConfig, request);
         boolean strictArk = usesStrictArkContract(modelConfig);
         if (strictArk) {
             // 内容构造会归一化提示词，任务快照仍使用入参。
@@ -604,6 +605,7 @@ public class VolcengineVideoProviderClient implements VideoProviderClient {
 
     public static void validateFullRequest(AiModelConfigVo modelConfig, MediaVideoGenerateRequest request,
                                            boolean promptPending) {
+        request = withoutRelayStoryboardContext(modelConfig, request);
         VolcengineVideoProviderClient validator = new VolcengineVideoProviderClient();
         if (validator.usesStrictArkContract(modelConfig)) {
             MediaVideoGenerateRequest outbound = new MediaVideoGenerateRequest();
@@ -999,6 +1001,21 @@ public class VolcengineVideoProviderClient implements VideoProviderClient {
             }
             require(allowed.contains(key), "unsupported option: " + key, modelConfig);
         }
+    }
+
+    private static MediaVideoGenerateRequest withoutRelayStoryboardContext(
+            AiModelConfigVo model, MediaVideoGenerateRequest request) {
+        if (model == null || model.getOfficialRelayCredentialId() == null
+                || request == null || request.getOptions() == null
+                || !request.getOptions().containsKey(MediaInternalOptionKeys.SBZ_VIDEO_GEN_CTX)) {
+            return request;
+        }
+        var options = new LinkedHashMap<>(request.getOptions());
+        options.remove(MediaInternalOptionKeys.SBZ_VIDEO_GEN_CTX);
+        var outbound = new MediaVideoGenerateRequest();
+        BeanUtil.copyProperties(request, outbound);
+        outbound.setOptions(options);
+        return outbound;
     }
 
     private String getLastFrameUrl(Map<String, Object> options) {

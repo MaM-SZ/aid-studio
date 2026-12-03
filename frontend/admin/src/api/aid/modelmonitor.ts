@@ -10,6 +10,7 @@ export interface ModelQueueStat {
   generateMode?: string
   providerId?: number
   providerName?: string
+  officialRelayActive?: boolean
   status?: string
   /** 模型并发上限；null 表示不限制 */
   concurrencyLimit?: number | null
@@ -25,6 +26,7 @@ export interface ModelQueueStat {
 export interface ProviderQueueStat {
   providerId: number
   providerName?: string
+  providerCode?: string
   status?: string
   concurrencyLimit?: number | null
   limited: boolean

@@ -213,7 +213,7 @@ interface StudioUiState {
   commitGraphTransaction: () => void
   selectNodes: (ids: string[]) => void
   clearSelection: () => void
-  deleteNodes: (ids: string[]) => void
+  deleteNodes: (ids: string[], validate?: (next: StudioWorkspaceSnapshot) => void) => void
   deleteEdges: (ids: string[]) => void
   duplicateNodes: (ids?: string[]) => void
   arrangeNodes: (ids: string[], arrangement: StudioArrangement) => void
@@ -1118,8 +1118,7 @@ export const useStudioUiStore = create<StudioUiState>((set, get) => guardStudioR
     })
   },
 
-  deleteNodes: (ids) => {
-    if (ids.includes(get().emotionSession?.nodeId ?? '')) set({ emotionSession: null })
+  deleteNodes: (ids, validate) => {
     const state = get()
     const removing = new Set(ids.filter((id) =>
       !state.nodes.find((node) => node.id === id)?.data.flowBinding
@@ -1144,16 +1143,16 @@ export const useStudioUiStore = create<StudioUiState>((set, get) => guardStudioR
         }
       }
     })
+    const next = {
+      nodes: remainingNodes,
+      edges: state.edges.filter((edge) => !removing.has(edge.source) && !removing.has(edge.target)),
+      zones: state.zones,
+      groups: recalculateStudioGroups(remainingNodes, state.groups)
+    }
+    validate?.(next)
     set({
-      ...withRecordedSnapshot(state, {
-        nodes: remainingNodes,
-        edges: state.edges.filter((edge) => !removing.has(edge.source) && !removing.has(edge.target)),
-        zones: state.zones,
-        groups: recalculateStudioGroups(
-          remainingNodes,
-          state.groups
-        )
-      }),
+      ...withRecordedSnapshot(state, next),
+      emotionSession: removing.has(state.emotionSession?.nodeId ?? '') ? null : state.emotionSession,
       videoEditSession: state.videoEditSession && removing.has(state.videoEditSession.nodeId)
         ? null
         : state.videoEditSession,

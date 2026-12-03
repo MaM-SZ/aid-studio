@@ -212,13 +212,16 @@ public final class ModelInputCapabilityValidator {
         }
         Map<String, Object> options = request.getOptions();
         String optionSize = firstText(options, "resolution", "imageSize", "image_size");
-        if (StrUtil.isNotBlank(optionSize)) {
-            reject(modelConfig, "parameter", "模型禁止规格档位", "模型不支持规格");
-        }
         String size = request.getSize();
         boolean customDimensions = StrUtil.isNotBlank(size)
                 && size.trim().matches("(?i)^\\d{1,5}\\s*[*x×]\\s*\\d{1,5}$")
                 && capability != null && capability.path("allowCustomWH").asBoolean(false);
+        boolean upscaleDimensions = customDimensions
+                && "image_upscale".equals(normalizeMode(modelConfig.getGenerateMode()))
+                && size.trim().equals(optionSize);
+        if (StrUtil.isNotBlank(optionSize) && !upscaleDimensions) {
+            reject(modelConfig, "parameter", "模型禁止规格档位", "模型不支持规格");
+        }
         if (StrUtil.isNotBlank(size) && !customDimensions) {
             reject(modelConfig, "parameter", "模型禁止规格档位", "模型不支持规格");
         }

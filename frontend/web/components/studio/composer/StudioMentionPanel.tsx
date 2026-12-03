@@ -17,8 +17,7 @@ import {
 import { useStudioUiStore } from '@/stores/studioUi'
 import type { StudioCanvasNode, StudioComposerRef, StudioMediaKind, StudioSavedAsset } from '@/types/studio'
 import { studioComposerRefFromAsset } from '@/utils/studio/studioConnectionReference'
-import { studioNodeToComposerRef } from '@/utils/studio/studioReferencePicker'
-import { resolveStudioScriptNodeText } from '@/utils/studio/studioScriptNode'
+import { hasStudioMentionableContent, studioNodeToComposerRef } from '@/utils/studio/studioReferencePicker'
 import type { StudioMentionPanelAnchor } from '@/utils/studio/studioMentionAnchor'
 import './studio-canvas-dropdown.css'
 import { StudioCanvasCollapse } from '@/components/studio/canvas/StudioCanvasCollapse'
@@ -61,13 +60,6 @@ function matchesAssetCategory(asset: StudioSavedAsset, category: MentionCategory
   if (category === 'video') return asset.kind === 'video' || asset.mediaKind === 'video'
   if (category === 'audio') return asset.mediaKind === 'audio'
   return false
-}
-
-function hasMentionableContent(node: StudioCanvasNode): boolean {
-  if (node.data.kind === 'text' || node.data.kind === 'storyboard_script' || node.data.kind === 'note') {
-    return Boolean(resolveStudioScriptNodeText(node.data))
-  }
-  return Boolean(node.data.mediaUrl?.trim())
 }
 
 function previewIcon(mediaKind: StudioMediaKind) {
@@ -170,7 +162,7 @@ export function StudioMentionPanel({
   const referenced = useMemo(() => {
     const ids = new Set((target.data.composerRefs ?? []).map((ref) => ref.nodeId).filter(Boolean))
     return nodes
-      .filter((node) => ids.has(node.id) && node.id !== target.id && hasMentionableContent(node))
+      .filter((node) => ids.has(node.id) && node.id !== target.id && hasStudioMentionableContent(node))
       .map(candidateFromNode)
       .filter((item) => !keyword || item.title.toLowerCase().includes(keyword))
   }, [keyword, nodes, target.data.composerRefs, target.id])
@@ -182,7 +174,7 @@ export function StudioMentionPanel({
   const searchResults = useMemo(() => {
     if (!keyword) return []
     const nodeItems = nodes
-      .filter((node) => node.id !== target.id && hasMentionableContent(node))
+      .filter((node) => node.id !== target.id && hasStudioMentionableContent(node))
       .map(candidateFromNode)
       .filter((item) => item.title.toLowerCase().includes(keyword))
     const assetItems = assets
@@ -193,7 +185,7 @@ export function StudioMentionPanel({
 
   const categoryItems = useMemo(() => {
     const nodeItems = nodes
-      .filter((node) => node.id !== target.id && matchesCategory(node, activeCategory) && hasMentionableContent(node))
+      .filter((node) => node.id !== target.id && matchesCategory(node, activeCategory) && hasStudioMentionableContent(node))
       .map(candidateFromNode)
       .filter((item) => !keyword || item.title.toLowerCase().includes(keyword))
     const assetItems = assets

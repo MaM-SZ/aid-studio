@@ -35,6 +35,11 @@ public final class ModelRequestParameters {
         if ("image".equals(modelType)) {
             alias(fields, parameters, "options.aspectRatio", "options.aspect_ratio");
             alias(fields, parameters, "size", "options.size");
+            Object resolution = ModelParameterValidator.read(parameters, "options.resolution");
+            if ("image_upscale".equals(definition.getGenerateMode()) && resolution instanceof String pixels
+                    && pixels.matches("[1-9][0-9]{0,4}x[1-9][0-9]{0,4}")) {
+                alias(fields, parameters, "size", "options.resolution");
+            }
         }
         if ("video".equals(modelType)) {
             alias(fields, parameters, "options.resolution", "options.size");

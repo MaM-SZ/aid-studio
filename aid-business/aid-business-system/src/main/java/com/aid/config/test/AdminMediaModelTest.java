@@ -16,6 +16,7 @@ import com.aid.media.provider.ProviderTaskResult;
 import com.aid.media.provider.VideoProviderClient;
 import com.aid.media.service.MediaBillingQuotePreparer;
 import com.aid.media.util.ModelCapabilityResolver;
+import com.aid.relay.OfficialRelayService;
 import com.aid.service.IAiModelConfigService;
 import jakarta.annotation.PreDestroy;
 import java.math.BigDecimal;
@@ -54,6 +55,8 @@ public class AdminMediaModelTest {
     private final MediaUrlResolver urls;
     private final List<ImageProviderClient> imageClients;
     private final List<VideoProviderClient> videoClients;
+    @org.springframework.beans.factory.annotation.Autowired
+    private OfficialRelayService relay;
     private final Map<String, Ticket> tickets = new LinkedHashMap<>();
     private final Map<String, Run> runs = new LinkedHashMap<>();
     private final ThreadPoolExecutor workers = new ThreadPoolExecutor(2, 2,
@@ -67,8 +70,10 @@ public class AdminMediaModelTest {
                         String identity, java.util.function.Supplier<ProviderSubmitResult> submit,
                         Function<String, ProviderTaskResult> poll) {}
 
+    private record TestInput(String capabilityCode, String imageUrl) { }
+
     private record Ticket(Long modelId, Long operatorId, String identity, String spec,
-                          BigDecimal estimate, long expires) {}
+                          BigDecimal estimate, long expires, TestInput input) {}
 
     private static final class Run {
         private final Long operatorId;
@@ -91,14 +96,20 @@ public class AdminMediaModelTest {
         if (runId != null) return readRun(modelId, operator, runId);
         if (confirmation != null) return confirm(modelId, operator, type, confirmation);
         try {
-            Plan plan = prepare(modelId, type);
+            String image = token(payload.get("referenceImageUrl"));
+            if (image != null && (!"video".equals(type) || image.length() > 4096
+                    || !com.aid.common.utils.image.ImageUrlValidator.isValidImageUrl(image))) {
+                return ConfigTestResult.fail("请提供可公开访问的参考图片地址");
+            }
+            var input = new TestInput(token(payload.get("capabilityCode")), image);
+            Plan plan = prepare(modelId, type, input);
             var result = result(plan, "confirmation", "请确认本次模型生成测试");
             synchronized (tickets) {
                 tickets.values().removeIf(ticket -> expired(ticket.expires()));
                 if (tickets.size() >= MAX_ENTRIES) return ConfigTestResult.fail("测试请求较多，请稍后再试");
                 String id = UUID.randomUUID().toString();
                 tickets.put(id, new Ticket(modelId, operator, plan.identity(), plan.spec(),
-                        plan.estimate(), deadline(QUOTE_TTL)));
+                        plan.estimate(), deadline(QUOTE_TTL), input));
                 result.setConfirmationToken(id);
             }
             return result;
@@ -119,7 +130,7 @@ public class AdminMediaModelTest {
         }
         Plan plan;
         try {
-            plan = prepare(modelId, type);
+            plan = prepare(modelId, type, ticket.input());
         } catch (ServiceException unsupported) {
             return ConfigTestResult.fail(unsupported.getMessage());
         }
@@ -137,7 +148,11 @@ public class AdminMediaModelTest {
             runs.put(runId, run);
         }
         try {
-            workers.execute(() -> run.result = generate(plan));
+            workers.execute(() -> {
+                ConfigTestResult outcome = generate(plan);
+                if (relay != null) relay.recordCapabilityTest(plan.config(), outcome.isSuccess() ? null : outcome.getMessage());
+                run.result = outcome;
+            });
         } catch (RejectedExecutionException busy) {
             synchronized (runs) { runs.remove(runId); }
             return ConfigTestResult.fail("生成测试正在排队，请稍后重新确认");
@@ -156,19 +171,20 @@ public class AdminMediaModelTest {
         }
     }
 
-    private Plan prepare(Long modelId, String type) {
-        AiModelConfigVo initial = configurations.selectByModelId(modelId, null);
+    private Plan prepare(Long modelId, String type, TestInput input) {
+        AiModelConfigVo initial = configurations.selectForAdminTest(modelId, input.capabilityCode());
         if (initial == null || blank(initial.getBaseUrl()) || blank(initial.getApiKey())) {
             throw new ServiceException("模型调用地址或密钥未配置");
         }
         String textMode = "image".equals(type) ? "text_to_image" : "text_to_video";
-        if (!textMode.equals(initial.getGenerateMode()) && initial.getResolvedCapabilities() != null) {
+        if (input.capabilityCode() == null && input.imageUrl() == null
+                && !textMode.equals(initial.getGenerateMode()) && initial.getResolvedCapabilities() != null) {
             var alternate = initial.getResolvedCapabilities().stream()
                     .filter(item -> Boolean.TRUE.equals(item.getEnabled()) && textMode.equals(item.getGenerateMode()))
                     .findFirst();
-            if (alternate.isPresent()) initial = configurations.selectByModelId(modelId, alternate.get().getCode());
+            if (alternate.isPresent()) initial = configurations.selectForAdminTest(modelId, alternate.get().getCode());
         }
-        if (initial == null || Boolean.FALSE.equals(initial.getSupportsTextInput())) {
+        if (initial == null || input.imageUrl() == null && Boolean.FALSE.equals(initial.getSupportsTextInput())) {
             throw new ServiceException("当前模型只支持参考素材输入，无法用文本样例测试");
         }
         var capability = ModelCapabilityResolver.parseCapability(initial.getCapabilityJson());
@@ -185,7 +201,7 @@ public class AdminMediaModelTest {
             var options = new LinkedHashMap<String, Object>();
             if (ratio != null && !ModelCapabilityResolver.isExplicitPixelSize(size)) options.put("aspectRatio", ratio);
             request.setOptions(options);
-            var prepared = quotes.prepareImageBilling(request);
+            var prepared = quotes.prepareImageBilling(request, initial);
             AiModelConfigVo config = checkedModel(initial, prepared);
             ImageProviderClient client = unique(imageClients, item -> item.supportsProtocol(config.getProtocol()));
             return plan(type, printable(request.getSize()) + " · 1 张", prepared,
@@ -195,12 +211,13 @@ public class AdminMediaModelTest {
         request.setModelName(initial.getModelCode());
         request.setCapabilityCode(initial.getCapabilityCode());
         request.setPrompt("A small blue circle moves slowly across a plain white background. Fixed camera.");
+        request.setImageUrl(input.imageUrl());
         request.setAspectRatio(ModelCapabilityResolver.resolveVideoAspectRatio(initial, null));
         request.setDurationSeconds(shortestDuration(initial));
         var options = new LinkedHashMap<String, Object>();
         if (size != null) options.put("resolution", size);
         request.setOptions(options);
-        var prepared = quotes.prepareReadOnlyVideoBilling(request);
+        var prepared = quotes.prepareReadOnlyVideoBilling(request, initial);
         AiModelConfigVo config = checkedModel(initial, prepared);
         VideoProviderClient client = unique(videoClients, item -> item.supportsProtocol(config.getProtocol()));
         String spec = printable(Objects.toString(request.getOptions().get("resolution"), size))
@@ -219,7 +236,8 @@ public class AdminMediaModelTest {
         String identity = cn.hutool.crypto.SecureUtil.sha256(Objects.toString(config.getId()) + "|" +
                 config.getCapabilityCode() + "|" + config.getBindingCode() + "|" + config.getConfigVersion()
                 + "|" + config.getProtocol() + "|" + config.getRealModelCode() + "|" + config.getBaseUrl()
-                + "|" + config.getApiKey() + "|" + config.getApiSecret() + "|" + config.getBillingVersion());
+                + "|" + config.getApiKey() + "|" + config.getApiSecret() + "|" + config.getBillingVersion()
+                + "|" + config.getOfficialRelayCredentialId());
         return new Plan(config, type, spec, price.getAmount(), identity, submit, poll);
     }
 
@@ -238,7 +256,8 @@ public class AdminMediaModelTest {
         try {
             ProviderSubmitResult submitted = plan.submit().get();
             if (submitted == null || submitted.getConfirmedFailureCode() != null || submitted.isCapacityRejected()) {
-                return failure(plan, "上游未接受生成请求，请检查模型配置和额度");
+                return failure(plan, submitted == null || blank(submitted.getSubmissionErrorMessage())
+                        ? "上游未接受生成请求，请检查模型配置和额度" : testMessage(plan, submitted.getSubmissionErrorMessage()));
             }
             var direct = new ArrayList<String>();
             direct.add(submitted.getOssUrl());
@@ -248,14 +267,16 @@ public class AdminMediaModelTest {
                     .filter(Objects::nonNull).map(ImageOutputItem::getUrl).forEach(direct::add);
             String url = preview(direct);
             if (url != null) return complete(plan, url);
-            if (blank(submitted.getProviderTaskId())) return failure(plan, "上游未返回可预览结果或任务");
+            if (blank(submitted.getProviderTaskId())) return failure(plan, blank(submitted.getSubmissionErrorMessage())
+                    ? "上游未返回可预览结果或任务" : testMessage(plan, submitted.getSubmissionErrorMessage()));
             long end = deadline(Duration.ofMinutes(5));
             while (!expired(end) && !Thread.currentThread().isInterrupted()) {
                 TimeUnit.SECONDS.sleep(5);
                 ProviderTaskResult response = plan.poll().apply(submitted.getProviderTaskId());
                 if (response == null || Boolean.FALSE.equals(response.getQuerySuccessful())) continue;
                 if ("FAILED".equals(response.getStatus()) && !Boolean.FALSE.equals(response.getTerminalConfirmed())) {
-                    return failure(plan, "上游任务生成失败，请检查供应商任务记录");
+                    return failure(plan, blank(response.getRawErrorMessage())
+                            ? "上游任务生成失败，请检查供应商任务记录" : testMessage(plan, response.getRawErrorMessage()));
                 }
                 if ("SUCCEEDED".equals(response.getStatus())) {
                     var results = new ArrayList<String>();
@@ -338,11 +359,14 @@ public class AdminMediaModelTest {
     }
 
     private static ConfigTestResult result(Plan plan, String status, String message) {
-        var result = ConfigTestResult.ok(message, plan.config().getProviderCode());
+        var result = ConfigTestResult.ok(message, OfficialRelayService.effectiveProviderCode(plan.config()));
         result.setMediaStatus(status);
         result.setMediaType(plan.type());
         result.setEstimatedCredits(plan.estimate());
         result.setTestSpec(plan.spec());
+        if (plan.config().getOfficialRelayCredentialId() != null) {
+            result.setDetails("Relay 型号 " + plan.config().getRealModelCode());
+        }
         return result;
     }
 
@@ -356,6 +380,11 @@ public class AdminMediaModelTest {
         var result = result(plan, "failed", message);
         result.setSuccess(false);
         return result;
+    }
+
+    private static String testMessage(Plan plan, String message) {
+        String safe = message.replace(plan.config().getApiKey(), "[凭据已隐藏]");
+        return com.aid.media.provider.ProviderErrorSanitizer.safeMessage(safe, "上游测试失败");
     }
 
     private static boolean blank(String value) { return value == null || value.isBlank(); }

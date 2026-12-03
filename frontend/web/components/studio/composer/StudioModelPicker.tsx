@@ -5,6 +5,7 @@ import { StudioCanvasDropdownPopover } from '@/components/studio/canvas/StudioCa
 import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTooltip'
 import { useEffect, useRef, useState } from 'react'
 import { StudioModelMenuOption } from './StudioModelMenuOption'
+import { StudioModelMenuState } from './StudioModelMenuState'
 import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import { useStudioPreferredModelCode } from '@/hooks/studio/useStudioPreferredModelCode'
 import type { UserModelListItem } from '@/types/business-api'
@@ -27,6 +28,7 @@ export function StudioModelPicker({
   options: optionsProp,
   optionsLoading = false,
   optionsError = '',
+  optionsReload,
   preferredModelCode: preferredModelCodeProp,
   selectedModelMeta,
   preserveInvalidSelection = false,
@@ -46,6 +48,7 @@ export function StudioModelPicker({
   options?: UserModelListItem[]
   optionsLoading?: boolean
   optionsError?: string
+  optionsReload?: () => void
   preferredModelCode?: string
   /** 节点已保存的计费字段；目录加载后与模型一起校准。 */
   selectedModelMeta?: { modelName?: string; isFree?: boolean; costCredits?: number | null }
@@ -67,6 +70,7 @@ export function StudioModelPicker({
   const options = optionsProp ?? catalog.data
   const loading = optionsProp ? optionsLoading : catalog.loading
   const error = optionsProp ? optionsError : catalog.error
+  const reload = optionsProp ? optionsReload : catalog.reload
   const preferredFromConfig = useStudioPreferredModelCode(sceneCode)
   const preferredModelCode = String(preferredModelCodeProp || preferredFromConfig || '').trim()
   const hasSavedModelMeta = selectedModelMeta != null
@@ -150,11 +154,9 @@ export function StudioModelPicker({
       getPopupContainer={getStudioComposerPopupContainer}
       classNames={{ root: 'studio-composer-popover studio-composer-popover--canvas studio-canvas-dropdown-popover' }}
       content={(
-        <div className="studio-model-menu" role="listbox" aria-label={ariaLabel}>
-          <div className="studio-model-menu__list studio-canvas-popover-scroll">
-            {loading ? <p className="studio-model-menu__state">正在读取可用模型…</p> : null}
-            {!loading && error ? <p className="studio-model-menu__state is-error">{error}</p> : null}
-            {!loading && !error && !options.length ? <p className="studio-model-menu__state">暂无可用模型</p> : null}
+        <div className="studio-model-menu studio-model-menu--fixed">
+          <StudioModelMenuState loading={loading} error={error} hasModels={Boolean(options.length)} hasMatches retry={reload} />
+          <div className="studio-model-menu__list studio-canvas-popover-scroll" role="listbox" aria-busy={loading} aria-label={ariaLabel}>
             {options.map((item) => (
               <StudioModelMenuOption key={item.modelCode} item={item} selected={item.modelCode === selectedValue}
                 onSelect={() => { onChange(item.modelCode, item); setOpen(false) }} />
@@ -170,7 +172,7 @@ export function StudioModelPicker({
             icon={providerIcon}
             ariaLabel={ariaLabel}
             size={size}
-            disabled={loading || (!options.length && !error)}
+            disabled={disabled}
           />
         </span>
       ) : (

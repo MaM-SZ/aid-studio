@@ -25,6 +25,8 @@ import {
 } from '~/utils/projectGenConfig'
 import { type ProjectGenConfigSceneKind } from '~/utils/projectGenConfigScenes'
 import {
+  parseModelCapability,
+  resolveFixedImageSizeSelection,
   resolveImageGenParamsFromAgentDefaults,
   resolveImageGenParamsForModel,
   resolveModelAspectRatioOptions,
@@ -348,12 +350,21 @@ export function ProjectGenConfigModal({
     return name.slice(0, 1).toUpperCase()
   }
 
+  function fixedImageSelectionFor(sceneCode: string) {
+    const { resolution, aspectRatio } = rowValue(sceneCode)
+    return resolveFixedImageSizeSelection(parseModelCapability(selectedModelItem(sceneCode)), { quality: resolution, aspectRatio })
+  }
+
   function resolutionOptionsFor(sceneCode: string) {
+    const fixed = fixedImageSelectionFor(sceneCode)
+    if (fixed) return fixed.qualityOptions
     const opts = resolveModelSizeOptions(selectedModelItem(sceneCode))
     return opts.map((v) => ({ label: v, value: v }))
   }
 
   function aspectRatioOptionsFor(sceneCode: string) {
+    const fixed = fixedImageSelectionFor(sceneCode)
+    if (fixed) return fixed.ratioOptions
     const opts = resolveModelAspectRatioOptions(selectedModelItem(sceneCode))
     return opts.map((v) => ({ label: v, value: v }))
   }
@@ -463,8 +474,16 @@ export function ProjectGenConfigModal({
   }
 
   function onAspectRatioChange(sceneCode: string, v: string) {
-    const cur = { ...rowValue(sceneCode), aspectRatio: String(v || '').trim(), source: 'draft' }
-    setRows((prev) => ({ ...prev, [sceneCode]: cur }))
+    const current = rowValue(sceneCode)
+    const aspectRatio = String(v || '').trim()
+    const fixed = resolveFixedImageSizeSelection(parseModelCapability(selectedModelItem(sceneCode)), {
+      aspectRatio,
+      quality: current.resolution
+    })
+    setRows((prev) => ({
+      ...prev,
+      [sceneCode]: { ...current, aspectRatio, resolution: fixed?.quality ?? current.resolution, source: 'draft' }
+    }))
   }
 
   async function handleSave() {

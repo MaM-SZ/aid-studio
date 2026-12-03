@@ -1,5 +1,6 @@
 package com.aid.media.provider;
 
+import com.aid.common.aid.oss.core.OssTemplate;
 import com.aid.common.error.TaskErrorCode;
 import com.aid.common.error.TaskErrorPresentation;
 import cn.hutool.core.util.StrUtil;
@@ -209,7 +210,8 @@ public final class TextModelCapabilityValidator {
     }
 
     private static void validateUrl(String value, Predicate<String> configuredStorage) {
-        if (com.aid.media.service.ManagedTextImageService.isReference(value)) return;
+        if (com.aid.media.service.ManagedTextImageService.isReference(value)
+                || OssTemplate.isManagedStoragePath(value)) return;
         if (StrUtil.isBlank(value) || value.regionMatches(true, 0, "data:", 0, 5)) {
             throw reject(TaskErrorCode.USER_INPUT_INVALID, "媒体地址无效");
         }

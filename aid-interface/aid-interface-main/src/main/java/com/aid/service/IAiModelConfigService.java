@@ -81,6 +81,9 @@ public interface IAiModelConfigService {
      */
     AiModelConfigVo selectByModelId(Long modelId);
 
+    /** 解析管理后台测试所选模型的系统连接。 */
+    AiModelConfigVo selectForAdminTest(Long modelId, String capabilityCode);
+
     /** 按模型主键和业务明确的能力读取调用配置。 */
     default AiModelConfigVo selectByModelId(Long modelId, String capabilityCode) {
         return selectByModelId(modelId);

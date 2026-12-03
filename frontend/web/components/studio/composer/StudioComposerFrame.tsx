@@ -25,6 +25,8 @@ import {
   isStudioAutoLinkEnabled
 } from '@/utils/studio/studioAutoLink'
 import { buildStudioCanvasLiveQuote } from '@/utils/studio/studioCanvasLiveQuote'
+import { hasStudioMentionableContent, studioNodeToComposerRef } from '@/utils/studio/studioReferencePicker'
+import { withStudioPromptMentionOffsets } from '@/utils/studio/studioComposerPromptDoc'
 import { estimateStudioCredits } from '@/utils/studio/studioCreditEstimate'
 import {
   appendComposerRefInstance,
@@ -74,6 +76,8 @@ type MentionPanelState = {
   query: string
   anchor: StudioMentionPanelAnchor
 }
+
+const EMPTY_COMPOSER_REFS: StudioComposerRef[] = []
 
 export function StudioComposerFrame({
   node,
@@ -188,6 +192,9 @@ export function StudioComposerFrame({
   const task = useStudioUiStore((state) => state.tasks.find(
     (item) => item.nodeId === node.id && (item.status === 'running' || item.status === 'queued')
   ))
+  const generationBusy = Boolean(task || (studioMode === 'free' && (
+    node.data.status === 'queued' || node.data.status === 'generating' || canvasRuntime?.isNodeBusy(node.id)
+  )))
   const options = node.data.generationOptions ?? {}
   const autoLinkEnabled = isStudioAutoLinkEnabled(options)
   const richPrompt = !readOnly && (node.data.kind === 'image' || node.data.kind === 'video')
@@ -303,8 +310,35 @@ export function StudioComposerFrame({
   }, [node.id])
 
   const commitPrompt = useCallback((value = promptDraft) => {
-    if (value !== node.data.prompt) updateNodeData(node.id, { prompt: value })
-  }, [node.data.prompt, node.id, promptDraft, updateNodeData])
+    const state = useStudioUiStore.getState()
+    const current = state.scopeKey === scopeKey ? state.nodes.find(item => item.id === node.id) : undefined
+    if (!current) return
+    const offsets = state.studioMode === 'free' ? promptEditorRef.current?.getMentionOffsets() : undefined
+    const composerRefs = offsets
+      ? withStudioPromptMentionOffsets(current.data.composerRefs, value, offsets)
+      : current.data.composerRefs
+    if (value !== current.data.prompt || composerRefs !== current.data.composerRefs) {
+      updateNodeData(node.id, { prompt: value, composerRefs })
+    }
+  }, [node.id, promptDraft, scopeKey, updateNodeData])
+
+  const resolvePastedMentions = useCallback(() => {
+    const state = useStudioUiStore.getState()
+    if (state.scopeKey !== scopeKey || !state.nodes.some(item => item.id === node.id)) return []
+    return state.nodes.filter(item => item.id !== node.id && hasStudioMentionableContent(item)).map(studioNodeToComposerRef)
+  }, [node.id, scopeKey])
+
+  const savePastedMentions = useCallback((prompt: string, added: StudioComposerRef[], offsets: Map<string, number[]>) => {
+    const state = useStudioUiStore.getState()
+    const current = state.scopeKey === scopeKey ? state.nodes.find(item => item.id === node.id) : undefined
+    if (!current) return
+    updateNodeData(node.id, {
+      prompt,
+      composerRefs: withStudioPromptMentionOffsets([...(current.data.composerRefs ?? []), ...added], prompt, offsets)
+    })
+    setPromptDraft(prompt, prompt)
+    setMentionPanel(null)
+  }, [node.id, scopeKey, setPromptDraft, updateNodeData])
 
   const dismissMentionPanel = useCallback((mode: MentionPanelState['mode']) => {
     if (mode === 'trigger') {
@@ -318,7 +352,7 @@ export function StudioComposerFrame({
   }, [commitPrompt, setPromptDraft])
 
   const voiceEnabled = studioMode === 'free' && !readOnly && (!canvasRuntime || (canvasRuntime.canEdit && canvasRuntime.canMutate))
-    && !task && !submitting
+    && !generationBusy && !submitting
   const isVoiceCurrent = () => {
     const snapshot = voiceDraftRef.current
     const state = useStudioUiStore.getState()
@@ -411,6 +445,7 @@ export function StudioComposerFrame({
       nodeId: base.nodeId,
       assetId: base.assetId,
       title: base.title,
+      textContent: base.textContent,
       mediaKind: base.mediaKind,
       previewUrl: base.previewUrl,
       sourceKey: base.sourceKey ?? sourceKeyOfRef(base),
@@ -421,20 +456,23 @@ export function StudioComposerFrame({
     const nextPrompt = editor.getPrompt()
     updateNodeData(node.id, {
       prompt: nextPrompt,
-      composerRefs: appended.refs
+      composerRefs: studioMode === 'free'
+        ? withStudioPromptMentionOffsets(appended.refs, nextPrompt, editor.getMentionOffsets())
+        : appended.refs
     })
     setPromptDraft(nextPrompt, nextPrompt)
     setMentionPanel(null)
-  }, [node.id, setPromptDraft, updateNodeData])
+  }, [node.id, setPromptDraft, studioMode, updateNodeData])
 
   const removeReference = useCallback((ref: StudioComposerRef) => {
     promptEditorRef.current?.removeMentionById(ref.id)
     const nextPrompt = promptEditorRef.current?.getPrompt() ?? promptDraft
     const removedRef = removeComposerReference(node.id, ref.id, nextPrompt)
     if (!removedRef) return
+    commitPrompt(nextPrompt)
     setPromptDraft(nextPrompt, nextPrompt)
     revokeStudioComposerRefPreview(removedRef)
-  }, [node.id, promptDraft, removeComposerReference, setPromptDraft])
+  }, [commitPrompt, node.id, promptDraft, removeComposerReference, setPromptDraft])
 
   const runAutoLink = useCallback((rawPrompt: string): string => {
     if (!showAdvanced || !isStudioAutoLinkEnabled(node.data.generationOptions)) return rawPrompt
@@ -448,9 +486,10 @@ export function StudioComposerFrame({
       y: node.position.y + size.height / 2
     }
     const nodes = useStudioUiStore.getState().nodes
+    const liveRefs = nodes.find(item => item.id === node.id)?.data.composerRefs
     const candidates = collectStudioAutoLinkCandidates({ target: node, nodes })
-    const existingRefIds = new Set((node.data.composerRefs ?? []).map((ref) => ref.id))
-    const existingSourceKeys = new Set((node.data.composerRefs ?? []).map((ref) => sourceKeyOfRef(ref)))
+    const existingRefIds = new Set((liveRefs ?? []).map((ref) => ref.id))
+    const existingSourceKeys = new Set((liveRefs ?? []).map((ref) => sourceKeyOfRef(ref)))
     const result = applyStudioAutoLink({
       prompt: rawPrompt,
       targetNodeId: node.id,
@@ -462,7 +501,11 @@ export function StudioComposerFrame({
     })
     if (!result.changed) return rawPrompt
 
-    let nextRefs = node.data.composerRefs
+    const insertions = result.insertions ?? []
+    let nextRefs = !insertions.length ? liveRefs : liveRefs?.map(ref => ref.promptMentionOffsets
+      ? { ...ref, promptMentionOffsets: ref.promptMentionOffsets.map(offset => offset + insertions.reduce((growth, item) =>
+        growth + (item.end <= offset ? item.growth : 0), 0)) }
+      : ref)
     let nextOptions = node.data.generationOptions ?? {}
     for (const item of result.refs) {
       const appended = appendComposerRefInstance(nextRefs, {
@@ -472,6 +515,7 @@ export function StudioComposerFrame({
         mediaKind: item.mediaKind,
         previewUrl: item.previewUrl,
         sourceKey: item.sourceKey,
+        ...(studioMode === 'free' ? { promptMentionOffsets: insertions.filter(hit => hit.nodeId === item.nodeId).slice(0, 1).map(hit => hit.offset) } : {}),
         channel: 'mention'
       })
       nextRefs = appended.refs
@@ -489,7 +533,7 @@ export function StudioComposerFrame({
     setPromptDraft(result.prompt, result.prompt)
     promptEditorRef.current?.setFromPrompt(result.prompt, nextRefs ?? [])
     return result.prompt
-  }, [node, setPromptDraft, showAdvanced, updateNodeData])
+  }, [node, setPromptDraft, showAdvanced, studioMode, updateNodeData])
 
   const reportRejectedLength = (length: number, limit: number) => {
     setRejectedInput({ node: node.id, model: node.data.model, capability: selectedCapability, prompt: promptDraft,
@@ -497,7 +541,7 @@ export function StudioComposerFrame({
   }
   const rejectedMessage = rejectedInput?.node === node.id && rejectedInput.model === node.data.model
     && rejectedInput.capability === selectedCapability && rejectedInput.prompt === promptDraft ? rejectedInput.message : ''
-  const generationBlockReason = !task && canvasRuntime ? canvasComposerInputFeedback({
+  const generationBlockReason = !generationBusy && canvasRuntime ? canvasComposerInputFeedback({
     ruleError: promptError,
     referenceError: referencePreparation.error,
     quoteError: activeQuote.error || ordinaryQuote.error,
@@ -509,7 +553,7 @@ export function StudioComposerFrame({
   }) : ''
 
   const submit = async () => {
-    if (voice.active) return
+    if (voice.active || (studioMode === 'free' && generationBusy)) return
     const latest = promptEditorRef.current?.getPrompt() ?? promptDraft
     const raw = latest.trim()
     if ((!raw && !canSendEmpty) || submittingRef.current) return
@@ -550,6 +594,7 @@ export function StudioComposerFrame({
           await requestCanvasImageQuote(currentRequest)
         }
       }
+      presentation?.restore()
       await onSubmit(submittedPrompt)
     } catch (error: unknown) {
       message.error(canvasRuntime ? canvasErrorMessage(error, '生成失败') : apiErrorMessage(error, '生成失败'))
@@ -730,7 +775,9 @@ export function StudioComposerFrame({
           }
         : undefined}
     >
-      <div className="studio-composer__top">
+      <div className={studioMode === 'free' && node.data.kind === 'image'
+        ? 'studio-composer__top studio-composer__top--single-line'
+        : 'studio-composer__top'}>
         <div>{!presentation?.expandOnly ? topLeft : null}</div>
         <div className="studio-composer__top-end">
           {!presentation?.expandOnly ? headerTools : null}
@@ -784,7 +831,9 @@ export function StudioComposerFrame({
                 placeholder={voice.active ? '聆听中…' : placeholder}
                 readOnly={voice.active}
                 initialPrompt={voice.active ? promptDraft : node.data.prompt}
-                initialRefs={node.data.composerRefs ?? []}
+                initialRefs={node.data.composerRefs ?? EMPTY_COMPOSER_REFS}
+                resolvePastedMentions={studioMode === 'free' ? resolvePastedMentions : undefined}
+                onPastedMentionsInserted={studioMode === 'free' ? savePastedMentions : undefined}
                 onPromptChange={(prompt) => {
                   // 一期：按键只改本地 draft，禁止每键 updateNodeData 打满整图。
                   setPromptDraft(prompt)
@@ -793,7 +842,7 @@ export function StudioComposerFrame({
                   const state = useStudioUiStore.getState()
                   if (voice.active || state.scopeKey !== scopeKey || !state.nodes.some(item => item.id === node.id)) return
                   commitPrompt(prompt)
-                  runAutoLink(prompt)
+                  if (!promptEditorRef.current?.hasPastedMentions()) runAutoLink(prompt)
                 }}
                 onMentionTrigger={(query, rect) => {
                   openMentionPanelAt('trigger', query, rect)
@@ -809,7 +858,7 @@ export function StudioComposerFrame({
                   replaceId: mark.id,
                   optionKey: mark.optionKey
                 }) : undefined}
-                onSubmit={() => void submit()}
+                onSubmit={studioMode === 'free' ? undefined : () => void submit()}
                 onRejectedLength={reportRejectedLength}
                 resolveMaxLength={canvasRuntime ? resolvePromptMaxLength : undefined}
               />
@@ -906,8 +955,8 @@ export function StudioComposerFrame({
                 isFree={isFree}
                 showCredits={creditsVisible}
                 hasContent={Boolean(promptDraft.trim()) || canSendEmpty}
-                mode="agent"
-                loading={Boolean(task || submitting)}
+                mode={studioMode === 'free' ? 'generation' : 'agent'}
+                loading={generationBusy || submitting}
                 className="studio-composer__send"
                 onSend={() => void submit()}
                 authoritative={authoritativeQuote}

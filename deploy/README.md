@@ -66,11 +66,11 @@ if command -v curl >/dev/null 2>&1; then curl -fL --retry 3 -o aid-install.sh ht
 
 ### 导入官方资源包
 
-Docker 和手动部署首次安装完成、服务健康检查通过后，本地存储用户可选 **y** 下载并导入官方资源包。交互默认 **n**。无人值守安装中，可用 `AID_IMPORT_OFFICIAL_ASSETS=y` 请求自动导入，或用 `n` 跳过。升级、重新部署和云存储使用手动路径。
+Docker 和手动部署首次安装完成、服务健康检查通过后，本地存储用户可选 **y** 下载并导入官方资源包。交互默认 **n**。无人值守安装中，可用 `AID_IMPORT_OFFICIAL_ASSETS=y` 请求自动导入，或用 `n` 跳过。已有安装使用默认本地目录时，可运行 `sudo aid import-official-assets` 补齐缺失文件。使用自定义本地存储根目录时，请从后台导入到实际生效目录。
 
 无人值守部署使用现有的 `AID_ASSUME_YES=1` 与 `AID_CONFIG_CONFIRMED=1`。仅在用户已经允许安装或升级 Docker 时传入 `AID_AUTO_INSTALL_DOCKER=yes`。按实际部署范围决定各项的值。
 
-自动导入只尝试一次，校验归档和其中每个文件的 SHA-256。文件清单支持 LF 和 CRLF。下载、校验或导入失败时，脚本会提示手动导入，系统仍可使用。需要手动导入时，下载资源包，通过后台「项目升级配置 → 官方资源」上传到本地存储；使用云存储时按实际存储配置上传包内资源。 [下载官方资源包](https://atomgit.com/shijue-aid/aid-studio/releases/download/v3.0.0/aid-official-assets_1.0.0-beta.2.tar.gz)
+自动导入校验归档和其中每个文件的 SHA-256，文件清单支持 LF 和 CRLF。后台「项目升级配置 → 官方资源」也可上传已下载的资源包。再次导入只补齐缺失文件，现有同名文件保留。使用云存储时，请将包内资源按原路径上传至配置的存储。完成后，在 Web 和后台分别验证一项运镜预览。 [下载官方资源包](https://atomgit.com/shijue-aid/aid-studio/releases/download/v3.0.0/aid-official-assets_1.0.0-beta.2.tar.gz)
 
 ### 使用最新远程脚本更新
 
@@ -100,7 +100,7 @@ sudo env AID_REMOTE_BOOTSTRAP=1 AID_RELEASE_CHANNEL=beta bash aid-install.sh upd
 
 - 脚本只接受 HTTPS 版本清单，并只拉取 AID 官方 GitHub/AtomGit 统一公开仓；三端必须来自同一个 `v<版本>` 标签，禁止混用分支或平台。构建后的本地包仍会检查目录结构、路径穿越、特殊链接和内置脚本语法。
 - OpenSSL 支持 Ed25519 `pkeyutl -rawin` 时会验证清单签名；较老的 OpenSSL 会以黄色信息明确提示。高安全环境建议升级 OpenSSL，后台在线升级器始终执行完整签名校验。
-- 脚本不会静默开放防火墙、修改 DNS/域名、配置 HTTPS 证书或删除已有数据库。官方资源包仅在全新本地存储安装明确选择导入后下载。Docker 缺失或版本过低时会先单独提示对现有容器的风险，只有管理员明确同意后才配置软件源并安装/升级。
+- 脚本不会静默开放防火墙、修改 DNS/域名、配置 HTTPS 证书或删除已有数据库。官方资源包仅在安装时明确选择导入，或执行资源导入命令后下载。Docker 缺失或版本过低时会先单独提示对现有容器的风险，只有管理员明确同意后才配置软件源并安装/升级。
 - 发现 `/data/aid` 已有非安装缓存内容、版本降级、数据库恢复、低于推荐硬件等情况时，默认拒绝或要求再次确认。`AID_ASSUME_YES=1` 只应在你已做好外部备份且明确授权的自动化环境使用。
 - 本机备份不能替代异机备份。上线前应把数据库、`/data/aid/uploadPath` 和配置文件定期备份到另一台机器或对象存储。
 
@@ -239,6 +239,14 @@ Docker Hub 代理由 `DOCKER_MIRRORS` 管理，默认候选为 `docker.m.daoclou
 
 ## 二、Docker 部署（推荐）
 
+### 部署验证矩阵
+
+| 系统 | 架构 | 部署方式及依赖 | 已验证范围 |
+| --- | --- | --- | --- |
+| CentOS Stream 9 | x86_64 | Docker，官方 Nginx 容器；本项无需 MySQL、Redis | 2026-12-02 验证官方资源包校验及补齐、Web 和后台视频分段响应与缺失文件响应。另已验证升级器自定义目录和容器间读写。完整新装及升级待验证。 |
+| Ubuntu、Debian、Rocky Linux、AlmaLinux、CentOS 7 | x86_64 | Docker、手动部署 | 待按发行版和依赖配置分别验证。 |
+| Linux ARM64 | aarch64 | 手动部署，外部 MySQL；Redis 按部署配置 | 完整验证待执行。Docker 一键部署的 MySQL 5.7 镜像缺少 ARM64 支持。 |
+
 ### 前置要求
 
 - Linux 服务器，4 核 8G 起步，磁盘 100G+
@@ -272,6 +280,8 @@ if command -v curl >/dev/null 2>&1; then curl -fL --retry 3 -o aid-install.sh ht
 ```
 
 脚本会先从版本标签源码构建本地包，再从本地包提取部署套件，并由 `.env.example` 自动生成正式配置；内置 MySQL 的 root/业务密码留空时生成 12 位字母数字随机值，JWT 密钥仍生成 48 位随机值。单文件首次部署的配置真源是 `/data/aid/config/docker.env`，完成后脚本也会明确打印实际路径。默认采用内置 MySQL + Redis、关闭 RocketMQ 与 HTTPS 的保守组合。需要改端口、HTTPS、外部 MySQL/Redis 或 RocketMQ 时，编辑实际配置文件后执行 `sudo aid restart` 生效。
+
+Docker 升级器的宿主机数据目录默认是 `/var/lib/aid-updater`。需要自定义时，可以在实际的 `docker.env` 中设置 `AID_UPDATER_DATA_DIR=/mnt/aid-updater`。也可通过同名环境变量传入，部署脚本会保存该值。更新部署组件后，运行 `sudo aid setup-updater` 使升级器和后端都使用该目录。若要迁移已有状态，请先停用升级任务，并在切换前将原目录的状态文件和备份复制到新目录。
 
 Docker 模式不会要求宿主机另装 Git、JDK、Node、Go、FFmpeg、Nginx 或 Redis：Node.js 22.22.0 与 Maven/Go 使用一次性隔离构建容器；Oracle JDK 17.0.8、AID 自管 FFmpeg 8.1.2 与经过中文字形验证的字体共同生成标签为 `aid/openjdk:17.0.8-ffmpeg8.1.2-font2.004` 的本地固定运行镜像。复用镜像前会重新检查 Java、FFmpeg、FFprobe、编码器、滤镜、最小合成、中文字符集与 `drawtext`，任一能力不符都会重建。HTTP Nginx 为运行容器；MySQL、Redis、RocketMQ 与 HTTPS 由 `COMPOSE_PROFILES` 决定是否启动对应容器。宿主机只需要 Docker Engine 24+ 与 Compose v2；缺失时经管理员确认可由脚本安装。
 
@@ -659,3 +669,9 @@ Docker 与手动 systemd 部署都可以在后台「项目升级配置 → 运�
 增量 SQL 提示存在旧 Skill 编码时，先备份目标库并停止服务。发布包的 `installer/tools/maintenance/` 包含 `normalize_skill_identities.py` 和 `skill_identities.json`。需要 Python 3 和 PyMySQL。使用环境变量 `AID_MIGRATION_DB_HOST`、`AID_MIGRATION_DB_PORT`、`AID_MIGRATION_DB_USER`、`AID_MIGRATION_DB_PASSWORD` 和 `AID_MIGRATION_DB_DATABASE` 提供目标库连接。
 
 在停服窗口，先执行 `python3 normalize_skill_identities.py` 检查，再执行 `python3 normalize_skill_identities.py --apply --service-stopped` 应用。重新执行检查并确认没有待替换项后，继续执行目标版本的增量 SQL。
+
+## 按需升级
+
+版本中心和安装管理命令以当前成功安装记录为准。正式版签名清单带有组件变更信息时，升级器按当前版本和目标版本计算应更新的项目。跨版升级直接构建最终版本所需的组件，并按版本执行尚未完成的增量 SQL。
+
+仅 SQL 更新会下载并校验迁移文件，继续执行升级前完整备份。SQL 执行或健康检查失败时恢复到升级前的程序与数据库。新装仍按当前版本准备完整程序和初始化 SQL。未接入按需升级的旧版或测试版继续使用完整升级路径。

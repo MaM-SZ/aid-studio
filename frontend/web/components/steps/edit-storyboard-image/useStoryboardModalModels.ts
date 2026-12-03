@@ -88,9 +88,11 @@ export interface StoryboardModalModelsApi {
   multiViewSelectedModel: () => ModelOption
   nineGridSelectedModel: () => ModelOption
   aspectRatioSelectOptions: SelectOption<string>[]
+  updateImageDimensions: (patch: { aspectRatio?: string; quality?: string }) => void
   countSelectOptions: SelectOption<number>[]
   qualitySelectOptions: SelectOption<string>[]
   dialogueAspectRatioSelectOptions: SelectOption<string>[]
+  updateDialogueDimensions: (patch: { aspectRatio?: string; quality?: string }) => void
   dialogueCountSelectOptions: SelectOption<number>[]
   dialogueQualitySelectOptions: SelectOption<string>[]
   handleSelectModel: (model: ModelOption) => void
@@ -456,6 +458,8 @@ export function useStoryboardModalModels(
     aspectRatioSelectOptions,
     countSelectOptions,
     qualitySelectOptions,
+    updateImageDimensions: syncSettingsToModel,
+    updateDialogueDimensions: syncDialogueSettingsToModel,
     dialogueAspectRatioSelectOptions,
     dialogueCountSelectOptions,
     dialogueQualitySelectOptions,

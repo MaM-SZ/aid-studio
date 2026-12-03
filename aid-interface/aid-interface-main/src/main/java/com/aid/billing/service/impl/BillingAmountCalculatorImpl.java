@@ -284,6 +284,16 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
         BigDecimal baseAmount = calcPreHoldForTokenPricing(matchedSku, rule.getSettleRule(), billingInput.getParams());
         BillingSnapshot snapshot = buildTokenPricingSnapshot(modelConfig, matchedSku, rule, billingInput.getParams(), baseAmount);
         snapshot.setMeterType(MeterType.TOKEN.name());
+        int searchLimit = safeGetInt(billingInput.getParams(), "openAiWebSearchLimit", 0);
+        if (searchLimit > 0) {
+            BigDecimal searchPrice = rule.getOpenAiWebSearchPricePerCall();
+            if (searchPrice == null || searchPrice.signum() <= 0) {
+                throw new com.aid.common.exception.ServiceException("当前模型缺少网页搜索计费规则");
+            }
+            snapshot.setOpenAiWebSearchPricePerCall(searchPrice);
+            snapshot.setOpenAiWebSearchLimit(searchLimit);
+            baseAmount = baseAmount.add(searchPrice.multiply(BigDecimal.valueOf(searchLimit)));
+        }
         baseAmount = addInputMediaCharge(baseAmount, rule, matchedSku, billingInput.getParams(), snapshot, modelConfig);
         snapshot.setPreHoldAmount(baseAmount);
         BigDecimal adjusted = applyMultipliersAndSnapshot(modelConfig, baseAmount, snapshot);
@@ -879,7 +889,7 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
         }
 
         // 预估 token 与 provider 实际 token 可能跨档，必须按冻结时的完整规则重新命中单次 SKU。
-        BillingSku actualSku = resolveActualTokenSku(snapshot, actualUsage);
+        BillingSku actualSku = resolveActualTokenSku(snapshot, actualUsage, usageData);
         BigDecimal inputPrice = snapshot.getInputPricePerMillion();
         BigDecimal outputPrice = snapshot.getOutputPricePerMillion();
         if (Objects.nonNull(actualSku) && Objects.nonNull(actualSku.getInputPricePerMillion())
@@ -899,6 +909,13 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
         // 按实际 token × 实际命中档位单价计算（基础金额）+ 输入媒体附加费。
         BigDecimal actualBase = calcTokenCost(actualUsage, snapshot, inputPrice, outputPrice)
                 .add(failedText ? BigDecimal.ZERO : snapshotInputMediaBase(snapshot));
+        if (snapshot.getOpenAiWebSearchPricePerCall() != null) {
+            int calls = nonNegativeInt(usageData, com.aid.media.provider.OpenAiResponsesProtocol.WEB_SEARCH_CALLS, -1);
+            if (calls >= 0) {
+                snapshot.setActualOpenAiWebSearchCalls(calls);
+                actualBase = actualBase.add(snapshot.getOpenAiWebSearchPricePerCall().multiply(BigDecimal.valueOf(calls)));
+            }
+        }
         if (actualSku != null && actualSku.getImageRequestTextInputPricePerMillion() != null
                 && inputPrice != null && "IMAGE".equalsIgnoreCase(snapshot.getModelType())) {
             int textTokens = nonNegativeInt(usageData, "image_request_text_tokens", -1);
@@ -908,10 +925,8 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
                 actualBase = actualBase.add(difference.multiply(BigDecimal.valueOf(textTokens)).movePointLeft(6));
             }
         }
-        if ("PROVIDER".equals(snapshot.getPayerType())) {
-            // 站长成本按冻结的上游价格确认，不使用网站积分倍率。
-            snapshot.setProviderActualCostCny(actualBase);
-        }
+        // 余额监控读取已确认的上游成本，用户结算仍使用原有费率和规则。
+        snapshot.setProviderActualCostCny(actualBase);
         // 应用与预扣同一份倍率（来自快照），保证审计口径一致
         BigDecimal finalMultiplier = resolveFinalMultiplierFromSnapshot(snapshot);
         BigDecimal actualAmount = actualBase.multiply(finalMultiplier);
@@ -930,7 +945,7 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
     }
 
     /** 使用冻结快照里的完整规则匹配实际单次 token 档位，避免结算依赖实时模型价格。 */
-    private BillingSku resolveActualTokenSku(BillingSnapshot snapshot, TokenUsage actualUsage) {
+    private BillingSku resolveActualTokenSku(BillingSnapshot snapshot, TokenUsage actualUsage, Map<String, Object> usageData) {
         if (Objects.isNull(snapshot) || CharSequenceUtil.isBlank(snapshot.getBillingRuleJson())) {
             return null;
         }
@@ -944,6 +959,17 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
         }
         Map<String, Object> actualParams = Objects.isNull(snapshot.getRequestParams())
                 ? new LinkedHashMap<>() : new LinkedHashMap<>(snapshot.getRequestParams());
+        if (actualParams.containsKey("openAiTier") && usageData != null
+                && usageData.get("openai_actual_tier") instanceof String tier) {
+            actualParams.put("openAiTier", com.aid.media.provider.OpenAiResponsesProtocol
+                    .settlementTariff(actualParams.get("openAiTier"), tier));
+        }
+        if (usageData != null && usageData.get("openai_background_window") instanceof String window
+                && ("2h".equals(window) || "8h".equals(window))) {
+            String discounted = com.aid.media.provider.OpenAiResponsesProtocol
+                    .discountedTariff(actualParams.get("openAiTier"), window);
+            if (discounted != null) actualParams.put("openAiTier", discounted);
+        }
         actualParams.put("inputTokens", actualUsage.inputTokens);
         actualParams.put("outputTokens", actualUsage.outputTokens);
         actualParams.put("totalTokens", (long) actualUsage.inputTokens + actualUsage.outputTokens);
@@ -1002,6 +1028,9 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
                 return BillingCalcResult.sku(snapshot.getSkuCode(), snapshot.getSkuName(), preHoldAmount, snapshot);
             }
             BigDecimal base = com.aid.billing.util.CompositeVideoUsageCalculator.settle(snapshot, usageData);
+            if ("PROVIDER_USAGE".equals(snapshot.getCompositeUsageSource())) {
+                snapshot.setProviderActualCostCny(base);
+            }
             BigDecimal calculated = base.multiply(resolveFinalMultiplierFromSnapshot(snapshot));
             snapshot.setCompositeCalculatedCredits(calculated);
             snapshot.setCompositeAmountAboveHold(calculated.subtract(preHoldAmount).max(BigDecimal.ZERO));
@@ -1046,6 +1075,7 @@ public class BillingAmountCalculatorImpl implements BillingAmountCalculator {
         }
 
         // 写入审计字段
+        snapshot.setProviderActualCostCny(actualBase);
         snapshot.setActualDurationExactSeconds(actualDuration);
         snapshot.setActualDurationSeconds(actualDuration.setScale(0, java.math.RoundingMode.CEILING).intValueExact());
         markSettleDone(snapshot, actualAmount, preHoldAmount);

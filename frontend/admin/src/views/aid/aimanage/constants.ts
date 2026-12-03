@@ -5,6 +5,11 @@ import type { CapabilityModel, ScheduleStrategy } from './types';
 /** 模型协议下拉选项（aid_ai_model.protocol） */
 export const TEXT_PROTOCOL_OPTIONS = [
   {
+    value: 'openai-responses',
+    label: 'OpenAI Responses',
+    desc: 'OpenAI 原生文本、图片理解及工具调用'
+  },
+  {
     value: 'openai-compatible-text',
     label: 'OpenAI 兼容（推荐）',
     desc: 'OpenAI 原生 / 火山方舟 / 阿里百炼 / DeepSeek / Kimi / 智谱 / Grok / Together 等'

@@ -4,13 +4,16 @@ import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Component;
 
@@ -18,12 +21,15 @@ import com.aid.common.config.AidAppConfig;
 import com.aid.common.config.test.ConfigConnectivityTester;
 import com.aid.common.config.test.ConfigTestRequest;
 import com.aid.common.config.test.ConfigTestResult;
+import com.aliyun.oss.ClientBuilderConfiguration;
 import com.aliyun.oss.OSS;
+import com.aliyun.oss.OSSException;
 import com.aliyun.oss.OSSClientBuilder;
 import com.qcloud.cos.COSClient;
 import com.qcloud.cos.ClientConfig;
 import com.qcloud.cos.auth.BasicCOSCredentials;
 import com.qcloud.cos.auth.COSCredentials;
+import com.qcloud.cos.exception.CosServiceException;
 import com.qcloud.cos.http.HttpProtocol;
 import com.qcloud.cos.region.Region;
 import com.qiniu.http.Response;
@@ -65,7 +71,7 @@ public class OssConnectivityTester implements ConfigConnectivityTester {
     @Override
     public ConfigTestResult test(ConfigTestRequest request) {
         Map<String, Object> payload = request.getPayload();
-        String uploadMode = TesterPayloads.str(payload, "uploadMode", "oss").toLowerCase();
+        String uploadMode = TesterPayloads.str(payload, "uploadMode", "oss").toLowerCase(Locale.ROOT);
 
         try {
             return switch (uploadMode) {
@@ -78,109 +84,172 @@ public class OssConnectivityTester implements ConfigConnectivityTester {
         } catch (Exception e) {
             log.error("对象存储测试异常: uploadMode={}, exception={}", uploadMode, e.getClass().getSimpleName());
             return failWithDetails("对象存储测试失败",
-                    "uploadMode=" + uploadMode + "; " + e.getClass().getSimpleName());
+                    e.getClass().getSimpleName());
         }
     }
 
-    /** 阿里云 OSS 读写删除测试。 */
     private ConfigTestResult testOss(Map<String, Object> payload) {
         String endpoint = TesterPayloads.str(payload, "endpoint");
         String accessKeyId = TesterPayloads.str(payload, "accessKeyId");
         String accessKeySecret = TesterPayloads.str(payload, "accessKeySecret");
         String bucketName = TesterPayloads.str(payload, "bucketName");
-        String prefix = TesterPayloads.str(payload, "prefix");
         String resourceDomain = resourceDomain(payload);
 
-        if (StrUtil.hasBlank(endpoint, accessKeyId, accessKeySecret, bucketName, resourceDomain)) {
-            return ConfigTestResult.fail("请填写完整OSS配置");
+        if (StrUtil.hasBlank(accessKeyId, accessKeySecret)) {
+            return ConfigTestResult.fail("OSS 凭证不可用，请检查 AccessKey ID 和 AccessKey Secret");
+        }
+        if (StrUtil.isBlank(bucketName)) {
+            return ConfigTestResult.fail("请填写 OSS 存储桶名称");
         }
         if (!isOfficialOssEndpoint(endpoint)) {
-            return ConfigTestResult.fail("OSS Endpoint格式错误");
+            return ConfigTestResult.fail("OSS Endpoint 无效，请填写存储桶所在地域的官方 Endpoint");
         }
         if (!isHttpDomain(resourceDomain)) {
-            return ConfigTestResult.fail("访问域名格式错误");
+            return ConfigTestResult.fail("资源访问地址格式错误，请填写协议和域名");
         }
 
-        String objectKey = buildProbeKey(prefix);
-        String details = StrUtil.format("uploadMode=oss; endpoint={}; bucketName={}; resourceAccessDomain={}",
-                endpoint, bucketName, resourceDomain);
-        OSS client = null;
-        boolean uploaded = false;
+        String objectKey = buildProbeKey(TesterPayloads.str(payload, "prefix"));
+        ClientBuilderConfiguration config = new ClientBuilderConfiguration();
+        config.setConnectionTimeout(3000);
+        config.setSocketTimeout(4000);
+        config.setMaxErrorRetry(0);
+        OSS client = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret, config);
         try {
-            client = new OSSClientBuilder().build(endpoint, accessKeyId, accessKeySecret);
-            if (!client.doesBucketExist(bucketName)) {
-                return failWithDetails("Bucket不存在或无权限", details + "; bucket=false");
-            }
-            client.putObject(bucketName, objectKey, new ByteArrayInputStream(PROBE_BYTES));
-            uploaded = true;
-            if (!client.doesObjectExist(bucketName, objectKey)) {
-                return failWithDetails("OSS写入校验失败", details + "; stat=false");
-            }
-            client.deleteObject(bucketName, objectKey);
-            uploaded = false;
-            return success("oss", details);
-        } catch (Exception e) {
-            log.error("OSS读写测试失败: bucketName={}, exception={}", bucketName, e.getClass().getSimpleName());
-            return failWithDetails("OSS读写测试失败", details + "; " + e.getClass().getSimpleName());
+            return probeCloudObject("OSS", objectKey,
+                    () -> client.putObject(bucketName, objectKey, new ByteArrayInputStream(PROBE_BYTES)),
+                    () -> client.getObject(bucketName, objectKey).getObjectContent(),
+                    () -> client.deleteObject(bucketName, objectKey));
         } finally {
-            if (client != null) {
-                if (uploaded) {
-                    deleteOssProbe(client, bucketName, objectKey);
-                }
-                client.shutdown();
-            }
+            client.shutdown();
         }
     }
 
-    /** 腾讯云 COS 读写删除测试。 */
     private ConfigTestResult testCos(Map<String, Object> payload) {
         String region = TesterPayloads.str(payload, "cosRegion");
         String secretId = TesterPayloads.str(payload, "cosSecretId");
         String secretKey = TesterPayloads.str(payload, "cosSecretKey");
         String bucketName = TesterPayloads.str(payload, "cosBucketName");
-        String prefix = TesterPayloads.str(payload, "cosPrefix");
         String resourceDomain = resourceDomain(payload);
 
-        if (StrUtil.hasBlank(region, secretId, secretKey, bucketName, resourceDomain)) {
-            return ConfigTestResult.fail("请填写完整COS配置");
+        if (StrUtil.hasBlank(secretId, secretKey)) {
+            return ConfigTestResult.fail("COS 凭证不可用，请检查 SecretId 和 SecretKey");
+        }
+        if (StrUtil.hasBlank(region, bucketName)) {
+            return ConfigTestResult.fail("请填写 COS 地域和存储桶名称");
         }
         if (!isHttpDomain(resourceDomain)) {
-            return ConfigTestResult.fail("访问域名格式错误");
+            return ConfigTestResult.fail("资源访问地址格式错误，请填写协议和域名");
         }
 
-        String objectKey = buildProbeKey(prefix);
-        String details = StrUtil.format("uploadMode=cos; region={}; bucketName={}; resourceAccessDomain={}",
-                region, bucketName, resourceDomain);
-        COSClient client = null;
-        boolean uploaded = false;
+        String objectKey = buildProbeKey(TesterPayloads.str(payload, "cosPrefix"));
+        COSCredentials credentials = new BasicCOSCredentials(secretId, secretKey);
+        ClientConfig config = new ClientConfig(new Region(region));
+        config.setHttpProtocol(HttpProtocol.https);
+        config.setConnectionTimeout(3000);
+        config.setSocketTimeout(4000);
+        config.setMaxErrorRetry(0);
+        COSClient client = new COSClient(credentials, config);
         try {
-            COSCredentials credentials = new BasicCOSCredentials(secretId, secretKey);
-            ClientConfig clientConfig = new ClientConfig(new Region(region));
-            clientConfig.setHttpProtocol(HttpProtocol.https);
-            client = new COSClient(credentials, clientConfig);
-            client.getBucketLocation(bucketName);
             com.qcloud.cos.model.ObjectMetadata metadata = new com.qcloud.cos.model.ObjectMetadata();
             metadata.setContentLength(PROBE_BYTES.length);
             metadata.setContentType("application/octet-stream");
-            client.putObject(bucketName, objectKey, new ByteArrayInputStream(PROBE_BYTES), metadata);
-            uploaded = true;
-            if (!client.doesObjectExist(bucketName, objectKey)) {
-                return failWithDetails("COS写入校验失败", details + "; stat=false");
-            }
-            client.deleteObject(bucketName, objectKey);
-            uploaded = false;
-            return success("cos", details);
-        } catch (Exception e) {
-            log.error("COS读写测试失败: bucketName={}, exception={}", bucketName, e.getClass().getSimpleName());
-            return failWithDetails("COS读写测试失败", details + "; " + e.getClass().getSimpleName());
+            return probeCloudObject("COS", objectKey,
+                    () -> client.putObject(bucketName, objectKey, new ByteArrayInputStream(PROBE_BYTES), metadata),
+                    () -> client.getObject(bucketName, objectKey).getObjectContent(),
+                    () -> client.deleteObject(bucketName, objectKey));
         } finally {
-            if (client != null) {
-                if (uploaded) {
-                    deleteCosProbe(client, bucketName, objectKey);
-                }
-                client.shutdown();
-            }
+            client.shutdown();
         }
+    }
+
+    /** 只对探测对象做 Put、Get 和 Delete，读取失败后仍尝试清理。 */
+    ConfigTestResult probeCloudObject(String provider, String objectKey, Runnable upload,
+            Supplier<InputStream> download, Runnable delete) {
+        String probeId = objectKey.substring(objectKey.lastIndexOf('/') + 1);
+        try {
+            upload.run();
+        } catch (RuntimeException e) {
+            ConfigTestResult result = cloudFailure(provider, "upload", "上传", probeId, e);
+            // SDK 未收到明确拒绝时，请求可能已写入对象，尝试清理这个唯一键。
+            if (!(e instanceof OSSException) && !(e instanceof CosServiceException)) {
+                return appendCleanupFailure(result, cleanupProbe(provider, probeId, delete));
+            }
+            return result;
+        }
+
+        ConfigTestResult readFailure = null;
+        try (InputStream input = download.get()) {
+            if (!Arrays.equals(PROBE_BYTES, input.readNBytes(PROBE_FILE_SIZE + 1))) {
+                readFailure = failWithDetails(provider + " 读取失败，探测文件内容校验不一致",
+                        "stage=download; probe=" + probeId + "; error=content_mismatch");
+            }
+        } catch (IOException | RuntimeException e) {
+            readFailure = cloudFailure(provider, "download", "读取", probeId, e);
+        }
+
+        ConfigTestResult cleanupFailure = cleanupProbe(provider, probeId, delete);
+        if (readFailure != null) {
+            return appendCleanupFailure(readFailure, cleanupFailure);
+        }
+        if (cleanupFailure != null) {
+            cleanupFailure.setMessage(provider + " 上传与读取通过，探测文件清理失败，请检查删除权限");
+            return cleanupFailure;
+        }
+        ConfigTestResult result = ConfigTestResult.ok(provider + " 上传、读取和清理通过",
+                provider.toLowerCase(Locale.ROOT));
+        result.setDetails("write=ok; read=ok; delete=ok");
+        return result;
+    }
+
+    private ConfigTestResult cleanupProbe(String provider, String probeId, Runnable delete) {
+        try {
+            delete.run();
+            return null;
+        } catch (RuntimeException e) {
+            return cloudFailure(provider, "cleanup", "清理", probeId, e);
+        }
+    }
+
+    private ConfigTestResult appendCleanupFailure(ConfigTestResult failure, ConfigTestResult cleanupFailure) {
+        if (cleanupFailure != null) {
+            failure.setMessage(failure.getMessage() + "；探测文件清理也失败");
+            failure.setDetails(failure.getDetails() + "\n" + cleanupFailure.getDetails());
+        }
+        return failure;
+    }
+
+    private ConfigTestResult cloudFailure(String provider, String stage, String action, String probeId, Exception error) {
+        String code = null;
+        String requestId = null;
+        Integer status = null;
+        if (error instanceof CosServiceException cosError) {
+            code = cosError.getErrorCode();
+            requestId = cosError.getRequestId();
+            status = cosError.getStatusCode();
+        } else if (error instanceof OSSException ossError) {
+            code = ossError.getErrorCode();
+            requestId = ossError.getRequestId();
+        }
+        code = safeDiagnostic(code);
+        requestId = safeDiagnostic(requestId);
+        String hint = switch (code) {
+            case "InvalidAccessKeyId", "InvalidAccessKey", "SignatureDoesNotMatch", "InvalidSecurity" ->
+                    "请检查访问凭证";
+            case "NoSuchBucket", "PermanentRedirect", "AuthorizationHeaderMalformed" ->
+                    "请检查存储桶名称与地域是否匹配";
+            case "AccessDenied", "Forbidden" -> "请检查当前存储路径的" + action + "权限";
+            default -> "请检查存储配置、" + action + "权限或网络";
+        };
+        log.warn("对象存储探测失败, provider={}, stage={}, probe={}, code={}, requestId={}",
+                provider, stage, probeId, code, requestId);
+        String details = "stage=" + stage + "; probe=" + probeId + "; code=" + code + "; requestId=" + requestId
+                + (status == null ? "" : "; status=" + status)
+                + "; exception=" + error.getClass().getSimpleName();
+        return failWithDetails(provider + " " + action + "失败，" + hint, details);
+    }
+
+    private String safeDiagnostic(String value) {
+        return value != null && value.matches("[A-Za-z0-9+/=_.:-]{1,128}") ? value : "-";
     }
 
     /** 七牛云 Kodo 读写删除测试。 */
@@ -309,10 +378,11 @@ public class OssConnectivityTester implements ConfigConnectivityTester {
 
     /** 构建不会与业务对象冲突的探测键。 */
     private String buildProbeKey(String prefix) {
-        String normalizedPrefix = StrUtil.trimToEmpty(prefix).replace('\\', '/');
-        normalizedPrefix = StrUtil.strip(normalizedPrefix, "/");
-        String key = PROBE_DIRECTORY + "/" + System.currentTimeMillis() + "-" + IdUtil.fastSimpleUUID() + ".bin";
-        return StrUtil.isBlank(normalizedPrefix) ? key : normalizedPrefix + "/" + key;
+        String key = PROBE_DIRECTORY + "/" + IdUtil.fastSimpleUUID() + ".bin";
+        if (StrUtil.isBlank(prefix)) {
+            return key;
+        }
+        return prefix + (prefix.endsWith("/") ? "" : "/") + key;
     }
 
     /** 新公共字段优先，兼容旧后台仍提交 cdnDomain/localDomain 的测试请求。 */
@@ -369,22 +439,6 @@ public class OssConnectivityTester implements ConfigConnectivityTester {
         ConfigTestResult result = ConfigTestResult.ok("读写删除测试通过", provider);
         result.setDetails(details + "; write=ok; stat=ok; delete=ok");
         return result;
-    }
-
-    private void deleteOssProbe(OSS client, String bucketName, String objectKey) {
-        try {
-            client.deleteObject(bucketName, objectKey);
-        } catch (Exception e) {
-            log.warn("OSS探测文件清理失败: bucketName={}, objectKey={}", bucketName, objectKey);
-        }
-    }
-
-    private void deleteCosProbe(COSClient client, String bucketName, String objectKey) {
-        try {
-            client.deleteObject(bucketName, objectKey);
-        } catch (Exception e) {
-            log.warn("COS探测文件清理失败: bucketName={}, objectKey={}", bucketName, objectKey);
-        }
     }
 
     private void deleteQiniuProbe(BucketManager bucketManager, String bucketName, String objectKey) {

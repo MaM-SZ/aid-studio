@@ -48,7 +48,8 @@ public class ModelInvocationResolver {
             config.setResolvedCapabilities(all);
             Map<String, Object> baseline = new LinkedHashMap<>();
             for (String field : PRESENTATION_FIELDS) baseline.put(field, BeanUtil.getProperty(config, field));
-            for (String field : List.of("realModelCode", "taskQuerySuffix", "billingMode", "billingRuleJson", "costCredits"))
+            for (String field : List.of("realModelCode", "taskQuerySuffix", "billingMode", "billingRuleJson", "costCredits", "providerScheduleStrategyJson",
+                    "supportsCallback", "authHeader", "authPrefix", "extraHeadersJson", "extraQueryJson", "extraBodyJson"))
                 baseline.put(field, BeanUtil.getProperty(config, field));
             config.setInvocationBaseline(baseline);
         }
@@ -83,7 +84,19 @@ public class ModelInvocationResolver {
         if (route.getBillingRule() != null) config.setBillingRuleJson(JSON.toJSONString(route.getBillingRule()));
         if (route.getCostCredits() != null) config.setCostCredits(route.getCostCredits());
         applyResolvedPresentation(config, definition, route);
+        if (config.getInvocationConnection() != null) config.getInvocationConnection().accept(config, route);
         return config;
+    }
+
+    public void selectBusinessBinding(AiModelConfigVo config, String businessCode, String capability) {
+        var matched = businessBindings.forFunction(businessCode).stream()
+                .filter(row -> Objects.equals(row.getModelId(), config.getId())
+                        && Objects.equals(row.getCapabilityCode(), capability))
+                .findFirst();
+        String defaults = matched.map(com.aid.aid.domain.AidAiBusinessModelBinding::getDefaultsJson).orElse(null);
+        config.setBindingCode(null);
+        select(config, capability, ModelBusinessBindingService.protocolBinding(defaults));
+        config.setBusinessDefaultsJson(ModelBusinessBindingService.parameterDefaults(defaults));
     }
 
     public void normalize(AiModelConfigVo config, Object request) {
@@ -102,12 +115,7 @@ public class ModelInvocationResolver {
             config.setBusinessDefaultsJson(null);
             String requested = BeanUtil.getProperty(request, "capabilityCode");
             String selected = businessBindings.capability(config.getId(), businessCode, requested);
-            // 旧标识保留原协议用于兼容；明确的业务调用必须使用该能力当前配置的默认协议。
-            config.setBindingCode(null);
-            select(config, selected);
-            businessBindings.forFunction(businessCode).stream()
-                    .filter(b -> Objects.equals(b.getModelId(), config.getId()) && Objects.equals(b.getCapabilityCode(), config.getCapabilityCode()))
-                    .findFirst().ifPresent(b -> config.setBusinessDefaultsJson(b.getDefaultsJson()));
+            selectBusinessBinding(config, businessCode, selected);
         }
         if (config == null || !nonblank(config.getCapabilityCode())) return;
         ModelCapabilityDefinition definition = config.getResolvedDefinition();

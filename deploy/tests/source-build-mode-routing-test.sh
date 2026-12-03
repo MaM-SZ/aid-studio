@@ -143,11 +143,19 @@ assert_before "$(declare -f ensure_source_package)" 'prepare_ffmpeg_runtime "${A
 assert_before "$(declare -f do_setup_updater)" 'set_source_build_mode "${mode}"' 'bootstrap_source_builder "${AID_SOURCE_BUILD_MODE}"'
 
 builder_file="${ROOT_DIR}/deploy/build-release-from-source.sh"
-prepareJdkLine="$(grep -n '^prepare_exact_jdk$' "${builder_file}" | cut -d: -f1)"
-detectArchLine="$(grep -n '^detect_current_updater_arch$' "${builder_file}" | cut -d: -f1)"
-[[ "${prepareJdkLine}" =~ ^[0-9]+$ && "${detectArchLine}" =~ ^[0-9]+$ \
-    && "${prepareJdkLine}" -lt "${detectArchLine}" ]] \
-  || { echo 'FAIL: pinned JDK must be prepared before Docker/host source-build routing' >&2; exit 1; }
+grep -Fq 'if builds_component server || builds_component deployment; then prepare_exact_jdk; fi' "${builder_file}" \
+  || { echo 'FAIL: pinned JDK selection must follow the server and deployment scope' >&2; exit 1; }
+if ! (sed -n '/^builds_component() {$/,/^}$/p' "${builder_file}" > "${TMP_ROOT}/scope.sh"
+  source "${TMP_ROOT}/scope.sh"
+  SELECTIVE_BUILD=no
+  builds_component server && builds_component admin && builds_component web && builds_component updater || exit 1
+  SELECTIVE_BUILD=yes
+  BUILD_COMPONENTS=admin,web
+  builds_component admin && builds_component web && ! builds_component server && ! builds_component updater
+); then
+  echo 'FAIL: full and selective build modes do not select the expected components' >&2
+  exit 1
+fi
 grep -Fqx '# AID_SOURCE_BUILD_MODE_CAPABILITY=explicit-v1' "${builder_file}" \
   || { echo 'FAIL: source builder lacks the explicit-mode capability marker' >&2; exit 1; }
 grep -Fq 'SOURCE_BUILD_MODE="${AID_SOURCE_BUILD_MODE:-auto}"' "${builder_file}" \

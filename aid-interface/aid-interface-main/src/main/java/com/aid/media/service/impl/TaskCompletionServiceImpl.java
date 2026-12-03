@@ -279,6 +279,13 @@ public class TaskCompletionServiceImpl implements TaskCompletionService {
             targetStatus = MediaTaskStatus.SUCCEEDED.name();
         } else if (MediaTaskStatus.FAILED.name().equals(taskResult.getStatus())) {
             targetStatus = MediaTaskStatus.FAILED.name();
+        } else if (MediaTaskStatus.CANCELLED.name().equals(taskResult.getStatus())
+                && MediaType.TEXT.name().equals(task.getMediaType())
+                && com.aid.media.provider.OpenAiResponsesProtocol.NAME.equals(task.getProtocol())
+                && StrUtil.isNotBlank(task.getProviderTaskId())
+                && Boolean.TRUE.equals(taskResult.getQuerySuccessful())
+                && Boolean.TRUE.equals(taskResult.getTerminalConfirmed())) {
+            targetStatus = MediaTaskStatus.CANCELLED.name();
         } else {
             return false;
         }
@@ -442,6 +449,7 @@ public class TaskCompletionServiceImpl implements TaskCompletionService {
         // 模型健康采集：本方法是回调/轮询双路径的 CAS 收口点，同一任务只进一次，天然去重；
         // 此处的 SUCCEEDED/FAILED 均来自上游返回结果（含超时无响应关单），符合"只记上游错误"口径。
         if (!trustedAdminFailure && localFailure == null
+                && !MediaTaskStatus.CANCELLED.name().equals(targetStatus)
                 && !com.aid.media.reconciliation.SynchronousExecutionFailureEvidence.STATUS.equals(taskResult.getProviderStatus())) {
             recordModelHealth(task, targetStatus, taskResult);
         }

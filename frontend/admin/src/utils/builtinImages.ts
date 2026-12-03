@@ -2,7 +2,7 @@ const BRAND_EXTENSIONS: Record<string, string> = {
   dashscope: 'jpg', volcengine: 'jpg', jimeng: 'jpg', gemini: 'png',
   openai: 'png', volcengine_tts: 'jpg', minimax: 'png', agnes: 'png',
   vidu: 'jpg', deepseek: 'jpg', kling: 'png', tokendance: 'png', topaz: 'ico', wavespeed: 'ico',
-  mureka: 'png', sonilo: 'png', elevenlabs: 'png'
+  visual_aid_official: 'png', mureka: 'png', sonilo: 'png', elevenlabs: 'png'
 };
 
 /** An uploaded URL always wins; a packaged icon fills an unset public provider. */

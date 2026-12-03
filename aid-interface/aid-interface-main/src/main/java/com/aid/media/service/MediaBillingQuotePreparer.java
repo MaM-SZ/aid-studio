@@ -1,5 +1,6 @@
 package com.aid.media.service;
 
+import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.dto.MediaAudioGenerateRequest;
 import com.aid.media.dto.MediaImageGenerateRequest;
 import com.aid.media.dto.MediaTextGenerateRequest;
@@ -10,6 +11,8 @@ import com.aid.media.dto.PreparedMediaBillingInput;
 public interface MediaBillingQuotePreparer
 {
     PreparedMediaBillingInput prepareImageBilling(MediaImageGenerateRequest request);
+
+    PreparedMediaBillingInput prepareImageBilling(MediaImageGenerateRequest request, AiModelConfigVo testedModel);
 
     /** Server-trusted, side-effect-free quote preparation using the same validation as submission. */
     PreparedMediaBillingInput prepareTrustedImageBilling(MediaImageGenerateRequest request);
@@ -24,6 +27,8 @@ public interface MediaBillingQuotePreparer
      * probes, downloads or calls an upstream provider.
      */
     PreparedMediaBillingInput prepareReadOnlyVideoBilling(MediaVideoGenerateRequest request);
+
+    PreparedMediaBillingInput prepareReadOnlyVideoBilling(MediaVideoGenerateRequest request, AiModelConfigVo testedModel);
 
     /** Server-trusted, side-effect-free quote preparation using the same validation as submission. */
     PreparedMediaBillingInput prepareTrustedVideoBilling(MediaVideoGenerateRequest request);

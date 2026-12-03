@@ -11,6 +11,9 @@ import java.util.Map;
  */
 @Data
 public class BillingSnapshot {
+    private BigDecimal openAiWebSearchPricePerCall;
+    private Integer openAiWebSearchLimit;
+    private Integer actualOpenAiWebSearchCalls;
 
     /** Existing wallet settlement replay; not a fabricated provider usage observation. */
     private String settlementRecoverySource;
@@ -51,7 +54,7 @@ public class BillingSnapshot {
     /** 站长上游预估成本（元），与用户积分预扣分开。 */
     private BigDecimal providerEstimatedCostCny;
 
-    /** 可核实的站长上游实际成本（元）；未获得真实用量时留空。 */
+    /** 可核实的上游实际成本（元），独立于用户应付积分。 */
     private BigDecimal providerActualCostCny;
 
     /** 供应商明确返回的实际计费字符数，不由请求文本长度替代。 */

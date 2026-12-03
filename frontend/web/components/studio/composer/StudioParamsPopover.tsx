@@ -14,7 +14,8 @@ import {
   coerceGenerationSettings,
   buildAudioSelectOptions,
   coerceVideoGenerationSettings,
-  resolveCapabilityRecord
+  resolveCapabilityRecord,
+  resolveFixedImageSizeSelection
 } from '@/utils/modelCapability'
 import {
   resolveStudioComposerModelFromNode
@@ -89,15 +90,21 @@ export function StudioParamsPopover({
   }, [allowAutomaticDuration, mode, model])
   const {
     snapshot,
-    ratioOptions,
-    qualityOptions,
+    ratioOptions: panelRatios,
+    qualityOptions: panelQualities,
     countOptions,
     durationOptions: durationSelectOptions,
     supportsDuration
   } = panel
-  const durationValues = durationSelectOptions
+  const imageSize = mode === 'image' ? resolveFixedImageSizeSelection(snapshot, value) : undefined
+  const ratioOptions = imageSize?.ratioOptions ?? panelRatios
+  const qualityOptions = imageSize?.qualityOptions ?? panelQualities
+  const activeRatio = imageSize?.aspectRatio ?? value.aspectRatio
+  const activeQuality = imageSize?.quality ?? value.quality
+
+  const durationValues = [...new Set(durationSelectOptions
     .map((item) => Number(item.value))
-    .filter((n) => Number.isFinite(n) && n > 0)
+    .filter((n) => Number.isFinite(n) && n > 0))].sort((left, right) => left - right)
   const supportsAutomaticDuration = durationSelectOptions.some((item) => item.value === '-1')
   const audioOptions = mode === 'video' && audioControls
     ? buildAudioSelectOptions(snapshot.supportsAudio, snapshot.audioOptions) : []
@@ -109,6 +116,10 @@ export function StudioParamsPopover({
         durationOptions: snapshot.durationOptions,
         defaultDurationSeconds: snapshot.defaultDurationSeconds
       })
+
+  const configuredDuration = value.duration ?? resolvedRecommendedDuration ?? snapshot.defaultDurationSeconds
+  const manualDuration = durationValues.includes(configuredDuration) ? configuredDuration
+    : durationValues.includes(snapshot.defaultDurationSeconds) ? snapshot.defaultDurationSeconds : durationValues[0]
 
   const onChangeRef = useRef(onChange)
   const valueRef = useRef(value)
@@ -170,12 +181,12 @@ export function StudioParamsPopover({
     }
   }, [mode, model, qualityOptions.length, resolvedRecommendedDuration, singleResultVideo, snapshot, supportsAutomaticDuration, syncDefaults])
 
-  const activeQualityLabel = qualityOptions.find((item) => item.value === value.quality)?.label
-    ?? value.quality
+  const activeQualityLabel = qualityOptions.find((item) => item.value === activeQuality)?.label
+    ?? activeQuality
     ?? snapshot.defaultSize
   const showCount = countOptions.length > 0 && !(mode === 'video' && singleResultVideo)
   const chipLabel = [
-    ratioOptions.length ? value.aspectRatio ?? snapshot.defaultAspectRatio : '',
+    ratioOptions.find((item) => item.value === activeRatio)?.label ?? (ratioOptions.length ? activeRatio ?? snapshot.defaultAspectRatio : ''),
     activeQualityLabel,
     mode === 'video' && supportsDuration
       ? (value.duration ?? resolvedRecommendedDuration ?? snapshot.defaultDurationSeconds) === -1 ? '自动时长' : `${value.duration ?? resolvedRecommendedDuration ?? snapshot.defaultDurationSeconds}s`
@@ -197,15 +208,18 @@ export function StudioParamsPopover({
         <div className="studio-params-panel studio-params-panel--generation" role="dialog" aria-label={mode === 'image' ? '图片生成参数' : '视频生成参数'}>
           {ratioOptions.length ? (
             <ParamGroup title="比例" variant="ratios">
-              {ratioOptions.map(({ value: ratio }) => (
+              {ratioOptions.map(({ value: ratio, label }) => (
                 <button
                   key={ratio}
                   type="button"
-                  aria-pressed={value.aspectRatio === ratio}
-                  className={value.aspectRatio === ratio ? 'is-active' : ''}
-                  onClick={() => onChange({ ...value, aspectRatio: ratio })}
+                  aria-pressed={activeRatio === ratio}
+                  className={activeRatio === ratio ? 'is-active' : ''}
+                  onClick={() => {
+                    const next = imageSize ? resolveFixedImageSizeSelection(snapshot, { aspectRatio: ratio, quality: activeQuality }) : undefined
+                    onChange({ ...value, aspectRatio: ratio, ...(next ? { quality: next.quality } : {}) })
+                  }}
                 >
-                  <AspectRatioShape value={ratio} /><span>{ratio}</span>
+                  <AspectRatioShape value={ratio} /><span>{label}</span>
                 </button>
               ))}
             </ParamGroup>
@@ -216,21 +230,15 @@ export function StudioParamsPopover({
                 onClick={() => onChange({ ...value, duration: -1 })}>自动时长</button>}
               {supportsAutomaticDuration && durationValues.length > 0 && <button type="button"
                 aria-pressed={value.duration !== -1} className={value.duration !== -1 ? 'is-active' : ''}
-                onClick={() => onChange({ ...value, duration: value.duration != null && value.duration > 0 ? value.duration
-                  : durationValues.includes(snapshot.defaultDurationSeconds) ? snapshot.defaultDurationSeconds : durationValues[0] })}>指定秒数</button>}
-              {durationValues.length > 0 && <Slider
-                min={durationValues[0]}
-                max={durationValues.at(-1)}
-                step={null}
-                // Slider excludes empty labels from selectable marks, even when step is null.
-                marks={Object.fromEntries(durationValues.map((duration) => [duration, {
-                  label: `${duration}s`,
-                  ...(durationValues.length <= 8 || duration === durationValues[0] || duration === durationValues.at(-1) || duration === value.duration
-                    ? {} : { style: { display: 'none' } })
-                }]))}
-                value={value.duration === -1 ? durationValues[0] : value.duration ?? snapshot.defaultDurationSeconds}
+                onClick={() => { if (value.duration === -1) onChange({ ...value, duration: manualDuration }) }}>指定秒数</button>}
+              {manualDuration != null && <StudioVideoDurationSlider
+                key={JSON.stringify([modelCode, durationValues, value.duration === -1])}
+                values={durationValues}
+                value={manualDuration}
                 disabled={value.duration === -1}
-                onChange={(duration) => onChange({ ...value, duration })}
+                onCommit={(duration) => {
+                  if (duration !== manualDuration) onChange({ ...value, duration })
+                }}
               />}
             </ParamGroup>
           ) : null}
@@ -265,9 +273,9 @@ export function StudioParamsPopover({
                 <button
                   key={quality}
                   type="button"
-                  aria-pressed={value.quality === quality}
-                  className={value.quality === quality ? 'is-active' : ''}
-                  onClick={() => onChange({ ...value, quality })}
+                  aria-pressed={activeQuality === quality}
+                  className={activeQuality === quality ? 'is-active' : ''}
+                  onClick={() => onChange({ ...value, quality, ...(imageSize ? { aspectRatio: imageSize.aspectRatio } : {}) })}
                 >
                   <span>{formatQualityLabel(label)}</span>
                 </button>
@@ -290,6 +298,53 @@ export function StudioParamsPopover({
         </span>
       </StudioCanvasTooltip>
     </StudioCanvasPopover>
+  )
+}
+
+function StudioVideoDurationSlider({ values, value, disabled, onCommit }: {
+  values: number[]
+  value: number
+  disabled: boolean
+  onCommit: (duration: number) => void
+}) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const preview = draft ?? value
+  const first = values[0]
+  const last = values[values.length - 1]
+  const marks = useMemo(() => Object.fromEntries(values.map((duration) => [duration, {
+    // A non-empty label keeps sparse model durations selectable with step=null.
+    label: `${duration}s`,
+    ...(duration !== first && duration !== last ? { style: { display: 'none' } } : {})
+  }])), [first, last, values])
+
+  return (
+    <div className="studio-video-duration">
+      {first !== last ? (
+        <Slider
+          min={first}
+          max={last}
+          step={null}
+          marks={marks}
+          value={preview}
+          disabled={disabled}
+          tooltip={{ open: false }}
+          ariaLabelForHandle="视频时长"
+          ariaValueTextFormatterForHandle={(seconds) => `${seconds} 秒`}
+          onChange={setDraft}
+          onChangeComplete={(duration) => {
+            setDraft(null)
+            onCommit(duration)
+          }}
+        />
+      ) : null}
+      <span
+        className="studio-video-duration__value"
+        data-duration={first === last ? undefined : disabled ? '自动' : `${preview}s`}
+        aria-hidden={first !== last || undefined}
+      >
+        {first === last ? disabled ? '自动' : `${first} 秒` : null}
+      </span>
+    </div>
   )
 }
 

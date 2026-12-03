@@ -3,7 +3,7 @@ import { Alert, Button, Col, Form, Input, InputNumber, Modal, Row, Select, Switc
 import { LinkOutlined } from '@ant-design/icons';
 import { ENABLE_STATUS_OPTIONS, DISPATCH_MODE_OPTIONS } from '@/utils/enums';
 import { makeDefaultScheduleStrategy } from './constants';
-import { PROVIDER_CATEGORIES, providerCategory } from './providerCategory';
+import { isOfficialRelay, PROVIDER_CATEGORIES, providerCategory } from './providerCategory';
 import type { Provider, ScheduleStrategy } from './types';
 import JsonObjectEditor, { KvPreset } from './JsonObjectEditor';
 import ImageUpload from '@/components/ImageUpload';
@@ -86,6 +86,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
   const uploadedLogo = Form.useWatch('logoUrl', form);
   const normalizedProviderCode = normalizeCallbackProviderCode(providerCode);
   const isTokenDance = normalizedProviderCode === 'tokendance';
+  const isRelay = isOfficialRelay(data);
   const isNewApi = Form.useWatch('integrationType', form) === 'NEW_API';
   const useSystemToken = Form.useWatch('newApiSystemTokenEnabled', form);
   const callbackPath = resolveProviderCallbackPath(providerCode);
@@ -108,11 +109,16 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
         try { Object.assign(s, JSON.parse(data.scheduleStrategyJson)); } catch {}
       }
       s.supportsCallback = !!data.supportsCallback;
+      if (isRelay) {
+        s.supportsCallback = false;
+        s.dispatchMode = 'POLL_ONLY';
+        delete s.callbackBaseUrl;
+      }
       form.setFieldValue('callbackBaseUrl', s.callbackBaseUrl || undefined);
     }
     setStrategy(s);
     setActiveTab('basic');
-  }, [open, data, form]);
+  }, [open, data, form, isRelay]);
 
   const handleOk = async () => {
     if (loading) return;
@@ -246,15 +252,6 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
               forceRender: true,
               children: (
                 <div style={tabBodyStyle}>
-                  {!data?.id && (
-                    <Alert
-                      type="info"
-                      showIcon
-                      style={{ marginBottom: 16 }}
-                      message="TokenDance 已作为聚合供应商内置"
-                      description="无需重复新增。请在左侧三方聚合分区选择 TokenDance，进入目录或账户；此处用于添加其他供应商。"
-                    />
-                  )}
                   {isTokenDance && (
                     <Alert
                       type="success"
@@ -265,11 +262,11 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                     />
                   )}
                   <Row gutter={16}>
-                    <Col span={24}><Form.Item name="integrationType" label="接入方式"><Select disabled={isTokenDance} options={[{ value: 'NATIVE', label: '原有供应商协议' }, { value: 'NEW_API', label: 'New API 站点' }]} onChange={(value) => { if (value === 'NEW_API') form.setFieldValue('providerCategory', 'AGGREGATOR'); }} /></Form.Item></Col>
-                    <Col span={12}><Form.Item name="providerCategory" label="供应商分类" rules={[{ required: true }]}><Select disabled={isNewApi} options={PROVIDER_CATEGORIES.map(({ value, label }) => ({ value, label }))} /></Form.Item></Col>
+                    <Col span={24}><Form.Item name="integrationType" label="接入方式"><Select disabled={isTokenDance || isRelay} options={[{ value: 'NATIVE', label: isRelay ? 'Relay 官方中转' : '原有供应商协议' }, { value: 'NEW_API', label: 'New API 站点' }]} onChange={(value) => { if (value === 'NEW_API') form.setFieldValue('providerCategory', 'AGGREGATOR'); }} /></Form.Item></Col>
+                    <Col span={12}><Form.Item name="providerCategory" label="供应商分类" rules={[{ required: true }]}><Select disabled={isNewApi || isRelay} options={PROVIDER_CATEGORIES.map(({ value, label }) => ({ value, label }))} /></Form.Item></Col>
                     <Col span={12}><Form.Item name="displayOrder" label="展示排序" tooltip="数字越小越靠前，仅影响同类供应商的显示顺序。"><InputNumber min={0} max={9999} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
                     <Col span={12}><Form.Item name="providerName" label="服务商名称" rules={[{ required: true }]}><Input placeholder="如: 字节火山引擎" /></Form.Item></Col>
-                    <Col span={12}><Form.Item name="providerCode" label="服务商编码" rules={[{ required: true }]} tooltip={isTokenDance ? 'TokenDance 的稳定路由编码，创建后不可修改。' : '系统内路由标识，volcengine / dashscope / openai 等'}><Input disabled={!!data?.id && isTokenDance} placeholder="如: bytedance" /></Form.Item></Col>
+                    <Col span={12}><Form.Item name="providerCode" label="服务商编码" rules={[{ required: true }]} tooltip="系统内路由标识"><Input disabled={!!data?.id && (isTokenDance || isRelay)} placeholder="如: bytedance" /></Form.Item></Col>
                     <Col span={24}>
                       <Form.Item
                         name="logoUrl"
@@ -289,17 +286,24 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                       <Form.Item
                         name="baseUrl"
                         label="API 网关地址"
-                        tooltip="只能填写协议、域名和可选端口；/v1、/api/v3 等版本路径请填写到对应模型的接口路径中。"
+                        tooltip={isRelay ? '支持公网 HTTPS 站点地址或 /v1 地址。更换站点后请在「管理 Key」连接对应站点。' : '只能填写协议、域名和可选端口，版本路径请填写到对应模型的接口路径中。'}
                         rules={[
                           { required: true, message: '请输入API基础网关地址' },
-                          { validator: validateBaseGatewayUrl }
+                          { validator: (rule, value) => {
+                            if (isRelay && value && !/^https:\/\//i.test(value.trim())) {
+                              return Promise.reject(new Error('请输入公网 HTTPS 地址'));
+                            }
+                            return validateBaseGatewayUrl(rule, isRelay ? value?.trim().replace(/\/v1\/?$/, '') : value);
+                          } }
                         ]}
                       >
                         <Input placeholder="https://api.vidu.cn" />
                       </Form.Item>
                     </Col>
                     <Col span={12}>
-                      {isTokenDance ? (
+                      {isRelay ? (
+                        <Form.Item label="API 密钥"><Input disabled value="在 Relay 列表的「管理 Key」中配置" /></Form.Item>
+                      ) : isTokenDance ? (
                         <Form.Item label="API 密钥">
                           <Input disabled value="保存供应商后，通过“账户”入口 OAuth 授权" />
                         </Form.Item>
@@ -323,7 +327,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                         </>
                       )}
                     </Col>
-                    <Col span={12}><Form.Item name="apiSecret" label="扩展密钥" tooltip={normalizedProviderCode === 'kling' ? '可灵启用回调优先时必须填写 whsec_ Webhook Secret；轮换期可用逗号或换行分隔多个。' : '按供应商协议填写。Webhook 服务商可在此填写签名密钥。'} rules={[{ required: !data?.id && normalizedProviderCode === 'kling' && strategy.supportsCallback && strategy.dispatchMode === 'CALLBACK_FIRST', message: '可灵回调优先模式必须填写 whsec_ 签名密钥' }]}><Input.Password placeholder={data?.id ? '已配置则留空不修改' : '扩展密钥(选填)'} visibilityToggle={false} /></Form.Item></Col>
+                    {!isRelay && <Col span={12}><Form.Item name="apiSecret" label="扩展密钥" tooltip={normalizedProviderCode === 'kling' ? '可灵启用回调优先时必须填写 whsec_ Webhook Secret；轮换期可用逗号或换行分隔多个。' : '按供应商协议填写。Webhook 服务商可在此填写签名密钥。'} rules={[{ required: !data?.id && normalizedProviderCode === 'kling' && strategy.supportsCallback && strategy.dispatchMode === 'CALLBACK_FIRST', message: '可灵回调优先模式必须填写 whsec_ 签名密钥' }]}><Input.Password placeholder={data?.id ? '已配置则留空不修改' : '扩展密钥(选填)'} visibilityToggle={false} /></Form.Item></Col>}
                     <Col span={12}>
                       <Form.Item
                         name="apiKeyApplyUrl"
@@ -364,8 +368,8 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
               children: (
                 <div style={tabBodyStyle}>
                   <Row gutter={16}>
-                    <Col span={8}><Form.Item label="支持回调"><Switch checked={strategy.supportsCallback} onChange={(v) => S('supportsCallback', v)} /></Form.Item></Col>
-                    <Col span={8}><Form.Item label="调度模式"><Select value={strategy.dispatchMode} onChange={(v) => S('dispatchMode', v)} options={DISPATCH_MODE_OPTIONS.map((o) => ({ label: o.label, value: o.value }))} /></Form.Item></Col>
+                    <Col span={8}><Form.Item label="支持回调"><Switch disabled={isRelay} checked={strategy.supportsCallback} onChange={(v) => S('supportsCallback', v)} /></Form.Item></Col>
+                    <Col span={8}><Form.Item label="调度模式"><Select disabled={isRelay} value={strategy.dispatchMode} onChange={(v) => S('dispatchMode', v)} options={DISPATCH_MODE_OPTIONS.map((o) => ({ label: o.label, value: o.value }))} /></Form.Item></Col>
                   </Row>
                   {strategy.supportsCallback && (
                     <Row gutter={16}>
@@ -412,7 +416,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                     </Row>
                   )}
                   <Row gutter={16}>
-                    <Col span={24}>
+                    {!isRelay && <Col span={24}>
                       <Form.Item
                         name="taskQuerySuffix"
                         label="任务查询路径模板"
@@ -421,7 +425,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                       >
                         <Input placeholder="如 /api/v3/contents/generations/tasks/%s" maxLength={500} allowClear />
                       </Form.Item>
-                    </Col>
+                    </Col>}
                     <Col span={6}><Form.Item label="首次延迟(秒)"><InputNumber value={strategy.firstPollDelaySeconds} onChange={(v) => S('firstPollDelaySeconds', v)} min={1} max={600} style={{ width: '100%' }} /></Form.Item></Col>
                     <Col span={6}><Form.Item label="基础间隔(秒)"><InputNumber value={strategy.baseIntervalSeconds} onChange={(v) => S('baseIntervalSeconds', v)} min={1} max={600} style={{ width: '100%' }} /></Form.Item></Col>
                     <Col span={6}><Form.Item label="最大间隔(秒)"><InputNumber value={strategy.maxIntervalSeconds} onChange={(v) => S('maxIntervalSeconds', v)} min={1} max={600} style={{ width: '100%' }} /></Form.Item></Col>
@@ -488,7 +492,12 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
               key: 'advanced',
               label: '高级配置',
               forceRender: true,
-              children: (
+              children: isRelay ? (
+                <div style={tabBodyStyle}>
+                  <Alert type="info" showIcon message="Relay 鉴权"
+                    description="Relay 使用 Authorization: Bearer。调用密钥在「管理 Key」中配置，模型请求沿用原模型协议。" />
+                </div>
+              ) : (
                 <div style={tabBodyStyle}>
                   <Alert
                     type="info"

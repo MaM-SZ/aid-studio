@@ -1007,7 +1007,13 @@ html[data-studio-free-theme] :is(.studio-composer-chip--model, .studio-composer-
   opacity: 0.55;
 }
 
-/* 发送组（画布内所有工具面板）：积分与发送共用一枚玻璃胶囊，发送是一块磨砂亮盘；积分不足仍走红色警示。 */
+/* 发送组（画布内所有工具面板）：积分与发送共用一枚玻璃胶囊，加载环继承其前景色。 */
+:is(html[data-studio-free-theme], [data-studio-free-theme-scope]) .studio-workspace--free .studio-canvas .studio-credit-send .composer-send-button {
+  --composer-send-spinner-surface: transparent;
+  --composer-send-spinner-track: color-mix(in srgb, var(--studio-theme-chrome-ink) 24%, transparent);
+  --composer-send-spinner-ink: var(--studio-theme-chrome-ink);
+}
+
 :is(html[data-studio-free-theme], [data-studio-free-theme-scope]) .studio-workspace--free .studio-canvas .studio-credit-send:not(.is-insufficient) .composer-send-button.has-leading-content {
   background: var(--studio-theme-send-capsule);
   box-shadow: var(--studio-theme-send-capsule-edge);
@@ -1396,14 +1402,14 @@ html[data-studio-free-theme] :is(.studio-composer-chip--model, .studio-composer-
   background: var(--studio-theme-node);
 }
 
-:is(html[data-studio-free-theme], [data-studio-free-theme-scope]) .studio-workspace--free .studio-node-handle > span {
+:is(html[data-studio-free-theme], [data-studio-free-theme-scope]) .studio-workspace--free .studio-node-handle__glyph {
   color: var(--studio-muted);
   border-color: var(--studio-theme-control-border);
   background: var(--studio-theme-panel-solid);
   box-shadow: 0 4px 14px var(--studio-theme-shadow), inset 0 1px rgba(255, 255, 255, 0.16);
 }
 
-:is(html[data-studio-free-theme], [data-studio-free-theme-scope]) .studio-workspace--free .studio-node-shell:is(:hover, .is-selected, :has(.studio-node-card.is-selected)) .studio-node-handle > span {
+:is(html[data-studio-free-theme], [data-studio-free-theme-scope]) .studio-workspace--free .studio-node-shell:is(:hover, .is-selected, :has(.studio-node-card.is-selected)) .studio-node-handle__glyph {
   color: var(--studio-text);
   border-color: var(--studio-border-strong);
   background: var(--studio-theme-panel-solid);

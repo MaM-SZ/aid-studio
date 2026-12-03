@@ -79,8 +79,7 @@ export type ConfigTestKey =
   | 'sms'
   | 'wxpay'
   | 'image-moderation'
-  | 'ai-model'
-  | 'ai-provider';
+  | 'ai-model';
 
 /** 统一配置连通性测试 */
 export function runConfigTest(

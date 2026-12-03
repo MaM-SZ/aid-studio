@@ -125,7 +125,7 @@ public class VerifiedMediaInputService {
         collect(images, request.getImageUrl());
         collectOptions(images, request.getOptions(), "referenceImages", "images", "key_images", "image_settings", "lastFrameImageUrl");
         long totalBytes = validateImages(images, rules);
-        boolean dmc = "dmc-h3-video".equalsIgnoreCase(model.getProtocol());
+        boolean dmc = "dmc-h3-video".equalsIgnoreCase(model.getProtocol()) || com.aid.relay.OfficialRelayVideoClient.isH3(model);
         if (dmc) for (String image : images) {
             var actual = metadata.inspect(image, "image");
             if (actual.frameCount() != 1) throw new ServiceException("DMC 仅支持静态图片");

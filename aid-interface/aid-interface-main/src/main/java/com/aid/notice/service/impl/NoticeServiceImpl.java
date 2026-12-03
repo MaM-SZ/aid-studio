@@ -61,9 +61,8 @@ public class NoticeServiceImpl implements INoticeService
         int pageNum = Objects.isNull(req.getPageNum()) || req.getPageNum() < 1 ? DEFAULT_PAGE_NUM : req.getPageNum();
         int pageSize = normalizePageSize(req.getPageSize());
 
-        Date now = new Date();
         // 仅返回列表必要字段，不含 content 大字段
-        LambdaQueryWrapper<AidNotice> wrapper = Wrappers.lambdaQuery();
+        LambdaQueryWrapper<AidNotice> wrapper = visibleNotices(new Date());
         wrapper.select(
                 AidNotice::getId,
                 AidNotice::getTitle,
@@ -77,8 +76,6 @@ public class NoticeServiceImpl implements INoticeService
                 AidNotice::getViewCount,
                 AidNotice::getPublishTime
         );
-        wrapper.eq(AidNotice::getStatus, STATUS_SHOW);
-        wrapper.eq(AidNotice::getDelFlag, DEL_FLAG_NORMAL);
         // 公告类型过滤（可选）
         if (StrUtil.isNotBlank(req.getNoticeType()))
         {
@@ -89,10 +86,6 @@ public class NoticeServiceImpl implements INoticeService
         {
             wrapper.like(AidNotice::getTitle, req.getKeyword());
         }
-        // 生效开始时间：为空或 <= 当前时间
-        wrapper.and(w -> w.isNull(AidNotice::getStartTime).or().le(AidNotice::getStartTime, now));
-        // 生效结束时间：为空或 >= 当前时间
-        wrapper.and(w -> w.isNull(AidNotice::getEndTime).or().ge(AidNotice::getEndTime, now));
         // 排序：置顶优先，其次 sortOrder 升序，相同再按 id 倒序（新公告靠前）
         wrapper.orderByDesc(AidNotice::getIsTop)
                 .orderByAsc(AidNotice::getSortOrder)
@@ -125,7 +118,7 @@ public class NoticeServiceImpl implements INoticeService
         }
 
         // 仅返回必要字段
-        LambdaQueryWrapper<AidNotice> wrapper = Wrappers.lambdaQuery();
+        LambdaQueryWrapper<AidNotice> wrapper = visibleNotices(new Date());
         wrapper.select(
                 AidNotice::getId,
                 AidNotice::getTitle,
@@ -140,8 +133,6 @@ public class NoticeServiceImpl implements INoticeService
                 AidNotice::getPublishTime
         );
         wrapper.eq(AidNotice::getId, request.getId());
-        wrapper.eq(AidNotice::getStatus, STATUS_SHOW);
-        wrapper.eq(AidNotice::getDelFlag, DEL_FLAG_NORMAL);
         wrapper.last("LIMIT 1");
 
         AidNotice entity = aidNoticeService.getOne(wrapper);
@@ -181,6 +172,15 @@ public class NoticeServiceImpl implements INoticeService
                 .viewCount(viewCount)
                 .publishTime(entity.getPublishTime())
                 .build();
+    }
+
+    private LambdaQueryWrapper<AidNotice> visibleNotices(Date now)
+    {
+        return Wrappers.<AidNotice>lambdaQuery()
+                .eq(AidNotice::getStatus, STATUS_SHOW)
+                .eq(AidNotice::getDelFlag, DEL_FLAG_NORMAL)
+                .and(w -> w.isNull(AidNotice::getStartTime).or().le(AidNotice::getStartTime, now))
+                .and(w -> w.isNull(AidNotice::getEndTime).or().ge(AidNotice::getEndTime, now));
     }
 
     /** 实体转列表项 VO（char 标志位归一化为 Boolean，前端免转换） */

@@ -214,7 +214,15 @@ func (r *Runner) PollOnce() bool {
 			runErr = r.runCancellableApply(t, t.Action == ActionRollback)
 		}
 	case ActionUpdaterUpgrade:
-		runErr = r.runSelfUpgrade(t)
+		release, err := r.lockDeployment()
+		if err != nil {
+			runErr = err
+			break
+		}
+		defer release()
+		if strings.TrimSpace(t.TargetVersion) != r.version {
+			runErr = r.runSelfUpgrade(t)
+		}
 	case ActionConfigValidate:
 		runErr = r.runConfigValidate(t)
 	case ActionNginxValidate, ActionNginxApply, ActionNginxRollback:
@@ -239,8 +247,8 @@ func (r *Runner) PollOnce() bool {
 		r.reporter.SetTask(t.TaskID, t.Action, health.TaskStateFailed, trimMessage(runErr.Error()))
 		return true
 	}
-	if t.Action == ActionUpdaterUpgrade {
-		// 先交接目标版本；systemd/Docker 拉起的新进程核验后才报告成功。
+	if t.Action == ActionUpdaterUpgrade && strings.TrimSpace(t.TargetVersion) != r.version {
+		// 先记录目标版本，监护进程启动的新进程核验后才报告成功。
 		r.reporter.SetRestartPending(t.TaskID, t.TargetVersion)
 		r.exitRequested = true
 		return true

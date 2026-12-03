@@ -4,6 +4,7 @@ import { allowedParameterOptions, modelParameterConstraints } from '~/utils/mode
 export interface ModelCapabilitySnapshot {
   aspectRatioOptions: string[]
   aspectRatioFromPixelSize?: boolean
+  fixedImageSizeRatios?: string[]
   sizeOptions: string[]
   maxOutputCount: number
   defaultAspectRatio: string
@@ -200,6 +201,11 @@ export function resolveImageGenParamsForModel(
   const defaultSize = String(cap.defaultSize || item?.defaultSizeCode || '').trim()
   const defaultRatio = String(cap.defaultAspectRatio || item?.defaultAspectRatio || '').trim()
   const force = Boolean(opts?.forceModelDefaults)
+  const fixed = resolveFixedImageSizeSelection(parseModelCapability(item), force ? {} : {
+    aspectRatio: current.aspectRatio,
+    quality: current.resolution
+  })
+  if (fixed) return { resolution: fixed.quality, aspectRatio: fixed.aspectRatio }
   return {
     resolution: pickMatchedOption(force ? '' : current.resolution, sizeOpts, defaultSize),
     aspectRatio: pickMatchedOption(force ? '' : current.aspectRatio, ratioOpts, defaultRatio)
@@ -218,6 +224,11 @@ export function resolveImageGenParamsFromAgentDefaults(
   const modelDefaults = resolveImageGenParamsForModel({}, item, {
     forceModelDefaults: true
   })
+  const fixed = resolveFixedImageSizeSelection(parseModelCapability(item), {
+    aspectRatio: current.aspectRatio,
+    quality: current.resolution
+  })
+  if (fixed) return { resolution: fixed.quality, aspectRatio: fixed.aspectRatio }
   return {
     resolution: String(current.resolution || '').trim() || modelDefaults.resolution,
     aspectRatio: String(current.aspectRatio || '').trim() || modelDefaults.aspectRatio
@@ -368,7 +379,12 @@ export function parseModelCapability(item?: UserModelListItem | null, parameters
     supportsAudio
   }
   const constraints = modelParameterConstraints(item, parameters)
-  snapshot.aspectRatioOptions = allowedParameterOptions(snapshot.aspectRatioOptions, constraints.get('aspectRatio') ?? constraints.get('options.aspectRatio'))
+  const ratioConstraint = constraints.get('aspectRatio') ?? constraints.get('options.aspectRatio')
+  snapshot.aspectRatioOptions = allowedParameterOptions(snapshot.aspectRatioOptions, ratioConstraint)
+  if (item?.supportsAspectRatio !== false && (aspectFromCap.length || ratioConstraint?.choices?.length)) {
+    const configured = aspectFromCap.length ? aspectFromCap : readStringOptions(ratioConstraint?.choices)
+    snapshot.fixedImageSizeRatios = allowedParameterOptions(configured, ratioConstraint)
+  }
   snapshot.sizeOptions = allowedParameterOptions(snapshot.sizeOptions, constraints.get('size') ?? constraints.get('options.size') ?? constraints.get('options.resolution'))
   snapshot.durationOptions = allowedParameterOptions(snapshot.durationOptions, constraints.get('durationSeconds'))
   snapshot.supportsDuration = item?.supportsDuration !== false && snapshot.durationOptions.length > 0
@@ -410,16 +426,82 @@ export function buildAspectRatioSelectOptions(
   return snapshot.aspectRatioOptions.map((value) => ({ value, label: value }))
 }
 
-function imagePixelAspectRatio(size: string): string | undefined {
-  const match = /^(\d+)x(\d+)$/.exec(normalizeSizeCode(size))
+function imagePixelDimensions(size: string): [number, number] | undefined {
+  const match = /^(\d+)\s*[x×*]\s*(\d+)$/i.exec(size.trim())
   if (!match) return undefined
   const width = Number(match[1])
   const height = Number(match[2])
-  if (!width || !height) return undefined
+  return Number.isSafeInteger(width) && Number.isSafeInteger(height) && width > 0 && height > 0 ? [width, height] : undefined
+}
+
+function imagePixelAspectRatio(size: string): string | undefined {
+  const dimensions = imagePixelDimensions(size)
+  if (!dimensions) return undefined
+  const [width, height] = dimensions
   let a = width
   let b = height
   while (b) [a, b] = [b, a % b]
   return `${width / a}:${height / a}`
+}
+
+function imagePixelTier(size: string): string {
+  const dimensions = imagePixelDimensions(size)
+  if (!dimensions) return formatSizeLabel(size)
+  const longEdge = Math.max(...dimensions)
+  // 与服务端 ResolutionUtil.parseResolution 的计费档位一致。
+  if (longEdge >= 3840) return '4K'
+  if (longEdge >= 2048) return '2K'
+  if (longEdge >= 1024) return '1K'
+  return Math.min(...dimensions) === 480 ? '480p' : 'SD'
+}
+
+/** 像素规格同时确定比例和清晰度。界面展示档位，报价与提交保留配置中的实际尺寸。 */
+export function resolveFixedImageSizeSelection(
+  snapshot: ModelCapabilitySnapshot,
+  current: { aspectRatio?: string | null; quality?: string | null }
+): {
+  aspectRatio: string
+  quality: string
+  ratioOptions: SelectOption[]
+  qualityOptions: SelectOption[]
+} | undefined {
+  const presets = snapshot.sizeOptions.filter((size) => size !== 'auto')
+  if (!presets.length || presets.some((size) => !imagePixelDimensions(size))) return undefined
+
+  const sizesByRatio = new Map<string, string[]>()
+  const allowedRatios = snapshot.fixedImageSizeRatios
+  for (const size of presets) {
+    const ratio = imagePixelAspectRatio(size)!
+    if (allowedRatios && !allowedRatios.includes(ratio)) continue
+    const sizes = sizesByRatio.get(ratio) ?? []
+    sizes.push(size)
+    sizesByRatio.set(ratio, sizes)
+  }
+  if (allowedRatios?.includes('auto') && snapshot.sizeOptions.includes('auto')) sizesByRatio.set('auto', ['auto'])
+  if (!sizesByRatio.size) return undefined
+
+  const ratios = [...sizesByRatio.keys()]
+  const candidate = normalizeSizeCode(current.quality ?? '')
+  const ratioFromSize = imagePixelAspectRatio(candidate)
+  const aspectRatio = [current.aspectRatio, ratioFromSize, snapshot.defaultAspectRatio, ...ratios]
+    .find((ratio): ratio is string => Boolean(ratio && sizesByRatio.has(ratio)))!
+  const sizes = sizesByRatio.get(aspectRatio)!
+  const tier = imagePixelTier(candidate)
+  const quality = [candidate, sizes.find((size) => imagePixelTier(size) === tier), snapshot.defaultSize, ...sizes]
+    .find((size): size is string => Boolean(size && sizes.includes(size)))!
+  const tiers = sizes.map(imagePixelTier)
+
+  return {
+    aspectRatio,
+    quality,
+    ratioOptions: ratios.map((value) => ({ value, label: value === 'auto' ? '自动' : value })),
+    qualityOptions: sizes.map((value, index) => ({
+      value,
+      label: value === 'auto' ? '自动' : tiers.indexOf(tiers[index]) === tiers.lastIndexOf(tiers[index])
+        ? tiers[index]
+        : `${tiers[index]} · ${value.replace(/[x×*]/, ' × ')}`
+    }))
+  }
 }
 
 export function buildCountSelectOptions(snapshot: ModelCapabilitySnapshot): SelectOption<number>[] {
@@ -552,22 +634,15 @@ export function coerceGenerationSettings(
   opts?: { include3k?: boolean }
 ): { aspectRatio: string; count: number; quality: string } {
   const counts = buildCountSelectOptions(snapshot)
+  const fixed = resolveFixedImageSizeSelection(snapshot, current)
   const qualities = buildQualitySelectOptions(snapshot, opts)
-
-  let quality = normalizeSizeCode(current.quality)
-  if (!qualities.some((option) => option.value === quality)) {
-    quality = qualities.some((option) => option.value === snapshot.defaultSize)
-      ? snapshot.defaultSize
-      : qualities[0]?.value ?? '2k'
-  }
+  const quality = fixed?.quality ?? (qualities.length
+    ? pickMatchedOption(current.quality, qualities.map((option) => option.value), snapshot.defaultSize)
+    : '2k')
   const ratios = buildAspectRatioSelectOptions(snapshot, quality)
-
-  let aspectRatio = current.aspectRatio
-  if (!ratios.some((o) => o.value === aspectRatio)) {
-    aspectRatio = ratios.some((o) => o.value === snapshot.defaultAspectRatio)
-      ? snapshot.defaultAspectRatio
-      : ratios[0]?.value ?? '16:9'
-  }
+  const aspectRatio = fixed?.aspectRatio ?? (ratios.length
+    ? pickMatchedOption(current.aspectRatio, ratios.map((option) => option.value), snapshot.defaultAspectRatio)
+    : '16:9')
 
   let count = current.count
   if (!counts.some((o) => o.value === count)) {

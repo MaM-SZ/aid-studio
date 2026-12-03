@@ -1423,8 +1423,10 @@ public class AssistantLoopCoordinatorImpl implements AssistantLoopCoordinator
     {
         Locked locked = lockRunGraph(runId, stepId, lease);
         requireDecisionReady(locked.step());
-        if (supersedeForQueuedMessage(locked, lease.getOwner(), decision.getDecisionId())) return;
+        String messageKey = decisionPersistenceKey(decision);
+        if (supersedeForQueuedMessage(locked, lease.getOwner(), messageKey)) return;
         if (StrUtil.isBlank(content)) throw new ServiceException("Assistant message is empty");
+        boolean existingDraft = NativeAssistantLoopExecutor.isExistingDraftDecision(decision);
         Set<String> verifiedTargetWrites = complete ? validateCompletion(locked.run(), payload) : Set.of();
         if (complete && NativeAssistantLoopExecutor.PROTOCOL_VERSION.equals(decision.getProtocolVersion()))
         {
@@ -1438,11 +1440,12 @@ public class AssistantLoopCoordinatorImpl implements AssistantLoopCoordinator
                 ? null : FlowScreenplayDecisionContract.draft(payload, JSON.parseObject(locked.run().getRequestJson())
                         .getJSONObject(com.aid.assistant.creative.series.FlowScreenplaySourcePolicy.PIN), content);
         AidAssistantMessage message = appendAssistantMessage(locked.session(), locked.run(),
-                decision.getDecisionId(), content, now, draft);
+                messageKey, content, now, draft);
         locked.step().setStatus("SUCCEEDED");
         updateStep(locked.step(), lease.getOwner());
         AidRuntimeApproval consumed = consumeApproval(locked.step(), lease.getOwner(), now);
-        ChatCompletionDisposition chat = complete ? ChatCompletionDisposition.COMPLETE : chatCompletionDisposition(locked.run());
+        ChatCompletionDisposition chat = complete || existingDraft
+                ? ChatCompletionDisposition.COMPLETE : chatCompletionDisposition(locked.run());
         boolean terminal = chat == ChatCompletionDisposition.COMPLETE;
         boolean automatic = "AUTO".equals(budgetPolicies.executionMode(locked.run()));
         boolean recoveryPause = !automatic && !terminal
@@ -1465,12 +1468,18 @@ public class AssistantLoopCoordinatorImpl implements AssistantLoopCoordinator
         locked.run().setNextRetryAt(null);
         updateRun(locked.run(), lease.getOwner());
         appendEvent(locked.session(), locked.run(), "message.created", String.valueOf(message.getId()), 1L,
-                decision.getDecisionId(), Map.of("messageId", String.valueOf(message.getId()),
+                messageKey, Map.of("messageId", String.valueOf(message.getId()),
                         "seq", message.getSeqNo(), "role", "ASSISTANT"), now);
         appendEvent(locked.session(), locked.run(), "run.state_changed", String.valueOf(runId),
-                locked.run().getStateRevision(), decision.getDecisionId(),
+                locked.run().getStateRevision(), messageKey,
                 Map.of("status", locked.run().getStatus(),
                         "nextAction", Objects.toString(locked.run().getNextAction(), "")), now);
+    }
+
+    /** Message and event keys share a 64-character persistence limit. Keep the decision receipt intact. */
+    static String decisionPersistenceKey(AssistantLoopDecision decision) {
+        return NativeAssistantLoopExecutor.isExistingDraftDecision(decision)
+                ? SecureUtil.sha256(decision.getDecisionId()) : decision.getDecisionId();
     }
 
     private AidAssistantMessage appendAssistantMessage(AidAssistantSession session, AidRuntimeRun run,
@@ -2915,11 +2924,12 @@ public class AssistantLoopCoordinatorImpl implements AssistantLoopCoordinator
         run.setStateRevision(value(run.getStateRevision()) + 1);
         run.setNextRetryAt(null);
         updateRun(run, actor);
+        String receiptKey = decisionPersistenceKey(decision);
         appendEvent(session, run, "decision.receipt_archived", String.valueOf(step.getId()),
-                value(step.getFencingToken()), decision.getDecisionId(),
+                value(step.getFencingToken()), receiptKey,
                 Map.of("action", decision.getAction(), "runStatus", run.getStatus()), now);
         appendEvent(session, run, "run.state_changed", String.valueOf(run.getId()),
-                run.getStateRevision(), decision.getDecisionId(),
+                run.getStateRevision(), receiptKey,
                 Map.of("status", run.getStatus(),
                         "nextAction", Objects.toString(run.getNextAction(), "")), now);
     }

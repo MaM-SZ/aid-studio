@@ -1,9 +1,8 @@
 'use client'
 
-import { LinkOutlined, RobotOutlined } from '@ant-design/icons'
+import { LinkOutlined } from '@ant-design/icons'
 import { StudioChromeIcon } from '../theme/StudioChromeIcon'
-import { SkillPickerPopover } from '@/components/common/skill-picker/SkillPickerPopover'
-import { useStudioModels, useStudioSkills } from '@/hooks/studio/useStudioCatalog'
+import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import { useStudioImageActions } from '@/hooks/studio/useStudioImageActions'
 import { useStudioUiStore } from '@/stores/studioUi'
 import type { StudioCanvasNode } from '@/types/studio'
@@ -33,7 +32,6 @@ export function StudioImageComposer({ node: original }: { node: StudioCanvasNode
   const canvasRuntime = useCanvasProjectRuntime()
   const hasImageReference = Boolean(original.data.mediaUrl || original.data.composerRefs?.some((ref) => ref.mediaKind === 'image'))
   const canvasModels = useStudioModels('image', { enabled: Boolean(canvasRuntime), generateMode: canvasGenerationCapability('image', hasImageReference), canvas: Boolean(canvasRuntime) })
-  const { data: skills, loading: skillsLoading } = useStudioSkills()
   const actions = useStudioImageActions(original)
   const composition = getStudioStoryboardComposition(original.data.storyboardCompositionId)
   const hasComposition = Boolean(composition)
@@ -85,13 +83,6 @@ export function StudioImageComposer({ node: original }: { node: StudioCanvasNode
           <StudioComposerChip icon={<StudioChromeIcon name="link" fallback={<LinkOutlined />} />} label={pickingRef ? '点选参考节点' : '参考'} active={pickingRef} onClick={togglePicking} />
           <StudioStylePicker node={node} />
           {canvasRuntime ? <StudioCameraMovePanel imageOnly /> : null}
-          <StudioComposerChip
-            icon={<StudioChromeIcon name="agentChat" fallback={<RobotOutlined />} />}
-            label="Agent 对话"
-            active={Boolean(node.data.composerAgentOpen)}
-            arrow={false}
-            onClick={() => updateNodeData(node.id, { composerAgentOpen: !node.data.composerAgentOpen })}
-          />
         </>
       }
       topRight={<StudioPromptAssistant nodeId={node.id} mediaKind="image" prompt={node.data.prompt} onApply={(prompt) => updateNodeData(node.id, { prompt })} />}
@@ -104,6 +95,7 @@ export function StudioImageComposer({ node: original }: { node: StudioCanvasNode
             options={composerModels}
             optionsLoading={Boolean(canvasRuntime && canvasModels.loading)}
             optionsError={canvasRuntime ? canvasModels.error : undefined}
+            optionsReload={canvasRuntime ? canvasModels.reload : undefined}
             ariaLabel="选择生成模型"
             selectedModelMeta={{ modelName: node.data.modelName, isFree: node.data.modelIsFree, costCredits: node.data.modelCostCredits }}
             syncDefaults={!canvasRuntime}
@@ -127,15 +119,6 @@ export function StudioImageComposer({ node: original }: { node: StudioCanvasNode
               node={node}
               onChange={(generationOptions, imagePurpose) => updateNodeData(node.id, { generationOptions, ...(imagePurpose ? { imagePurpose } : {}) })}
               onDerive={(generationOptions, imagePurpose) => updateNodeData(node.id, { generationOptions, imagePurpose })}
-            />
-          ) : null}
-          {node.data.composerAgentOpen ? (
-            <SkillPickerPopover
-              skills={skills}
-              loading={skillsLoading}
-              selectedSkillCode={node.data.composerSkillId ?? ''}
-              showSkillCode={false}
-              onSelect={(composerSkillId) => updateNodeData(node.id, { composerSkillId })}
             />
           ) : null}
         </>

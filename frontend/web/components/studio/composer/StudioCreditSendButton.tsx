@@ -110,7 +110,8 @@ export function StudioCreditSendButton({
           ? `\u62a5\u4ef7\u6682\u4e0d\u53ef\u7528\uff1a${estimateError}`
           : pendingQuote ? '提交前获取服务端报价' : presentation.ariaLabel
     : ''
-  const tooltip = sendOwnsTooltip ? '' : disabledReason || (visualState === 'empty' ? emptyTooltip : quoteTooltip)
+  const loadingTooltip = props.mode === 'generation' && visualState === 'loading' ? '正在生成' : ''
+  const tooltip = sendOwnsTooltip ? '' : loadingTooltip || disabledReason || (visualState === 'empty' ? emptyTooltip : quoteTooltip)
   const tooltipNeedsFocus = visualState === 'empty' || (sendDisabled && visualState === 'active')
   const sendButton = (
     <ComposerSendButton

@@ -9,7 +9,7 @@ export interface HomeAnnouncementItem {
 }
 
 /** The existing banner contract has no announcement category. Only the canvas launch gets the built-in tour. */
-export function isHomeCanvasLaunchAnnouncement(item: HomeAnnouncementItem): boolean {
+export function isHomeCanvasLaunchAnnouncement(item: Pick<HomeAnnouncementItem, 'title'>): boolean {
   return /无限画布.*预演台/.test(item.title) && /上线|开源/.test(item.title)
 }
 

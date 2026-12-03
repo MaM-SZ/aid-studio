@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -23,6 +24,8 @@ public class ProviderBalanceDelivery extends BaseEntity {
     private String channel;
     private String deliveryType;
     private String status;
+    @JsonIgnore
+    private String dedupKey;
     private String messageId;
     private String errorMessage;
     @JsonFormat(pattern = "yyyy-MM-dd HH:mm:ss")

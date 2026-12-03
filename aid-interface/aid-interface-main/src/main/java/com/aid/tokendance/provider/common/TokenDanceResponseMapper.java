@@ -174,9 +174,16 @@ public final class TokenDanceResponseMapper
         {
             cacheRead = firstNonNegative(usage.path("prompt_tokens_details"), "cached_tokens");
         }
+        JsonNode inputDetails = usage.path("input_tokens_details");
+        if (cacheRead == null) cacheRead = firstNonNegative(inputDetails, "cached_tokens");
         putAliases(result, cacheRead, "cache_read_input_tokens", "cached_input_tokens");
         Integer cacheWrite = firstNonNegative(usage, "cache_creation_input_tokens", "cache_write_input_tokens");
+        if (cacheWrite == null) cacheWrite = firstNonNegative(inputDetails, "cache_write_tokens");
         putAliases(result, cacheWrite, "cache_write_input_tokens");
+        String actualTier = root.path("service_tier").asText(root.path("response").path("service_tier").asText());
+        if (com.aid.media.provider.OpenAiResponsesProtocol.isReportedTier(actualTier)) {
+            result.put("openai_actual_tier", actualTier);
+        }
         Integer reasoning = firstNonNegative(usage.path("output_tokens_details"), "reasoning_tokens");
         putAliases(result, reasoning, "reasoning_tokens");
         if (ProviderUsageSupport.hasAnyProviderUsage(result))

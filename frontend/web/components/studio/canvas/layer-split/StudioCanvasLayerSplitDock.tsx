@@ -130,7 +130,7 @@ export function StudioCanvasLayerSplitDock({ node }: { node: StudioCanvasNode })
 
   const submitDisabledReason = !regions.length ? '请先在图片上框选想要拆分的对象'
     : unavailable || (!prompt.trim() ? '请填写图层分离提示词' : '')
-      || (pricing.error ? '当前功能暂不可用' : !quote && !pricing.loading ? '请完善当前参数' : '')
+      || (pricing.error || (!quote && !pricing.loading ? '请完善当前参数' : ''))
   const actionHint = !regions.length ? '请先在图片上框选想要拆分的对象'
     : !prompt.trim() ? '请填写图层分离提示词' : ''
 
@@ -226,6 +226,13 @@ export function StudioCanvasLayerSplitDock({ node }: { node: StudioCanvasNode })
           onChange={(event) => { setPrompt(event.target.value); setPrepared(null) }} />
       </div>
       {unavailable ? <p className="studio-layer-split-panel__status" role="status">{unavailable}</p> : null}
+      {!unavailable && pricing.error ? (
+        <div className="studio-layer-split-panel__status">
+          <p role="status">{pricing.error}</p>
+          <button type="button" className="studio-layer-split-panel__btn studio-layer-split-panel__btn--ghost"
+            disabled={busy || pricing.loading} onClick={pricing.refresh}>重新报价</button>
+        </div>
+      ) : null}
 
       <div className="studio-layer-split-panel__actions">
         {actionHint && !busy ? <p className="studio-layer-split-panel__reason" role="status">{actionHint}</p> : null}

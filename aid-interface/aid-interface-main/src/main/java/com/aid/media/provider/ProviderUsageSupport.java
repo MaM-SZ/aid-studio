@@ -33,6 +33,15 @@ public final class ProviderUsageSupport {
                 "output_usage_complete", "input_token_buckets_complete", "output_token_buckets_complete")) {
             if (source.get(key) instanceof Boolean flag) result.put(key, flag);
         }
+        if (source.get("openai_actual_tier") instanceof String tier
+                && OpenAiResponsesProtocol.isReportedTier(tier)) result.put("openai_actual_tier", tier);
+        if (source.get("openai_background_window") instanceof String window
+                && ("2h".equals(window) || "8h".equals(window))) {
+            result.put("openai_background_window", window);
+        }
+        if (source.get(OpenAiResponsesProtocol.WEB_SEARCH_CALLS) instanceof Integer calls && calls >= 0) {
+            result.put(OpenAiResponsesProtocol.WEB_SEARCH_CALLS, calls);
+        }
         if (result.containsKey("input_tokens")) result.remove("prompt_tokens");
         if (result.containsKey("output_tokens")) result.remove("completion_tokens");
         if (!result.containsKey("input_tokens") && !result.containsKey("prompt_tokens")

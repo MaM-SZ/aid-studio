@@ -99,10 +99,37 @@ write_updater_config() { echo config >> "${TRACE_FILE}"; }
 ensure_docker_image() { echo "image:$1" >> "${TRACE_FILE}"; }
 compose_cmd() { echo "compose:$*" >> "${TRACE_FILE}"; }
 wait_docker_container_healthy() { echo "healthy:$1" >> "${TRACE_FILE}"; }
+stop_conflicting_updater_runtime() { return 0; }
+aid_docker_container_belongs_to_current_install() { [[ "$1" == aid-server || "$1" == aid-nginx ]]; }
+oldMount="${TMP_ROOT}/old-updater-data"
+mkdir -p "${oldMount}"
+backendMount="${oldMount}"
+docker() {
+  case "$*" in
+    'inspect --format {{.State.Running}} aid-'*) echo true ;;
+    'inspect --format {{range .Mounts}}'*) echo "${backendMount}" ;;
+    'exec aid-nginx nginx -s reload') echo 'reload:aid-nginx' >> "${TRACE_FILE}" ;;
+    *) return 1 ;;
+  esac
+}
+printf '%s\n' '{"ignored": 0,' '  "action": "UPGRADE",' '  "state": "RUNNING"' '}' > "${oldMount}/health.json"
+if setup_updater docker >/dev/null 2>&1 || [[ -s "${TRACE_FILE}" ]]; then
+  echo 'FAIL: Docker updater setup modified an installation with a running upgrade' >&2
+  exit 1
+fi
+rm -f -- "${oldMount}/health.json"
+
+setup_updater docker >/dev/null
+expected=$'config\nimage:docker:27-cli\ncompose:up -d --no-deps aid-server\nhealthy:aid-server\nreload:aid-nginx\ncompose:up -d aid-updater\ncompose:restart aid-updater\nhealthy:aid-updater'
+[[ "$(cat "${TRACE_FILE}")" == "${expected}" ]] \
+  || { echo 'FAIL: Docker updater setup did not replace the outdated backend mount' >&2; cat "${TRACE_FILE}" >&2; exit 1; }
+
+backendMount="${UPDATER_DATA_DIR}"
+: > "${TRACE_FILE}"
 setup_updater docker >/dev/null
 expected=$'config\nimage:docker:27-cli\ncompose:up -d aid-updater\ncompose:restart aid-updater\nhealthy:aid-updater'
 [[ "$(cat "${TRACE_FILE}")" == "${expected}" ]] \
-  || { echo 'FAIL: Docker updater setup sequence is incomplete' >&2; cat "${TRACE_FILE}" >&2; exit 1; }
+  || { echo 'FAIL: Docker updater setup unexpectedly restarted the backend without a mount change' >&2; cat "${TRACE_FILE}" >&2; exit 1; }
 
 compose_cmd() { return 1; }
 docker_container_diagnostics() { :; }

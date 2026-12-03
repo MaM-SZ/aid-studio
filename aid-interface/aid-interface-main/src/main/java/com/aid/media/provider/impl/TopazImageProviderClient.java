@@ -14,6 +14,7 @@ import com.aid.media.provider.ProviderErrorSanitizer;
 import com.aid.media.provider.ProviderResponseHelper;
 import com.aid.media.provider.ProviderSubmitResult;
 import com.aid.media.provider.ProviderTaskResult;
+import com.aid.media.service.VerifiedMediaMetadataService;
 import com.aid.media.util.ModelCapabilityResolver;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -31,6 +33,7 @@ import org.springframework.stereotype.Component;
 /** Topaz Image API adapter. Model identity, capability and price remain model configuration. */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class TopazImageProviderClient implements ImageProviderClient {
     private static final String PROTOCOL = "topaz-image";
     private static final String PROVIDER = "topaz";
@@ -43,6 +46,8 @@ public class TopazImageProviderClient implements ImageProviderClient {
             "referenceImages", "images", "providerParameters", "n", "force_single");
     private static final Pattern SIZE = Pattern.compile("^(\\d{1,5})[xX*×](\\d{1,5})$");
     private static final int HTTP_TIMEOUT_MS = 30_000;
+
+    private final VerifiedMediaMetadataService mediaMetadata;
 
     @Override
     public String protocol() { return PROTOCOL; }
@@ -168,8 +173,8 @@ public class TopazImageProviderClient implements ImageProviderClient {
                 .querySuccessful(false).terminalConfirmed(false).build();
     }
 
-    private static Prepared check(AiModelConfigVo config, MediaImageGenerateRequest request,
-                                  boolean validateSourceUrl) {
+    private Prepared check(AiModelConfigVo config, MediaImageGenerateRequest request,
+                           boolean validateSourceUrl) {
         if (request == null) throw new ServiceException("Topaz 请求不能为空");
         if (config == null || StringUtils.isBlank(config.getApiKey())) {
             throw com.aid.media.provider.ProviderSubmissionFailures.notSent("Topaz API Key 未配置");
@@ -184,7 +189,7 @@ public class TopazImageProviderClient implements ImageProviderClient {
         if (validateSourceUrl) {
             if (request.getAuthorizedReferenceImage() != null) {
                 request.getAuthorizedReferenceImage().requireValid(source, "原图");
-            } else {
+            } else if (!source.startsWith("https://") || !mediaMetadata.isConfiguredStorageUrl(source)) {
                 var urlValidation = ImageUrlValidator.validateImageUrlFormat(source);
                 if (!urlValidation.isValid()) {
                     log.warn("Topaz 原图地址校验失败: modelCode={}, reason={}, length={}",
@@ -214,8 +219,9 @@ public class TopazImageProviderClient implements ImageProviderClient {
         if (StringUtils.isNotBlank(request.getNegativePrompt())) {
             throw new ServiceException("Topaz 图片增强不支持负向提示词");
         }
-        if (request.getOptions() != null && request.getOptions().keySet().stream()
-                .anyMatch(key -> !ALLOWED_OPTIONS.contains(key))) {
+        if (request.getOptions() != null && request.getOptions().entrySet().stream()
+                .anyMatch(entry -> !ALLOWED_OPTIONS.contains(entry.getKey())
+                        && !("resolution".equals(entry.getKey()) && request.getSize().equals(entry.getValue())))) {
             throw new ServiceException("Topaz 图片增强不支持所传参数");
         }
         String model = ModelCodeResolver.resolveUpstreamModel(config, request.getModelName());

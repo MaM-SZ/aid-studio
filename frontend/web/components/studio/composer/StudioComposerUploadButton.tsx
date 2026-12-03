@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { LoadingOutlined, PaperClipOutlined } from '@ant-design/icons'
 import { message } from 'antd'
+import { apiErrorMessage } from '@/utils/apiError'
 import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTooltip'
 import { useStudioUiStore } from '@/stores/studioUi'
 import type { StudioCanvasNode, StudioComposerRef } from '@/types/studio'
@@ -15,6 +16,7 @@ export function StudioComposerUploadButton({ node, replaceRef }: {
   replaceRef?: Pick<StudioComposerRef, 'id' | 'assetId' | 'previewUrl'>
 }) {
   const canvasRuntime = useCanvasProjectRuntime()
+  const disabledReason = canvasRuntime?.attachmentUploadDisabledReason ?? ''
   const inputRef = useRef<HTMLInputElement>(null)
   const inFlight = useRef(false)
   const mounted = useRef(true)
@@ -30,7 +32,7 @@ export function StudioComposerUploadButton({ node, replaceRef }: {
   const handleFile = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
-    if (!file || inFlight.current || canvasRuntime && !canvasRuntime.canMutate) return
+    if (!file || inFlight.current || disabledReason) return
     const scopeKey = useStudioUiStore.getState().scopeKey
     const targetId = node.id, targetKind = node.data.kind
     const currentTarget = () => {
@@ -94,26 +96,20 @@ export function StudioComposerUploadButton({ node, replaceRef }: {
             ...(target.data.canvasResourceIds ?? []).map(String), String(resource.resourceId)
           ])] } : {})
         })
-        return
-      }
-      // Merge with the current refs/options, including edits made during upload.
-      const appended = appendComposerRefInstance(target.data.composerRefs, base)
-      if (targetKind === 'video') {
-        const replacement = replaceStudioVideoReference(
-          appended.refs,
-          target.data.generationOptions ?? {},
-          appended.ref
-        )
-        updateNodeData(node.id, {
-          composerRefs: replacement.composerRefs,
-          generationOptions: replacement.generationOptions,
-          ...(resource ? { canvasResourceIds: [...new Set([...(target.data.canvasResourceIds || []).map(String), String(resource.resourceId)])] } : {})
-        })
       } else {
-        updateNodeData(node.id, {
-          composerRefs: appended.refs,
-          ...(resource ? { canvasResourceIds: [...new Set([...(target.data.canvasResourceIds || []).map(String), String(resource.resourceId)])] } : {})
+        // Merge with the current refs/options, including edits made during upload.
+        const appended = appendComposerRefInstance(target.data.composerRefs, base)
+        const attachment = targetKind === 'video'
+          ? replaceStudioVideoReference(appended.refs, target.data.generationOptions ?? {}, appended.ref)
+          : { composerRefs: appended.refs }
+        updateNodeData(targetId, {
+          ...attachment,
+          ...(resource ? { canvasResourceIds: [...new Set([...(target.data.canvasResourceIds ?? []).map(String), String(resource.resourceId)])] } : {})
         })
+      }
+      if (canvasRuntime) {
+        try { await canvasRuntime.saveNow() }
+        catch (error) { throw new Error(`素材已上传，画布保存失败：${apiErrorMessage(error, '请重试保存')}`) }
       }
     } catch (error: unknown) {
       if (currentTarget()) message.error((error as Error)?.message || '素材上传失败')
@@ -126,10 +122,10 @@ export function StudioComposerUploadButton({ node, replaceRef }: {
   return (
     <>
       {replaceRef ? <button type="button"
-        disabled={progress !== null || !!canvasRuntime && !canvasRuntime.canMutate}
+        disabled={progress !== null || Boolean(disabledReason)}
         onClick={() => inputRef.current?.click()}>{progress == null ? '更换参考图' : '上传中…'}</button> :
-      <StudioCanvasTooltip title={canvasRuntime && !canvasRuntime.canMutate ? '当前画布不可编辑，请检查成员权限或协作连接' : progress == null ? '上传素材' : `上传中 ${Math.round(progress)}%`}>
-        <button type="button" className="studio-composer__upload" disabled={progress !== null || !!canvasRuntime && !canvasRuntime.canMutate} onClick={() => inputRef.current?.click()} aria-label="上传素材">
+      <StudioCanvasTooltip title={disabledReason || (progress == null ? '上传素材' : `上传中 ${Math.round(progress)}%`)}>
+        <button type="button" className="studio-composer__upload" disabled={progress !== null || Boolean(disabledReason)} onClick={() => inputRef.current?.click()} aria-label="上传素材">
           {progress == null ? <PaperClipOutlined /> : <LoadingOutlined spin />}
         </button>
       </StudioCanvasTooltip>}

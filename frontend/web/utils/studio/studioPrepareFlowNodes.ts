@@ -209,6 +209,7 @@ function studioInitialViewportGeometry(node: StudioCanvasNode): Partial<StudioCa
 /** Keep the last projection per canvas instance so unchanged React Flow nodes retain identity. */
 export function createStudioFlowNodeProjector(seedViewportGeometry = false) {
   let previous: StudioFlowNode[] = []
+  let visibleNodeIds = new Set<string>()
   return (
     nodes: StudioCanvasNode[],
     groups: StudioGroup[],
@@ -216,10 +217,14 @@ export function createStudioFlowNodeProjector(seedViewportGeometry = false) {
     renderLod: StudioNodeLod,
     highlightRefNodeId?: string,
     selectedNodeIds: string[] = []
-  ): StudioFlowNode[] => {
+  ): { nodes: StudioFlowNode[]; visibleNodeIds: ReadonlySet<string> } => {
     previous = prepareStudioFlowNodes(
       nodes, groups, nodeFilter, renderLod, highlightRefNodeId, previous, selectedNodeIds, seedViewportGeometry
     )
-    return previous
+    const ids = previous.filter(node => node.type === 'studioNode').map(node => node.id)
+    if (ids.length !== visibleNodeIds.size || ids.some(id => !visibleNodeIds.has(id))) {
+      visibleNodeIds = new Set(ids)
+    }
+    return { nodes: previous, visibleNodeIds }
   }
 }

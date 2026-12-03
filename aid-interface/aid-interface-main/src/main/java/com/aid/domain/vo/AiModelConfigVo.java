@@ -41,6 +41,12 @@ public class AiModelConfigVo implements Serializable {
     @lombok.ToString.Exclude
     private java.util.Map<String, Object> invocationBaseline;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @com.alibaba.fastjson2.annotation.JSONField(serialize = false, deserialize = false)
+    @lombok.ToString.Exclude
+    @lombok.EqualsAndHashCode.Exclude
+    private transient java.util.function.BiConsumer<AiModelConfigVo, com.aid.aid.domain.model.ModelProtocolBinding> invocationConnection;
+
     /** 业务绑定的参数默认值。 */
     private String businessDefaultsJson;
     private String businessFuncCode;
@@ -52,6 +58,11 @@ public class AiModelConfigVo implements Serializable {
     private Integer credentialVersion;
 
     private Long dedicatedConnectionRevision;
+
+    /** 中转凭证版本写入媒体任务快照，明文只在服务端出站时读取。 */
+    private Long officialRelayCredentialId;
+    private Long officialRelayProviderId;
+    private String officialRelayUpstream;
 
     /** 模型展示/选择码 (如: gpt5.4_a, qwen-image-max)，全表唯一，前端按此选择 */
     private String modelCode;

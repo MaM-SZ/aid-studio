@@ -7,6 +7,8 @@ import com.aid.common.exception.ServiceException;
 import com.aid.media.dto.MediaTextGenerateRequest;
 import com.aid.runtime.dto.RuntimeAgentRequests;
 import com.aid.runtime.service.RuntimeToolRegistry;
+import com.aid.runtime.tool.SkillRuntimeToolProvider;
+import com.aid.skill.service.SkillAuthoringStorageService;
 import com.aid.runtime.assistant.execution.AssistantPlanDecisionRejectedException;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
@@ -43,6 +45,7 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
     private static final String CAPABILITY_SCHEMA = "capabilityInputSchema";
     private static final int MAX_SAFE_READ_INVOCATIONS = 1_000;
     private static final int MAX_RESULT_CHARS = 100_000;
+    private static final String EXISTING_DRAFT_DECISION_PREFIX = "host-existing-skill-draft-";
     private static final Set<String> RETRYABLE_TERMINAL = Set.of(
             "FAILED", "FAILED_PRETASK", "CANCELLED_PRETASK");
     private static final Map<String, String> CONTROL_ACTIONS = Map.of(
@@ -77,6 +80,8 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
     private com.aid.runtime.mapper.AidRuntimeRunMapper contextRuns;
     @jakarta.annotation.Resource
     private com.aid.runtime.assistant.execution.AssistantTargetWriteCompletionService targetWriteCompletion;
+    @jakarta.annotation.Resource
+    private SkillAuthoringStorageService authoringStorage;
 
     @Override
     public String supportedProtocolVersion()
@@ -162,6 +167,11 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
                 + "进度说明、提问和最终回复使用用户最新请求的语言；用户明确指定输出语言时按其要求，"
                 + "工具编码和原始引用保持原样，不因工具描述是英文就把说明切换为英文。"
                 + "批准计划的最终完成必须使用assistant_complete并提供真实证据。正文只作说明，不能结束运行。")
+                + (catalog.bindings().containsKey(NativeHostSkillPrerequisites.REQUIRED_READ)
+                    ? "\n\n服务器正在执行已确认的 Skill 编制资源读取。本轮调用唯一提供的读取函数，暂不提交回复或进度检查点。"
+                    : catalog.bindings().containsKey(NativeHostSkillPrerequisites.REQUIRED_WRITE)
+                    ? "\n\nSkill 编制的前置读取已完成。用当前保存函数提交草稿；只有缺少必要业务信息时才提问。以服务端保存回执为准。"
+                    : "")
                 + (catalog.planningInstruction() == null ? "" : "\n\n" + catalog.planningInstruction())
                 + (com.aid.context.ContextPreparationExecutionGate.pending(request)
                 ? "" : planningPrerequisiteInstruction(request)
@@ -195,11 +205,14 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
         if (StrUtil.isNotBlank(result.getResultDigest())
                 && !Objects.equals(result.getResultDigest(), SecureUtil.sha256(visible)))
             fail("原生结果摘要冲突");
-        if (StrUtil.isNotBlank(result.getNativeToolBindingsJson())
-                || NativeAssistantBindingPolicy.strictInputs(NativeAssistantBindingPolicy.schemaVersion(binding)))
-            NativeAssistantBindingPolicy.requireArchivedCompatible(binding, result.getNativeToolBindingsJson());
+        JSONObject archivedBindings = StrUtil.isNotBlank(result.getNativeToolBindingsJson())
+                || NativeAssistantBindingPolicy.strictInputs(NativeAssistantBindingPolicy.schemaVersion(binding))
+                ? NativeAssistantBindingPolicy.requireArchivedCompatible(binding, result.getNativeToolBindingsJson()) : null;
+        if (archivedBindings != null && archivedBindings.containsKey(NativeHostSkillPrerequisites.REQUIRED_READ))
+            return resolveRequiredAuthoringRead(result, requireNativeBindings(result.getNativeToolBindingsJson(), result));
 
         MediaTextGenerateRequest.TextMessageItem toolMessage = result.getToolMessage();
+
         NativeAssistantVisibleTextPolicy.Inspection presentation =
                 NativeAssistantVisibleTextPolicy.inspect(visible);
         if (toolMessage == null || toolMessage.getToolCalls() == null
@@ -223,7 +236,8 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
             if (StrUtil.isNotBlank(result.getNativeToolBindingsJson()))
             {
                 TrustedNativeBindings trusted = requireNativeBindings(result.getNativeToolBindingsJson(), result);
-                if (com.aid.context.ContextPreparationExecutionGate.requiresExplicitDecision(trusted.values().values())
+                if (trusted.envelope().containsKey(NativeHostSkillPrerequisites.REQUIRED_WRITE)
+                        || com.aid.context.ContextPreparationExecutionGate.requiresExplicitDecision(trusted.values().values())
                         || ScreenwriterCanvasDeliveryPolicy.requiresExplicitDecision(binding.getModuleCode(), trusted.values().values()))
                 {
                     NativeRejectedSourceIdentity source = new NativeRejectedSourceIdentity(
@@ -304,6 +318,11 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
         }
         JSONObject controlArguments;
         validateConfiguredOutput(binding, visible, call, arguments);
+        if ("TOOL".equals(action)) {
+            AssistantLoopDecision receipt = savedDraftDecision(result, binding, trustedBindings,
+                    call.getName(), template, arguments);
+            if (receipt != null) return receipt;
+        }
         try {
         controlArguments = "CHAT".equals(action) && FlowScreenplayDecisionContract.bound(template)
                 ? FlowScreenplayDecisionContract.canonical(arguments, visible)
@@ -318,6 +337,10 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
                     NativeAssistantBindingPolicy.methodResults(trustedBindings.envelope().getString("schemaVersion"))) : NativeMessageInputContract.applies(
                 trustedBindings.envelope().getString("schemaVersion"), action)
                 ? NativeMessageInputContract.canonicalArguments(arguments) : arguments;
+        } catch (NativeHostSkillPrerequisites.SourceModeRequiredException rejected) {
+            throw new NativeDecisionValidationRejectedException(
+                    AssistantDecisionValidationFeedback.planAuthoringSourceModeRequired(verifiedCall.trustedContractDigest()),
+                    sourceIdentity);
         } catch (RuntimeException rejected) {
             String version = trustedBindings.envelope().getString("schemaVersion");
             if ("PLAN".equals(action) && NativeAssistantBindingPolicy.hostInputs(version)) {
@@ -434,6 +457,60 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
         }
         decision.setVisibleText(StrUtil.isBlank(visible) ? null : visible);
         return decision;
+    }
+
+    /** A same-conversation draft receipt does not grant an executable Skill version. */
+    private AssistantLoopDecision savedDraftDecision(AssistantLoopModelResult result, AssistantLoopBinding binding,
+                                                      TrustedNativeBindings trusted, String name,
+                                                      JSONObject tool, JSONObject arguments)
+    {
+        if (!"UNIVERSAL".equals(binding.getModuleCode())
+                || !NativeAssistantBindingPolicy.V11.equals(trusted.envelope().getString("schemaVersion"))) return null;
+        String toolCode = tool.getString("toolCode");
+        boolean duplicateWrite = NativeSkillAuthoringContract.isProposalTool(toolCode)
+                && name.equals(trusted.envelope().getString(NativeHostSkillPrerequisites.EXISTING_DRAFT_REPLY));
+        if (!duplicateWrite && (!SkillRuntimeToolProvider.RESOLVE_VERSION.equals(toolCode)
+                || !"native-discovery/aid-skill-resolve-version".equals(tool.getString("stableStepId"))
+                || arguments.containsKey("versionId"))) return null;
+
+        String skillCode = arguments.getString("skillCode");
+        Long draftId = authoringStorage.findSavedConversationDraft(result.getRunId(), skillCode);
+        if (draftId == null) return null;
+        String message = "Skill `" + skillCode + "` 已保存为私有草稿（编号 " + draftId + "）。已保留原草稿。";
+        JSONObject payload = JSONObject.of("message", JSONObject.of("format", "MARKDOWN", "content", message),
+                "suggestedNextActions", new JSONArray());
+        String id = decisionId(result, "saved-skill-draft", skillCode + "\n" + draftId);
+        if (duplicateWrite) id = EXISTING_DRAFT_DECISION_PREFIX + SecureUtil.sha256(id).substring(0, 40);
+        AssistantLoopDecision decision = decisionValidator.validateEnvelope(
+                envelope(result, id, "CHAT", payload), PROTOCOL_VERSION);
+        decision.setVisibleText(message);
+        return decision;
+    }
+
+    static boolean isExistingDraftDecision(AssistantLoopDecision decision) {
+        return PROTOCOL_VERSION.equals(decision.getProtocolVersion()) && "CHAT".equals(decision.getAction())
+                && decision.getDecisionId().matches(EXISTING_DRAFT_DECISION_PREFIX + "[0-9a-f]{40}");
+    }
+
+    private AssistantLoopDecision resolveRequiredAuthoringRead(AssistantLoopModelResult result, TrustedNativeBindings trusted)
+    {
+        String name = trusted.envelope().getString(NativeHostSkillPrerequisites.REQUIRED_READ);
+        JSONObject binding = trusted.values().get(name);
+        JSONObject template = binding == null ? null : binding.getJSONObject("payloadTemplate");
+        if (trusted.values().size() != 1 || template == null || !"TOOL".equals(binding.getString("action"))
+                || !NativeSkillAuthoringContract.READ_RESOURCE.equals(template.getString("toolCode"))
+                || !toolRegistry.isUnbilledRead(NativeSkillAuthoringContract.READ_RESOURCE))
+            throw new ServiceException("SKILL_AUTHORING_READ_BINDING_INVALID");
+        JSONObject canonical = template.getJSONObject(CAPABILITY_SCHEMA);
+        JSONObject arguments = canonical == null ? null : NativeHostFixedToolInput.arguments(new JSONObject(), canonical);
+        if (!NativeHostSkillPrerequisites.matchesFixedRead(template.getString("stableStepId"), arguments)
+                || !com.aid.runtime.tool.RuntimeCapabilityInputSchema.matches(canonical, arguments))
+            throw new ServiceException("SKILL_AUTHORING_READ_BINDING_INVALID");
+
+        JSONObject payload = executionToolPayload(template);
+        payload.put("arguments", arguments);
+        String id = NativeHostSkillPrerequisites.readDecisionId(result.getMediaTaskId(), trusted.digest());
+        return decisionValidator.validateEnvelope(envelope(result, id, "TOOL", payload), PROTOCOL_VERSION);
     }
 
     private static void validateConfiguredOutput(AssistantLoopBinding binding, String visible,
@@ -684,7 +761,8 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
                     NativeExecutableNames.VERSION.equals(bindingsEnvelope.getString("functionNameVersion")));
         }
         if (bindings.size() > MAX_BINDINGS) fail("原生工具数量超限");
-        if (com.aid.context.ContextPreparationExecutionGate.restrict(request, definitions, bindings))
+        boolean preparingContext = com.aid.context.ContextPreparationExecutionGate.restrict(request, definitions, bindings);
+        if (preparingContext)
             planningInstruction = "先完成当前持久上下文批次的原文引用校验；只有宿主确认全部来源覆盖后才恢复原请求。准备结果只属于派生上下文，不是业务完成证据或执行权限。";
         else if (!flowDesign && screenwriterDelivery && !discovery)
         {
@@ -693,6 +771,25 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
             {
                 definitions.removeIf(raw -> !requiredWrite.equals(((JSONObject) raw).getString("name")));
                 bindings.removeIf(raw -> !requiredWrite.equals(((JSONObject) raw).getString("name")));
+            }
+        }
+        if (!preparingContext && !discovery && !flowDesign && !screenwriterDelivery
+                && NativeAssistantBindingPolicy.V11.equals(bindingSchemaVersion)) {
+            String requiredRead = NativeHostSkillPrerequisites.requiredRead(plan, priorResults, bindings);
+            if (requiredRead != null) {
+                bindingsEnvelope.put(NativeHostSkillPrerequisites.REQUIRED_READ, requiredRead);
+                definitions.removeIf(raw -> !requiredRead.equals(((JSONObject) raw).getString("name")));
+                bindings.removeIf(raw -> !requiredRead.equals(((JSONObject) raw).getString("name")));
+            } else {
+                String draft = NativeHostSkillPrerequisites.remainingDraftWrite(plan, priorResults, bindings);
+                if (draft != null) {
+                    bindingsEnvelope.put(NativeHostSkillPrerequisites.REQUIRED_WRITE, draft);
+                    if (NativeHostSkillPrerequisites.isDraftOnlyPlan(plan))
+                        bindingsEnvelope.put(NativeHostSkillPrerequisites.EXISTING_DRAFT_REPLY, draft);
+                    Set<String> allowed = Set.of(draft, "assistant_ask_user");
+                    definitions.removeIf(raw -> !allowed.contains(((JSONObject) raw).getString("name")));
+                    bindings.removeIf(raw -> !allowed.contains(((JSONObject) raw).getString("name")));
+                }
             }
         }
         return new NativeCatalog(toolsEnvelope, bindingsEnvelope, planningInstruction);
@@ -711,7 +808,7 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
                 + "也不得声明当前步骤无法产出的归档或评审判据。"
                 + SelectedSkillToolRoutePolicy.plannerInstruction(request)
                 + (NativeAssistantBindingPolicy.V11.equals(version)
-                    ? "创建Skill时，若当前计划的bindingCode枚举尚未开放保存工具，先直接调用aid.skill.directory，keyword使用skill_authoring_flow。取得固定版本后再提交计划。保存步骤声明authoringSourceMode，宿主会展开固定主文件、对应分支及依赖。已有显式读取计划仍受同样核验。固定归档类型的inputArtifactBindings可省略artifactType；自定义或动态类型须明确。" : "")
+                    ? "创建Skill时，若当前计划的bindingCode枚举尚未开放保存工具，先直接调用aid.skill.directory，keyword使用skill_authoring_flow。取得固定版本后再提交计划。每个保存步骤必须声明实际的authoringSourceMode，宿主会展开固定主文件、对应分支及依赖。不要手写这两个读取步骤。固定归档类型的inputArtifactBindings可省略artifactType；自定义或动态类型须明确。" : "")
                 + (NativeSkillResultReusePolicy.referencesReady(request) ? NativeSkillResultReusePolicy.instruction() : "");
     }
 
@@ -1107,6 +1204,20 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
                     || !NativeExecutableNames.VERSION.equals(envelope.get("functionNameVersion")))
                 fail("原生工具名称协议无效");
             envelopeFields.add("functionNameVersion");
+        }
+        for (String field : List.of(NativeHostSkillPrerequisites.REQUIRED_READ, NativeHostSkillPrerequisites.REQUIRED_WRITE)) {
+            if (envelope.containsKey(field)) {
+                if (!NativeAssistantBindingPolicy.V11.equals(schemaVersion) || !boundedText(envelope.get(field), 64))
+                    fail("Skill编制步骤绑定无效");
+                envelopeFields.add(field);
+            }
+        }
+        if (envelope.containsKey(NativeHostSkillPrerequisites.EXISTING_DRAFT_REPLY)) {
+            String field = NativeHostSkillPrerequisites.EXISTING_DRAFT_REPLY;
+            if (!NativeAssistantBindingPolicy.V11.equals(schemaVersion) || !boundedText(envelope.get(field), 64)
+                    || !Objects.equals(envelope.get(field), envelope.get(NativeHostSkillPrerequisites.REQUIRED_WRITE)))
+                fail("Skill原草稿回执绑定无效");
+            envelopeFields.add(field);
         }
         if (envelope.size() != envelopeFields.size()
                 || !envelopeFields.containsAll(envelope.keySet())

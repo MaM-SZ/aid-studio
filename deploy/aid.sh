@@ -4708,7 +4708,7 @@ json_direct_string() { # json_direct_string <文件> <缩进> <字段>
 
 json_signature_string() { # json_signature_string <文件> <字段>
   sed -n '/^  "signature"[[:space:]]*:/,/^  }/p' "$1" \
-    | grep -m 1 "^    \"${2}\"[[:space:]]*:" \
+    | awk -v field="$2" '!found && $0 ~ ("^    \"" field "\"[[:space:]]*:") {print; found=1}' \
     | sed -E 's/^[[:space:]]*"[^"]+"[[:space:]]*:[[:space:]]*"//; s/"[[:space:]]*,?[[:space:]]*$//'
 }
 
@@ -4802,8 +4802,8 @@ verify_manifest_signature() { # verify_manifest_signature <清单> <版本>
 
   # 老系统的 OpenSSL 可能不支持 Ed25519；支持时必须验签，不支持时仍依赖 HTTPS + 包 SHA256。
   if ! command -v base64 >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1 \
-      || ! openssl list -public-key-algorithms 2>/dev/null | grep -qi 'ED25519' \
-      || ! openssl pkeyutl -help 2>&1 | grep -q -- '-rawin'; then
+      || ! openssl list -public-key-algorithms 2>/dev/null | grep -i 'ED25519' >/dev/null \
+      || ! openssl pkeyutl -help 2>&1 | grep -- '-rawin' >/dev/null; then
     warn "本机 OpenSSL 不支持 Ed25519，清单签名暂无法在 Shell 层验证；仍会强制校验 HTTPS 来源与发布包 SHA256"
     return 0
   fi
@@ -4838,7 +4838,12 @@ fetch_release_manifest() {
   require_download_tools
   mkdir -p "${DATA_ROOT}/packages"
   RESOLVED_MANIFEST_PATH="${AID_DEPLOYMENT_WORK_DIR:-${DATA_ROOT}/packages}/latest.json"
-  local candidate="${RESOLVED_MANIFEST_PATH}.new" url downloaded="no"
+  local candidate="${RESOLVED_MANIFEST_PATH}.new" url downloaded="no" selected minimum=3.0.3 installed channel
+  channel="${AID_RELEASE_CHANNEL:-$(state_get RELEASE_CHANNEL auto)}"
+  installed="$(current_version)"
+  if [[ "$installed" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && version_at_least "$installed" "$minimum"; then
+    minimum="$installed"
+  fi
   for url in "${MANIFEST_PRIMARY_URL}" "${MANIFEST_CDN_URL}" "${MANIFEST_FALLBACK_URL}"; do
     [[ -n "${url}" ]] || continue
     # 清单很小且内容会更新，切换来源前从头拉取。
@@ -4847,6 +4852,18 @@ fetch_release_manifest() {
       if [[ "$(wc -c < "${candidate}")" -le 262144 ]] \
           && grep -q '"schemaVersion"' "${candidate}" \
           && grep -q '"signature"' "${candidate}"; then
+        selected="$(json_direct_string "${candidate}" '  ' productVersion)"
+        if [[ "$channel" == beta || ( "$channel" == auto && -z "$selected" ) ]]; then
+          selected="$(json_direct_string "${candidate}" '    ' productVersion)"
+        fi
+        if [[ ! "$selected" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || ! version_at_least "${selected%%-*}" "$minimum"; then
+          warn "清单版本 ${selected:-未知} 低于当前安装器要求的 $minimum 或格式无效，尝试下一来源"
+          continue
+        fi
+        if ! (verify_manifest_signature "${candidate}" "$selected"); then
+          warn "版本清单未通过验签，尝试下一来源"
+          continue
+        fi
         mv -f "${candidate}" "${RESOLVED_MANIFEST_PATH}"
         downloaded="yes"
         break
@@ -4914,7 +4931,9 @@ resolve_official_release() {
   release_source_valid "${RESOLVED_VERSION}" "${RESOLVED_PACKAGE_URL}" "${RESOLVED_PACKAGE_SHA256}" "${selectedSource}" \
     || die "官方清单中的 ${RESOLVED_CHANNEL} 版本信息不完整"
   verify_manifest_signature "${RESOLVED_MANIFEST_PATH}" "${RESOLVED_VERSION}"
-  [[ "${RESOLVED_CHANNEL}" == "beta" ]] && warn "即将使用 Beta 测试版 ${RESOLVED_VERSION}，生产环境请先做好数据备份"
+  if [[ "${RESOLVED_CHANNEL}" == "beta" ]]; then
+    warn "即将使用 Beta 测试版 ${RESOLVED_VERSION}，生产环境请先做好数据备份"
+  fi
 }
 
 validate_release_package() { # validate_release_package <包> <是否要求安装器 yes|no>
@@ -5299,6 +5318,7 @@ ensure_source_package() {
     # 业务标签可能内置旧的下载源；先由当前安装器准备运行时，构建器复检后复用。
     prepare_ffmpeg_runtime "${AID_DEPENDENCY_INSTALL_MODE:-auto}"
     AID_DATA_ROOT="${DATA_ROOT}" AID_SOURCE_BUILD_MODE="${sourceBuildMode}" AID_MANIFEST_PUBLIC_KEY="${TRUSTED_MANIFEST_PUBLIC_KEY}" \
+      AID_BUILD_UPDATER_VERSION="$(json_updater_version "${RESOLVED_MANIFEST_PATH}" "${RESOLVED_CHANNEL}")" \
       AID_DEPENDENCY_REGION="$(dependency_region_setting)" \
       AID_DOWNLOAD_TIMEOUT_SECONDS="$(download_timeout_setting)" \
       AID_DOCKER_MIRRORS="$(docker_mirror_setting)" \
@@ -5310,6 +5330,7 @@ ensure_source_package() {
     (
       unset AID_DOCKER_MIRRORS AID_DOCKER_CN_MIRROR
       AID_DATA_ROOT="${DATA_ROOT}" AID_SOURCE_BUILD_MODE="${sourceBuildMode}" AID_MANIFEST_PUBLIC_KEY="${TRUSTED_MANIFEST_PUBLIC_KEY}" \
+      AID_BUILD_UPDATER_VERSION="$(json_updater_version "${RESOLVED_MANIFEST_PATH}" "${RESOLVED_CHANNEL}")" \
         AID_DEPENDENCY_REGION="$(dependency_region_setting)" \
         AID_DOWNLOAD_TIMEOUT_SECONDS="$(download_timeout_setting)" \
         AID_MANAGER_SCRIPT="${SCRIPT_DIR}/$(basename "${BASH_SOURCE[0]}")" \
@@ -6151,6 +6172,7 @@ EOF
   else
     merge_runtime_configuration docker
   fi
+  configure_docker_updater_data_dir || return 1
   # 兼容旧版配置：此前 MySQL 固定内置，配置中没有 DB_HOST/DB_PORT，且 Profile
   # 只写 redis。升级后显式补成 mysql Profile，防止旧用户被误判为外部数据库。
   if [[ "${legacyMissingDbHost}" == "1" ]]; then
@@ -6303,7 +6325,8 @@ compose_cmd() {
   # --env-file 仅负责 Compose 文件变量替换；部分 Compose 版本不会据此激活
   # COMPOSE_PROFILES。每次调用都显式传递（包括空值），避免内置 Redis/MQ/HTTPS
   # 未启动，或继承当前 Shell 的旧 Profile 意外启动可选服务。
-  COMPOSE_PROFILES="${profiles}" docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" "$@"
+  COMPOSE_PROFILES="${profiles}" AID_UPDATER_DATA_DIR="${UPDATER_DATA_DIR}" \
+    docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_DIR}/docker-compose.yml" "$@"
 }
 
 validate_https_runtime() {
@@ -6508,7 +6531,23 @@ ensure_official_updater_binary() {
 # ----------------------------------------------------------------------------
 UPDATER_CONFIG_DIR="${AID_UPDATER_CONFIG_DIR:-/etc/aid-updater}"
 UPDATER_CONFIG_FILE="${UPDATER_CONFIG_DIR}/config.json"
-UPDATER_DATA_DIR="${AID_UPDATER_DATA_DIR:-/var/lib/aid-updater}"
+UPDATER_DATA_DIR="${AID_UPDATER_DATA_DIR:-$(env_get AID_UPDATER_DATA_DIR)}"
+UPDATER_DATA_DIR="${UPDATER_DATA_DIR:-/var/lib/aid-updater}"
+
+configure_docker_updater_data_dir() {
+  local saved pathPattern='^(/[[:alnum:]_. -]+)+$'
+  saved="$(env_get AID_UPDATER_DATA_DIR)"
+  UPDATER_DATA_DIR="${AID_UPDATER_DATA_DIR:-${saved:-${UPDATER_DATA_DIR}}}"
+  # The path is stored as a literal value in docker.env and written to JSON.
+  if [[ "${UPDATER_DATA_DIR}" != /var/lib/aid-updater ]]; then
+    [[ "${UPDATER_DATA_DIR}" =~ ${pathPattern} && "${UPDATER_DATA_DIR}" != *' ' \
+        && "$(realpath -m -- "${UPDATER_DATA_DIR}")" == "${UPDATER_DATA_DIR}" ]] \
+      || die "AID_UPDATER_DATA_DIR 必须是规范的绝对目录路径: ${UPDATER_DATA_DIR}"
+  fi
+  if [[ "${UPDATER_DATA_DIR}" != "${saved}" && ( -n "${saved}" || "${UPDATER_DATA_DIR}" != /var/lib/aid-updater ) ]]; then
+    env_set AID_UPDATER_DATA_DIR "${UPDATER_DATA_DIR}"
+  fi
+}
 
 write_aid_updater_markers() {
   local directory marker tmp
@@ -6527,7 +6566,8 @@ EOF
 
 write_updater_config() { # write_updater_config <docker|manual>
   local mode="$1" serviceManager backendService restartServices healthUrl execContainer clientImage dockerNetwork dbHost dbPort dbUser dbPwd dbName configPath defaultConfigPath
-  mkdir -p "${UPDATER_CONFIG_DIR}" "${UPDATER_DATA_DIR}/inbox" "${UPDATER_DATA_DIR}/work" "${UPDATER_DATA_DIR}/backups"
+  if [[ "${mode}" == "docker" ]]; then configure_docker_updater_data_dir || return 1; fi
+  mkdir -p "${UPDATER_CONFIG_DIR}" "${UPDATER_DATA_DIR}/inbox" "${UPDATER_DATA_DIR}/work" "${UPDATER_DATA_DIR}/backups" || return 1
   if [[ "${mode}" == "docker" ]]; then
     serviceManager="docker"; backendService="aid-server"
     restartServices='["aid-web", "aid-nginx"]'
@@ -6654,18 +6694,53 @@ stop_conflicting_updater_runtime() { # stop_conflicting_updater_runtime <docker|
 }
 
 # 安装/修复升级器（幂等；两种部署方式通用）
+ensure_updater_supervisor() {
+  local worker="${DATA_ROOT}/app/updater/aid-updater" supervisor
+  supervisor="${worker}-supervisor"
+  [[ ! -x "${supervisor}" ]] || return 0
+  if "${worker}" -help 2>&1 | grep -F -- '-supervise' >/dev/null; then
+    install -m 0755 "${worker}" "${supervisor}.new" \
+      && mv -f -- "${supervisor}.new" "${supervisor}" || return 1
+  fi
+}
+
 setup_updater() { # setup_updater <docker|manual>
-  local mode="$1" deadline
+  local mode="$1" deadline mountedData="" gateway
   [[ -x "${DATA_ROOT}/app/updater/aid-updater" ]] \
     || { err "缺少升级器二进制: ${DATA_ROOT}/app/updater/aid-updater"; return 1; }
+  # 修复现有 Docker 安装时，先检查切换前的目录有没有正在执行的升级。
+  if [[ "${mode}" == "docker" ]] && aid_docker_container_belongs_to_current_install aid-server; then
+    mountedData="$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/aid-updater"}}{{.Source}}{{end}}{{end}}' aid-server)" || return 1
+    if [[ -n "${mountedData}" && "${mountedData}" != "${UPDATER_DATA_DIR}" ]]; then
+      UPDATER_DATA_DIR="${mountedData}" ensure_no_active_version_task || return 1
+    fi
+  fi
   stop_conflicting_updater_runtime "${mode}" || return 1
-  write_updater_config "${mode}"
+  local worker="${DATA_ROOT}/app/updater/aid-updater" supervisor
+  supervisor="${worker}-supervisor"
+  ensure_updater_supervisor || return 1
+  write_updater_config "${mode}" || return 1
   # 清除旧心跳，本次必须由新进程重新上报，避免 60 秒窗口内将启动失败误判为健康。
   rm -f -- "${UPDATER_DATA_DIR}/health.json"
   if [[ "${mode}" == "docker" ]]; then
     # 容器模式：任何 Compose 或健康检查错误都必须返回失败，禁止误报“已启动”。
     ensure_docker_image "docker:27-cli" "升级器Docker客户端"
     section "安装/修复 Docker 在线升级器"
+    # 修复已有部署时同步后端挂载，确保两个容器共享任务收件箱和心跳。
+    if aid_docker_container_belongs_to_current_install aid-server \
+       && [[ "$(docker inspect --format '{{.State.Running}}' aid-server 2>/dev/null)" == "true" ]]; then
+      if [[ "${mountedData}" != "${UPDATER_DATA_DIR}" ]]; then
+        compose_cmd up -d --no-deps aid-server \
+          && wait_docker_container_healthy aid-server "AID 后端" "${HEALTH_WAIT_SECONDS}" || return 1
+        # Nginx 启动时解析 aid-server，重建后端后重新解析容器地址。
+        for gateway in aid-nginx aid-nginx-https; do
+          if aid_docker_container_belongs_to_current_install "${gateway}" \
+             && [[ "$(docker inspect --format '{{.State.Running}}' "${gateway}" 2>/dev/null)" == "true" ]]; then
+            docker exec "${gateway}" nginx -s reload || return 1
+          fi
+        done
+      fi
+    fi
     if ! compose_cmd up -d aid-updater || ! compose_cmd restart aid-updater; then
       docker_container_diagnostics aid-updater "在线升级器"
       stop_failed_docker_service aid-updater "在线升级器"
@@ -6676,7 +6751,10 @@ setup_updater() { # setup_updater <docker|manual>
       return 1
     fi
   else
-    install -m 0755 "${DATA_ROOT}/app/updater/aid-updater" /usr/local/bin/aid-updater
+    # 使用唯一受管二进制，避免后台自更新与命令行更新各自引用一份。
+    ln -sfn -- "${DATA_ROOT}/app/updater/aid-updater" /usr/local/bin/aid-updater || return 1
+    local updaterCommand="${worker}"
+    [[ ! -x "${supervisor}" ]] || updaterCommand="${supervisor} -supervise ${worker}"
     cat > /etc/systemd/system/aid-updater.service <<EOF
 # AID_MANAGED_UNIT=1
 # AID_DATA_ROOT=${DATA_ROOT}
@@ -6687,7 +6765,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/aid-updater -config /etc/aid-updater/config.json
+ExecStart=${updaterCommand} -config ${UPDATER_CONFIG_FILE}
 # 自升级完成后进程主动退出，由 systemd 拉起新版本
 Restart=always
 RestartSec=3
@@ -7918,7 +7996,7 @@ confirm_reinstall() { # confirm_reinstall <目标模式 docker|manual>
   return 0
 }
 
-# 官方资源只在全新部署完成后按用户选择导入。SHA-256 固定为已发布的附件。
+# 官方资源按用户选择导入或补齐。SHA-256 固定为已发布的附件。
 OFFICIAL_ASSETS_ARCHIVE="aid-official-assets_1.0.0-beta.2.tar.gz"
 OFFICIAL_ASSETS_SHA256="92467930753bf8c3958908b71a4474b9705f3181d8c36810e0f40e894c3713d8"
 OFFICIAL_ASSETS_DOWNLOAD_URL="https://atomgit.com/shijue-aid/aid-studio/releases/download/v3.0.0/aid-official-assets_1.0.0-beta.2.tar.gz"
@@ -7929,13 +8007,7 @@ import_official_assets_locally() (
   local root="$DATA_ROOT/uploadPath" final="$DATA_ROOT/uploadPath/aid"
   local stage="" archive archiveRoot="aid-official-assets_1.0.0-beta.2"
   [[ -d "$root" && ! -L "$root" && ! -L "$final" ]] || return 1
-  if [[ -e "$final" ]]; then
-    [[ -d "$final" ]] || return 1
-    if [[ -n "$(find "$final" -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
-      log "本地已有官方资源，保留现有文件"
-      return 0
-    fi
-  fi
+  [[ ! -e "$final" || -d "$final" ]] || return 1
   stage="$(mktemp -d "$root/.official-assets.XXXXXXXX")" || return 1
   trap 'rm -rf -- "$stage"' EXIT
   archive="$stage/$OFFICIAL_ASSETS_ARCHIVE"
@@ -7955,10 +8027,54 @@ import_official_assets_locally() (
     sha256sum --check --strict --quiet asset-checksums.lf ) || return 1
   chown -R --reference="$root" -- "$stage/files/aid" || return 1
   chmod -R u=rwX,go=rX -- "$stage/files/aid" || return 1
-  # 同一文件系统内提交。若后台已上传非空目录，安装器不会覆盖它。
-  mv --no-target-directory -- "$stage/files/aid" "$final" || return 1
+  if [[ ! -e "$final" ]]; then
+    mv --no-target-directory -- "$stage/files/aid" "$final" || return 1
+  else
+    local source="$stage/files/aid" entry destination
+    local installed=0 preserved=0
+    find "$source" -mindepth 1 -print0 > "$stage/entries" || return 1
+    # 在写入前核对包内路径与现有目录类型，避免通过符号链接补写其他目录。
+    while IFS= read -r -d '' entry; do
+      destination="$final/${entry#"$source"/}"
+      if [[ -L "$entry" || -L "$destination" ]] ||
+          [[ -d "$entry" && -e "$destination" && ! -d "$destination" ]] ||
+          [[ ! -d "$entry" && ( ! -f "$entry" || ( -e "$destination" && ! -f "$destination" ) ) ]]; then
+        warn "官方资源路径冲突：${destination#"$final"/}"
+        return 1
+      fi
+    done < "$stage/entries"
+    while IFS= read -r -d '' entry; do
+      destination="$final/${entry#"$source"/}"
+      if [[ -d "$entry" ]]; then
+        if [[ ! -d "$destination" ]]; then
+          mkdir -m 755 -- "$destination" || return 1
+          chown --reference="$root" -- "$destination" || return 1
+        fi
+      elif [[ -f "$destination" ]]; then
+        preserved=$((preserved + 1))
+      else
+        # 同一文件系统内提交完整文件；若目标已存在，链接操作会失败。
+        ln -T -- "$entry" "$destination" || return 1
+        installed=$((installed + 1))
+      fi
+    done < "$stage/entries"
+    log "官方资源补齐 ${installed} 个文件，保留 ${preserved} 个已有文件"
+  fi
   ok "官方资源包已导入本地存储"
 )
+
+do_import_official_assets() {
+  require_root
+  [[ "$(detect_mode)" != none ]] || die "请先安装 AID"
+  local mode storageRoot
+  mode="$(database_query "SELECT config_value FROM aid_config WHERE category='oss' AND config_name='uploadMode' AND del_flag=0;")" \
+    || die "无法确认当前存储方式"
+  [[ "$mode" == local ]] || die "当前不是本地存储。请按官方教程导入资源包：$OFFICIAL_ASSETS_GUIDE"
+  storageRoot="$(database_query "SELECT config_value FROM aid_config WHERE category='local_storage' AND config_name='root' AND del_flag=0;")" \
+    || die "无法确认当前本地存储目录"
+  [[ -z "$storageRoot" ]] || die "已配置自定义存储根目录，请在后台「项目升级配置 → 官方资源」导入到当前生效目录"
+  import_official_assets_locally || die "官方资源导入失败。请检查下载、磁盘空间和资源目录：$OFFICIAL_ASSETS_GUIDE"
+}
 
 offer_official_assets_import() { # offer_official_assets_import <部署前的模式>
   [[ "$1" == none ]] || return 0
@@ -8051,8 +8167,9 @@ do_install_docker() (
   disable_unused_docker_services
 
   place_artifacts "${package}"
-  # 升级器配置先于容器编排就位，aid-updater 容器首次拉起即可正常运行
+  # 首次启动要同时准备配置与监护程序，确保容器首次启动已具备失败恢复。
   if [[ -f "${DATA_ROOT}/app/updater/aid-updater" ]]; then
+    ensure_updater_supervisor || die "升级器监护程序安装失败"
     write_updater_config docker
   fi
   start_docker_application_stack \
@@ -8539,7 +8656,7 @@ version_switch_incomplete() { # version_switch_incomplete <产物版本> <目标
 
 do_update() (
   require_root
-  local mode package supplied current target comparison successfulVersion go targetChannel repairMode=0
+  local mode package supplied current target comparison successfulVersion go targetChannel repairMode=0 selective=no
   mode="$(detect_mode)"
   [[ "${mode}" != "none" ]] || die "尚未部署，请先执行首次部署"
   ensure_no_active_version_task || return 1
@@ -8548,12 +8665,7 @@ do_update() (
   if [[ "${mode}" == "docker" ]]; then ensure_env_file; else ensure_conf_file; fi
   export AID_DEPENDENCY_INSTALL_MODE="$(dependency_install_mode "${mode}")"
   set_source_build_mode "${mode}"
-  # Docker 升级同样先校验容器运行时，避免后续缺 Git 时给出误导性报错。
-  if [[ "${mode}" == "docker" ]]; then
-    require_docker_runtime
-  else
-    ensure_manual_host_dependencies
-  fi
+  if [[ "${mode}" == "docker" ]]; then require_docker_runtime; fi
   supplied="${1:-}"
   current="$(current_version)"
 
@@ -8567,13 +8679,22 @@ do_update() (
     # 升级器是主程序升级的执行与回滚代理，必须优先恢复/更新并通过健康检查。
     # FFmpeg 同时需要准备时可共用本次任务已下载的运行依赖包。
     section "主程序升级前检查在线升级器"
+    local updaterPath="${DATA_ROOT}/app/updater/aid-updater" previousUpdaterSha=""
+    previousUpdaterSha="$(sha256_file "${updaterPath}" 2>/dev/null || true)"
     ensure_official_updater_binary with-runtime
-    setup_updater "${mode}" || die "升级器未就绪，主程序升级已中止"
+    if [[ -z "${previousUpdaterSha}" || "$(sha256_file "${updaterPath}")" != "${previousUpdaterSha}" ]] \
+       || ! updater_runtime_ready "${mode}" \
+       || { [[ "${mode}" == manual ]] && ! grep -Fqx "ExecStart=${updaterPath}-supervisor -supervise ${updaterPath} -config ${UPDATER_CONFIG_FILE}" /etc/systemd/system/aid-updater.service; }; then
+      setup_updater "${mode}" || die "升级器未就绪，主程序升级已中止"
+    fi
     install_management_command
     if [[ "${current}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
       comparison="$(version_compare "${target}" "${current}")"
       if [[ "${comparison}" == "0" ]]; then
         successfulVersion="$(state_get CURRENT_VERSION '')"
+        if grep -Esq '^  "componentRevisions"[[:space:]]*:' "${DATA_ROOT}/app/build-info.json"; then
+          successfulVersion="${current}"
+        fi
         if version_switch_incomplete "${current}" "${target}" "${successfulVersion}"; then
           repairMode=1
           warn "检测到程序产物版本 ${current}，但最后成功版本仍为 ${successfulVersion}；上次升级未完成，将重新执行迁移和产物切换"
@@ -8634,11 +8755,27 @@ do_update() (
   fi
   [[ "${go}" == "y" ]] || { log "已取消"; return; }
 
+  local installedUpdater="${DATA_ROOT}/app/updater/aid-updater"
+  if [[ -z "${supplied}" && "${repairMode}" == 0 && "${RESOLVED_CHANNEL}" == stable ]] \
+      && grep -Eq '^  "componentRelease"[[:space:]]*:' "${RESOLVED_MANIFEST_PATH}" \
+      && "${installedUpdater}" -help 2>&1 | grep -F -- '-apply-release-manifest' >/dev/null; then
+    selective=yes
+  fi
+  if [[ "${selective}" == yes ]]; then
+    run_version_updater "${mode}" "${installedUpdater}" -apply-release-manifest "${RESOLVED_MANIFEST_PATH}" \
+      -current-version "${current}" -target-version "${target}" || die "升级未完成，请查看以上原因"
+    state_set CURRENT_VERSION "${target}"
+    state_set RELEASE_CHANNEL "${REQUESTED_RELEASE_CHANNEL:-$(state_get RELEASE_CHANNEL auto)}"
+    install_management_command
+    ok "已更新到 ${target}"
+    print_access_info
+    return 0
+  fi
   if [[ -z "${supplied}" ]]; then
+    if [[ "${mode}" == manual ]]; then ensure_manual_host_dependencies; fi
     ensure_source_package
     package="${RESOLVED_PACKAGE_PATH}"
   fi
-  local installedUpdater="${DATA_ROOT}/app/updater/aid-updater"
   local updater="${installedUpdater}" cliPackage="${package}" entry
   # 旧升级器不支持统一备份流程时，从已校验包中取对应架构的新版升级器执行。
   if ! "${updater}" -help 2>&1 | grep -F -- '-apply-local-package' >/dev/null; then
@@ -9258,6 +9395,13 @@ deactivate_aid_managed_swap() { # deactivate_aid_managed_swap <keep|purge>
   swapFile="${swapDir}/aid-source-build.swap"
   marker="${swapFile}.owner"
   aid_managed_swap_is_active "${swapFile}" && active=1
+  # Docker bind mounts can render an active swap as only the mount-relative
+  # name in the host's /proc/swaps. Validate the owned host file below and
+  # always pass that specific file to swapoff, never the ambiguous alias.
+  local mountedSwapAlias="/${swapFile##*/}"
+  if [[ "${active}" == "0" && -f "${swapFile}" ]] && aid_managed_swap_is_active "${mountedSwapAlias}"; then
+    active=1
+  fi
 
   if [[ ! -e "${swapFile}" && ! -L "${swapFile}" && ! -e "${marker}" && ! -L "${marker}" ]]; then
     if [[ "${active}" == "1" ]]; then
@@ -10007,8 +10151,9 @@ main() {
     config)         do_config; exit $? ;;
     backup)         do_backup; exit $? ;;
     setup-updater)  do_setup_updater; exit $? ;;
+    import-official-assets) do_import_official_assets; exit $? ;;
     '') ;;
-    *) die "未知子命令: $1（可用: install/auto/install-docker/install-manual/update/rollback/progress/restart/stop/status/default/mysql/logs/config/backup/setup-updater/uninstall/uninstall-all）" ;;
+    *) die "未知子命令: $1（可用: install/auto/install-docker/install-manual/update/rollback/progress/restart/stop/status/default/mysql/logs/config/backup/setup-updater/import-official-assets/uninstall/uninstall-all）" ;;
   esac
 
   # 交互启动时如果检测到进行中的升级/回退，优先进入实时进度，避免任务藏在菜单底部。

@@ -1,5 +1,7 @@
 package com.aid.config.storage.controller;
 
+import com.aid.config.ConfigSecretMask;
+
 import java.net.URI;
 import java.util.Map;
 import java.util.Objects;
@@ -40,7 +42,6 @@ import lombok.extern.slf4j.Slf4j;
 public class StorageConfigController extends BaseController
 {
     private static final String CATEGORY = "oss";
-    private static final String MASK_FLAG = "****";
     private static final Set<String> MODES = Set.of("local", "oss", "cos", "qiniu");
 
     private final ConfigService configService;
@@ -341,7 +342,7 @@ public class StorageConfigController extends BaseController
 
     private void requireSecret(String submitted, String key)
     {
-        if ((StrUtil.isBlank(submitted) || submitted.contains(MASK_FLAG))
+        if ((StrUtil.isBlank(submitted) || ConfigSecretMask.isPlaceholder(submitted.trim()))
                 && StrUtil.isBlank(configService.getConfigValue(CATEGORY, key)))
         {
             log.error("文件存储密钥未配置, key={}", key);
@@ -356,7 +357,7 @@ public class StorageConfigController extends BaseController
 
     private void saveSecret(String key, String value)
     {
-        if (StrUtil.isBlank(value) || value.contains(MASK_FLAG))
+        if (StrUtil.isBlank(value) || ConfigSecretMask.isPlaceholder(value.trim()))
         {
             return;
         }
@@ -370,9 +371,7 @@ public class StorageConfigController extends BaseController
         {
             return;
         }
-        values.put(key, value.length() > 8
-                ? value.substring(0, 4) + MASK_FLAG + value.substring(value.length() - 4)
-                : MASK_FLAG);
+        values.put(key, ConfigSecretMask.display(value));
     }
 
     private void saveValue(String key, Object value)

@@ -46,6 +46,15 @@ public class UpgradeManifest {
     /** 是否使用三端公开源码按版本标签远程构建 */
     private Boolean sourceBuild;
 
+    /** 已签名的正式版组件标记。旧版和 Beta 清单使用原完整升级路径。 */
+    private ComponentRelease componentRelease;
+
+    @Data
+    public static class ComponentRelease {
+        private String baselineProductVersion;
+        private Map<String, String> revisions;
+    }
+
     /** 发布页地址集合 */
     private ReleasePages releasePages;
 

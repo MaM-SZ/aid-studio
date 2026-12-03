@@ -8,6 +8,38 @@
   --studio-surface-exit-ease: cubic-bezier(.755, .05, .855, .06);
 }
 
+@keyframes studio-canvas-surface-reveal {
+  from { opacity: 0; translate: 0 var(--studio-canvas-surface-offset, 4px); }
+  to { opacity: 1; translate: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .studio-workspace--free .studio-canvas :where(
+    .studio-context-menu,
+    .studio-pane-context-menu__root,
+    .studio-pane-context-menu__flyout,
+    .studio-pane-context-menu__nested,
+    .studio-node-empty-next-steps__rail,
+    .studio-selection-toolbar,
+    .studio-group-toolbar,
+    .studio-grid-storyboard-toolbar,
+    .studio-image-edit-dock,
+    .studio-video-edit-dock,
+    .studio-video-clip-dock,
+    .studio-touch-edit-dock
+  ) {
+    animation: studio-canvas-surface-reveal 170ms var(--studio-surface-enter-ease);
+  }
+
+  .studio-workspace--free .studio-canvas :where(
+    .studio-node-empty-next-steps__rail,
+    .studio-image-edit-dock--bottom,
+    .studio-video-clip-dock
+  ) {
+    --studio-canvas-surface-offset: -4px;
+  }
+}
+
 @keyframes studio-surface-expand {
   from { opacity: 0; transform: scaleY(.8); }
   to { opacity: 1; transform: scaleY(1); }

@@ -6,6 +6,7 @@ import cn.hutool.http.HttpResponse;
 import com.aid.common.exception.ServiceException;
 import com.aid.common.utils.ProviderEndpointUtils;
 import com.aid.domain.vo.AiModelConfigVo;
+import com.aid.media.provider.ProviderMediaAddress;
 import com.aid.media.dto.MediaVideoGenerateRequest;
 import com.aid.media.dto.ReferenceVideoInput;
 import com.aid.media.provider.ProviderErrorSanitizer;
@@ -50,6 +51,10 @@ public class WaveSpeedDepthVideoProviderClient implements VideoProviderClient {
 
     @Override
     public void validateRequest(AiModelConfigVo model, MediaVideoGenerateRequest request) {
+        validateRequestForPhase(model, request, true);
+    }
+
+    private void validateRequestForPhase(AiModelConfigVo model, MediaVideoGenerateRequest request, boolean preflight) {
         requireKey(model);
         ProviderEndpointUtils.buildSubmitUrl(model.getBaseUrl(), model.getApiSuffix());
         if (model == null || !MODEL.equals(model.getRealModelCode())) {
@@ -65,7 +70,7 @@ public class WaveSpeedDepthVideoProviderClient implements VideoProviderClient {
         }
         ReferenceVideoInput input = source(request);
         if (input == null || !request.getReferenceVideoRecordIds().get(0).equals(input.getRecordId())
-                || StrUtil.isBlank(input.getVideoUrl()) || !input.getVideoUrl().startsWith("https://")) {
+                || !ProviderMediaAddress.isWebAddress(input.getVideoUrl(), true, preflight)) {
             throw new ServiceException("源视频尚未完成鉴权或缺少可访问地址");
         }
         if (input.getDurationMs() == null || input.getDurationMs() < 1_000 || input.getDurationMs() > 600_000) {
@@ -90,7 +95,7 @@ public class WaveSpeedDepthVideoProviderClient implements VideoProviderClient {
 
     @Override
     public ProviderSubmitResult submit(AiModelConfigVo model, MediaVideoGenerateRequest request) {
-        validateRequest(model, request);
+        validateRequestForPhase(model, request, false);
         String key = requireKey(model);
         String url = ProviderEndpointUtils.buildSubmitUrl(model.getBaseUrl(), model.getApiSuffix());
         try (HttpResponse response = HttpRequest.post(url)

@@ -1141,9 +1141,7 @@ public class OssTemplate
         }
         if (fileUrl.startsWith("/"))
         {
-            return !fileUrl.startsWith("//") && !fileUrl.contains("..") && !fileUrl.contains("\\")
-                    && !fileUrl.contains("?") && !fileUrl.contains("#")
-                    && fileUrl.chars().noneMatch(Character::isISOControl);
+            return isManagedStoragePath(fileUrl);
         }
         String resourceDomain = stripDomainTrailingSlash(properties.getEffectiveResourceAccessDomain());
         if (StrUtil.isNotBlank(resourceDomain) && fileUrl.startsWith(resourceDomain + "/"))
@@ -1163,6 +1161,28 @@ public class OssTemplate
                     || urlHostEquals(fileUrl, properties.getBucketName() + "." + toPublicOssEndpoint(endpoint));
         }
         return false;
+    }
+
+    /** Relative object locators emitted by this storage layer, before provider URL signing. */
+    public static boolean isManagedStoragePath(String value)
+    {
+        if (value == null || value.length() < 2 || !value.startsWith("/") || value.startsWith("//")
+                || value.contains("..") || value.contains("\\")
+                || value.contains("?") || value.contains("#")
+                || value.chars().anyMatch(Character::isISOControl))
+        {
+            return false;
+        }
+        try
+        {
+            String path = URI.create(value).getPath();
+            return path != null && path.length() > 1 && !path.startsWith("//") && !path.contains("\\")
+                    && !path.contains("..") && path.chars().noneMatch(Character::isISOControl);
+        }
+        catch (IllegalArgumentException invalid)
+        {
+            return false;
+        }
     }
 
     private boolean urlHostEquals(String fileUrl, String expectedHost)

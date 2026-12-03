@@ -10,6 +10,7 @@ buildCountSelectOptions,
 buildQualitySelectOptions,
 coerceGenerationSettings,
 parseModelCapability,
+resolveFixedImageSizeSelection,
 type ModelCapabilitySnapshot
 } from '~/utils/modelCapability'
 
@@ -55,22 +56,22 @@ export function useModelGenerateSettings(options: UseModelGenerateSettingsOption
   const parameters = { size: settings.quality.toUpperCase(), expectedImageCount: settings.count, options: { aspectRatio: settings.aspectRatio } }
   const capabilitySnapshot: ModelCapabilitySnapshot = parseModelCapability(selectedRawModel, parameters)
 
-  const normalizedSettings = coerceGenerationSettings(settings, capabilitySnapshot, { include3k })
-  const aspectRatioSelectOptions = buildAspectRatioSelectOptions(capabilitySnapshot, normalizedSettings.quality)
+  const fixed = resolveFixedImageSizeSelection(capabilitySnapshot, settings)
+  const aspectRatioSelectOptions = fixed?.ratioOptions ?? buildAspectRatioSelectOptions(capabilitySnapshot, settings.quality)
   const countSelectOptions = buildCountSelectOptions(capabilitySnapshot)
-  const qualitySelectOptions = buildQualitySelectOptions(capabilitySnapshot, { include3k })
+  const qualitySelectOptions = fixed?.qualityOptions ?? buildQualitySelectOptions(capabilitySnapshot, { include3k })
 
-  function resolveGenerationSettings() {
+  function resolveGenerationSettings(patch?: Partial<GenerationSettingsState>) {
     const o = optionsRef.current
-    const current = o.getGenerationSettings()
+    const current = { ...o.getGenerationSettings(), ...patch }
     const snapshot = parseModelCapability(resolveSelectedRawModel(), { size: current.quality.toUpperCase(), expectedImageCount: current.count, options: { aspectRatio: current.aspectRatio } })
     return coerceGenerationSettings(current, snapshot, { include3k: o.include3k })
   }
 
-  function syncSettingsToModel() {
+  function syncSettingsToModel(patch?: Partial<GenerationSettingsState>) {
     const o = optionsRef.current
     const current = o.getGenerationSettings()
-    const next = resolveGenerationSettings()
+    const next = resolveGenerationSettings(patch)
     if (current.aspectRatio !== next.aspectRatio || current.quality !== next.quality || current.count !== next.count) {
       o.setGenerationSettings(next)
     }
@@ -79,7 +80,7 @@ export function useModelGenerateSettings(options: UseModelGenerateSettingsOption
   /** 原 watch(selectedRawModel)：模型切换后按新 capability 收敛设置（非 immediate，首帧跳过） */
   const syncRef = useRef(syncSettingsToModel)
   syncRef.current = syncSettingsToModel
-  const constraintKey = JSON.stringify([selectedRawModel?.id, selectedRawModel?.capabilityCode, capabilitySnapshot, capabilitySnapshot.aspectRatioFromPixelSize ? settings.quality : null])
+  const constraintKey = JSON.stringify([selectedRawModel?.id, selectedRawModel?.capabilityCode, capabilitySnapshot, fixed ? [settings.aspectRatio, settings.quality] : null])
   const prevRawModelRef = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (prevRawModelRef.current === constraintKey) return

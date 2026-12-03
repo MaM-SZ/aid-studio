@@ -14,7 +14,7 @@ import {
   type PointerEvent as ReactPointerEvent
 } from 'react'
 import { Handle, NodeResizeControl, Position, useReactFlow, useStore, useUpdateNodeInternals, type NodeProps, type ResizeParams } from '@xyflow/react'
-import { ExpandAltOutlined, PlayCircleOutlined, PlusOutlined, WarningOutlined } from '@ant-design/icons'
+import { ExpandAltOutlined, PlayCircleOutlined, WarningOutlined } from '@ant-design/icons'
 import { Tooltip, message } from 'antd'
 import { STUDIO_NODE_META } from '@/config/studioMeta'
 import { useStudioUiStore } from '@/stores/studioUi'
@@ -30,7 +30,8 @@ import {
   dispatchStudioFlowGenerateVideo,
   isStudioFlowStoryboardStillNode
 } from '@/utils/studio/studioFlowStoryboardMedia'
-import { resolveStudioConnectionHandle, STUDIO_CONNECTION_HANDLE_ZONE_PX } from '@/utils/studio/studioConnectionHandle'
+import { resolveStudioConnectionHandle } from '@/utils/studio/studioConnectionHandle'
+import { StudioConnectionHandleGlyph } from './StudioConnectionHandleGlyph'
 import { isStudioConnectionMotionTarget } from '@/utils/studio/studioConnectionTargetMotion'
 import { placeStudioNodeWithoutOverlap, toStudioNodeRect } from '@/utils/studio/studioNodePlacement'
 import {
@@ -388,15 +389,12 @@ function StudioNodeCardComponent({ id, data, selected, isConnectable, positionAb
   }, [cardData.mediaUrl, id, studioMode])
 
   const updateConnectionHandle = useCallback((event: ReactPointerEvent<HTMLElement>) => {
-    const card = cardRef.current
     const shell = shellRef.current
-    if (!card || !shell || event.buttons) return
-    const rect = card.getBoundingClientRect()
+    if (!shell || event.buttons) return
     const hit = resolveStudioConnectionHandle({
       pointerX: event.clientX,
       pointerY: event.clientY,
-      rect,
-      scale: rect.width / card.offsetWidth
+      rect: shell.getBoundingClientRect()
     })
     if (hit?.side === 'left') {
       shell.style.setProperty('--studio-connection-handle-left-x', `${hit.x}px`)
@@ -731,7 +729,7 @@ function StudioNodeCardComponent({ id, data, selected, isConnectable, positionAb
       data-connection-tilt={connectionMotionTarget ? 'true' : undefined}
       data-connection-disabled={connectionDisabledReason ? 'true' : undefined}
       className={`studio-node-shell${showExternalTitle ? ' studio-node-shell--titled' : ''}${scriptNode ? ' studio-node-shell--script' : ''}${frameBreakdownNode || mediaFillNode || materialNode || gridStoryboardNode || imagePendingNode || videoPendingNode || imageHdConfigNode || imageMattingPendingNode || videoHdConfigNode || videoOperationResultNode || videoClipDraftNode || mediaDerivationNode || mediaPlaceholderShell ? ' studio-node-shell--image' : ''}${imageEditSession ? ' is-image-editing' : ''}${videoEditSession ? ' is-video-editing' : ''}${selected ? ' is-selected' : ''}`}
-      style={{ width: dimensions.width, height: dimensions.height, '--studio-connection-handle-zone': `${STUDIO_CONNECTION_HANDLE_ZONE_PX}px` } as CSSProperties}
+      style={{ width: dimensions.width, height: dimensions.height } as CSSProperties}
       onPointerMove={updateConnectionHandle}
       onPointerLeave={clearConnectionHandle}
     >
@@ -820,7 +818,7 @@ function StudioNodeCardComponent({ id, data, selected, isConnectable, positionAb
             collapsed={galleryCollapsed}
             canEdit={Boolean(canvasRuntime?.canEdit)}
             selectingResultId={selectingGalleryResultId}
-            onCollapse={() => { setCollapsedGalleryTaskId(cardData.canvasCurrentTaskId ?? null); selectNodes([id]) }}
+            onCollapse={() => setCollapsedGalleryTaskId(cardData.canvasCurrentTaskId ?? null)}
             onExpand={() => setCollapsedGalleryTaskId(null)}
             onSelect={() => selectNodes([id])}
             onSelectMain={(resultId) => { void selectGalleryMain(resultId) }}
@@ -984,7 +982,7 @@ function StudioNodeCardComponent({ id, data, selected, isConnectable, positionAb
           if (!materialNode || !cardData.canvasTransient) openConnectedNodeMenu('source', event)
         }}
       >
-        <span><PlusOutlined /></span>
+        <StudioConnectionHandleGlyph />
       </Handle>
       {!materialNode ? <Handle
         type="target"
@@ -998,7 +996,7 @@ function StudioNodeCardComponent({ id, data, selected, isConnectable, positionAb
         aria-label={manualInputAllowed ? '从左侧添加上游节点' : '音频节点不接收连线'}
         onClick={(event) => openConnectedNodeMenu('target', event)}
       >
-        <span><PlusOutlined /></span>
+        <StudioConnectionHandleGlyph />
       </Handle> : null}
       {invalidReferences > 0 && <span className="studio-node-reference-error" role="img"
         aria-label={`${invalidReferences} 张连线参考图需要调整`}>!</span>}

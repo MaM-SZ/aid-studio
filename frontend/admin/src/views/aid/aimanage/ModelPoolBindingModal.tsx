@@ -69,7 +69,7 @@ export default function ModelPoolBindingModal({ open, mode, models, snapshot, su
       if (!pool.configurationValid) unavailableReason = '模型池配置异常，请先在模型池页面修复';
       else if (mode === 'bind' && (selectedTypes.size !== 1 || !selectedTypes.has(pool.modelType))) unavailableReason = '模型大类不一致';
       else if (mode === 'unbind' && selectedBindingCount === 0) unavailableReason = '所选模型均未绑定';
-      else if (mode === 'unbind' && pool.status === '0' && pool.modelIds.every((id) => modelIdSet.has(id))) unavailableReason = '启用模型池不能移除全部模型';
+      else if (mode === 'unbind' && pool.status === '0' && selectedBindingCount === (pool.modelCount ?? pool.modelIds.length)) unavailableReason = '启用模型池不能移除全部模型';
       return { ...pool, selectedBindingCount, unavailableReason };
     })
     .filter((pool) => mode === 'bind' || pool.selectedBindingCount > 0),
@@ -158,7 +158,7 @@ export default function ModelPoolBindingModal({ open, mode, models, snapshot, su
         return <Tag>尚未绑定</Tag>;
       }
     },
-    { title: '池内模型', dataIndex: 'modelIds', width: 90, render: (ids: number[]) => `${ids.length} 个` },
+    { title: '池内模型', width: 90, render: (_, row) => `${row.modelCount ?? row.modelIds.length} 个` },
     {
       title: '可操作性', key: 'availability', width: 220,
       render: (_: unknown, row: PoolRow) => row.unavailableReason

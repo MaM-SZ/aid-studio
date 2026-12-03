@@ -378,7 +378,11 @@ public final class BillingInputExtractor {
         String protocol = modelConfig == null ? null : modelConfig.getProtocol();
         // 腾讯云数据万象按已核验的素材时长计费。人声分离可处理近 45 分钟，
         // 人像分割也不能因为生成视频的 300 秒保护值而少预冻结或少结算。
-        int durationCap = "tencent-ci-async-media".equals(protocol)
+        boolean relayEnhance = com.aid.relay.OfficialRelayVideoClient.PROTOCOL.equals(protocol)
+                && "video_enhance".equals(request.getCapabilityCode())
+                && request.getResolvedReferenceVideos() != null && request.getResolvedReferenceVideos().size() == 1
+                && request.getResolvedReferenceVideos().get(0).getDurationMs() != null;
+        int durationCap = "tencent-ci-async-media".equals(protocol) || relayEnhance
                 ? Integer.MAX_VALUE
                 : "wavespeed:depth-anything-video".equals(protocol)
                     ? 600 : VIDEO_DURATION_HARD_CAP_SECONDS;
@@ -394,7 +398,7 @@ public final class BillingInputExtractor {
             resolution = extractFromOptions(request.getOptions(), "size");
         }
         if (CharSequenceUtil.isBlank(resolution) && modelConfig != null
-                && "topaz:video-express".equals(modelConfig.getProtocol())) {
+                && ("topaz:video-express".equals(modelConfig.getProtocol()) || relayEnhance)) {
             resolution = extractFromOptions(request.getOptions(), "targetResolution");
         }
         if (CharSequenceUtil.isNotBlank(resolution)) {
@@ -623,10 +627,26 @@ public final class BillingInputExtractor {
      * 从文本生成请求提取计费参数。
      */
     public static BillingInput fromTextRequest(MediaTextGenerateRequest request) {
+        return fromTextRequest(request, null);
+    }
+
+    public static BillingInput fromTextRequest(MediaTextGenerateRequest request, AiModelConfigVo modelConfig) {
         Map<String, Object> params = new HashMap<>();
         int inputChars = TextTokenEstimator.saturatedCharacterCount(request);
         int conservativeInputTokens = TextTokenEstimator.estimateRequestConservative(request);
         int balancedInputTokens = TextTokenEstimator.estimateRequestBalanced(request);
+        int searchLimit = com.aid.media.provider.OpenAiResponsesProtocol.isOfficialRoute(modelConfig)
+                ? com.aid.media.provider.OpenAiResponsesProtocol.webSearchLimit(request.getOptions()) : 0;
+        if (searchLimit > 0) {
+            conservativeInputTokens = Math.max(conservativeInputTokens, 128_000);
+            balancedInputTokens = Math.max(balancedInputTokens, 128_000);
+            params.put("openAiWebSearchLimit", searchLimit);
+        }
+        if (request.getOpenAiPriorContextTokens() != null) {
+            int previous = request.getOpenAiPriorContextTokens();
+            conservativeInputTokens = (int) Math.min((long) previous + conservativeInputTokens, Integer.MAX_VALUE);
+            balancedInputTokens = (int) Math.min((long) previous + balancedInputTokens, Integer.MAX_VALUE);
+        }
         params.put("inputChars", inputChars);
         params.put("inputTokens", conservativeInputTokens);
         params.put("conservativeInputTokens", conservativeInputTokens);
@@ -680,6 +700,10 @@ public final class BillingInputExtractor {
             }
         }
         Map<String, Object> textOptions = request.getOptions();
+        params.put("openAiTier", com.aid.media.provider.OpenAiResponsesProtocol.isOfficialRoute(modelConfig)
+                ? com.aid.media.provider.OpenAiResponsesProtocol.quotedTariff(modelConfig, textOptions)
+                : com.aid.media.provider.OpenAiResponsesProtocol.tariff(request.getModelName(), textOptions));
+        params.put("openAiCacheTtl", com.aid.media.provider.OpenAiResponsesProtocol.cacheTtl(textOptions));
         int legacyImages = textOptions == null ? 0
                 : sizeOfList(textOptions.get("images")) + sizeOfList(textOptions.get("referenceImages"));
         modalityCounts.merge("image", legacyImages, Integer::sum);

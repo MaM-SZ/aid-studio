@@ -1,12 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { StudioCanvasPopoverCloseContext } from './StudioCanvasPopoverContext'
 import { Popover, type PopoverProps } from 'antd'
 import type { TooltipRef } from 'antd/es/tooltip'
 import { registerStudioComposerPopupAlign } from '@/utils/studio/studioComposerPopupAlign'
 import { STUDIO_COMPOSER_POPUP_GAP } from '@/utils/studio/studioComposerPopupContainer'
 import { useStudioComposerPopupLayout } from '@/hooks/studio/useStudioComposerPopupLayout'
+import { StudioOverlayActiveContext, useStudioEscapeLayer } from '@/hooks/studio/useStudioEscapeLayer'
 import './studio-canvas-popover.css'
 
 /** 定位层只管理显隐生命周期，展开动画在内部内容层执行。 */
@@ -30,14 +31,30 @@ export function StudioCanvasPopover({
   classNames,
   ...props
 }: PopoverProps & { nodePlacement?: boolean; surface?: 'container' | 'content' }) {
+  const active = useContext(StudioOverlayActiveContext)
   const popoverRef = useRef<TooltipRef>(null)
   const [uncontrolledOpen, setUncontrolledOpen] = useState(props.defaultOpen ?? false)
-  const visible = props.open ?? uncontrolledOpen
+  const requestedOpen = props.open ?? uncontrolledOpen
+  const visible = active && requestedOpen
   const changeOpen = useCallback((next: boolean) => {
     if (props.open === undefined) setUncontrolledOpen(next)
     onOpenChange?.(next)
   }, [props.open, onOpenChange])
   const close = useCallback(() => changeOpen(false), [changeOpen])
+  const hasClickTrigger = (Array.isArray(props.trigger) ? props.trigger : [props.trigger])
+    .some(trigger => trigger === 'click' || trigger === 'contextMenu' || trigger === 'focus')
+  useStudioEscapeLayer(visible && hasClickTrigger, close, {
+    trigger: () => popoverRef.current?.nativeElement as HTMLElement | undefined
+  })
+  useLayoutEffect(() => {
+    if (!active && requestedOpen) close()
+  }, [active, close, requestedOpen])
+  // React Activity detaches layout effects even when the workspace retains the
+  // conversation. The next reveal starts from a closed transient menu.
+  const closeOnHide = useEffectEvent(() => {
+    if (requestedOpen) close()
+  })
+  useLayoutEffect(() => () => closeOnHide(), [])
   const [contentElement, setContentElement] = useState<HTMLDivElement | null>(null)
   const nodeSide = useStudioComposerPopupLayout(popoverRef, contentElement, visible && nodePlacement)
   const [homeScope, setHomeScope] = useState(false)

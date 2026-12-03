@@ -50,10 +50,14 @@ export function BusinessDefaults({ definition, value, onChange }: { definition?:
     defaults = value ? JSON.parse(value) : {};
     if (!defaults || Array.isArray(defaults) || typeof defaults !== 'object') throw new Error();
   } catch { return <Alert type="error" message="已有默认参数无法读取，请先核对配置来源" />; }
+  const protocolBinding = defaults._protocolBinding as string | undefined;
+  delete defaults._protocolBinding;
+  const mergeProtocol = (next: Record<string, unknown>) =>
+    protocolBinding ? { ...next, _protocolBinding: protocolBinding } : next;
   const defaultFields = (definition.parameters || []).filter((field) => !field.materialRole);
   return <>{defaultFields.length !== (definition.parameters || []).length && <Alert type="info" showIcon style={{ marginBottom: 12 }} message="原图等素材由每次调用提供，这里只配置可复用的默认参数" />}
     <ModelParameterPreview showMaterialStatistics={false} fields={defaultFields} rules={definition.rules || []} value={defaults}
-    onChange={(next) => onChange(JSON.stringify(next))} /><Button onClick={() => onChange(null)}>恢复使用模型默认值</Button></>;
+    onChange={(next) => onChange(JSON.stringify(mergeProtocol(next)))} /><Button onClick={() => onChange(protocolBinding ? JSON.stringify(mergeProtocol({})) : null)}>恢复使用模型默认值</Button></>;
 }
 const loadFunctions = (): Promise<FunctionOption[]> => sharedReadRequest('/aid/funcconfig/list', { pageNum: 1, pageSize: 1000 })
   .then((result) => result.rows || result.data || []);

@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class UserGenerationController {
     private static final long SSE_TIMEOUT_MILLIS = 15L * 60L * 1000L;
     private final IGenericGenerationFacade generationFacade;
+    private final com.aid.media.service.IMediaGenerationService mediaGenerationService;
 
     @PostMapping(value = "/text", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "通用文本生成", description = "非流式创建统一文本媒体任务并返回任务状态；可选关联画布节点，多模态内容仅接受已鉴权资源编号。")
@@ -126,6 +127,14 @@ public class UserGenerationController {
     public AjaxResult task(@Valid @RequestBody GenerationRequests.TaskStatusQuery request) {
         return AjaxResult.success(generationFacade.task(request.getTaskId(),
                 GenerationInvocationContext.user(SecurityUtils.getUserId())));
+    }
+
+    @PostMapping("/text/cancel")
+    @Operation(summary = "取消本人文本生成任务", description = "已受理的 OpenAI 异步任务由供应商确认终态，计费沿用媒体任务收口。")
+    public AjaxResult cancelText(@Valid @RequestBody GenerationRequests.TaskStatusQuery request) {
+        Long userId = SecurityUtils.getUserId();
+        mediaGenerationService.cancelTextTask(request.getTaskId(), userId);
+        return AjaxResult.success(generationFacade.task(request.getTaskId(), GenerationInvocationContext.user(userId)));
     }
 
     private static final class EmitterSink implements GenerationStreamSink {

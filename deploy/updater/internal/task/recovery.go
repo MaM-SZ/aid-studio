@@ -58,6 +58,10 @@ func writeJSONAtomic(path string, value any) error {
 	if err != nil {
 		return err
 	}
+	return writeBytesAtomic(path, raw, 0o600)
+}
+
+func writeBytesAtomic(path string, raw []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -68,6 +72,10 @@ func writeJSONAtomic(path string, value any) error {
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
+	if err := tmp.Chmod(mode); err != nil {
+		tmp.Close()
+		return err
+	}
 	if _, err := tmp.Write(raw); err != nil {
 		tmp.Close()
 		return err

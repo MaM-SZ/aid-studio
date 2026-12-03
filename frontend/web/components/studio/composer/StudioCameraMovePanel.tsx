@@ -22,8 +22,11 @@ const cameraTabs: readonly { value: StudioCameraMarkKind; label: string }[] = [
 
 function CameraOptionPreview({ item }: { item: SettingSelectOption }) {
   const rawUrl = String(item.image ?? '').trim()
+  const placeholder = (text: string) => (
+    <i><StudioChromeIcon name="cameraShot" size="1em" fallback={<VideoCameraOutlined />} /><small>{text}</small></i>
+  )
   return <StudioDictionaryPreview key={rawUrl} url={rawUrl} label={`${item.value}预览`}
-    fallback={<i><StudioChromeIcon name="cameraShot" size="1em" fallback={<VideoCameraOutlined />} /><small>暂无预览</small></i>} />
+    fallback={placeholder('暂无预览')} errorFallback={placeholder('预览加载失败')} />
 }
 
 export function StudioCameraMovePanel({ imageOnly = false }: { imageOnly?: boolean }) {

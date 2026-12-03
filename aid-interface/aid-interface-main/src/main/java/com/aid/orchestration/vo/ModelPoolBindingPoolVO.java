@@ -21,4 +21,5 @@ public class ModelPoolBindingPoolVO
     private boolean configurationValid;
     private int staleModelCount;
     private List<Long> modelIds;
+    private int modelCount;
 }

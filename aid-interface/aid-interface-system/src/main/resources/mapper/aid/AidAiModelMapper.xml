@@ -4,6 +4,67 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.aid.aid.mapper.AidAiModelMapper">
 
-    <!-- MyBatis Plus 基本CRUD已内置，此处保留基本格式，如需自定义SQL可在此添加 -->
+    <!-- 管理筛选仅返回本页 ID。能力子表只读取当前供应商，价格与完整定义由当前页批量读取。 -->
+    <select id="selectManagementIds" resultType="long">
+        SELECT m.id FROM aid_ai_model m
+        <if test="input != null and input != ''">
+          LEFT JOIN (
+            SELECT c.model_id, BIT_OR(CASE
+              WHEN c.generate_mode IN ('text_to_video','text_to_image') THEN 1
+              WHEN c.generate_mode IN ('image_to_video','last_frame_to_video','start_end_to_video')
+                OR (owner.model_type='image' AND LEFT(c.generate_mode,6)='image_') THEN 2
+              WHEN c.generate_mode IN ('video_edit','video_extend','video_enhance','feature_video','video_to_video','lip_sync') THEN 4
+              WHEN owner.model_type='video' THEN 8 ELSE 0 END) AS inputs
+            FROM aid_ai_model owner JOIN aid_ai_model_capability c ON c.model_id=owner.id
+            WHERE owner.provider_id=#{providerId} AND owner.del_flag='0' AND owner.model_type IN ('image','video')
+              AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(c.definition_json,'$.enabled')),'true') IN ('1','true')
+              AND EXISTS (SELECT 1 FROM aid_ai_model_protocol_binding r WHERE r.model_id=c.model_id
+                AND r.capability_code=c.capability_code AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(r.definition_json,'$.enabled')),'true') IN ('1','true'))
+            GROUP BY c.model_id
+          ) caps ON caps.model_id=m.id
+        </if>
+        WHERE m.provider_id=#{providerId} AND m.del_flag='0'
+        <if test="type != null and type != ''">AND m.model_type=#{type}</if>
+        <if test="mode != null and mode != ''">AND m.generate_mode=#{mode}</if>
+        <if test="keyword != null and keyword != ''">
+          AND (LOCATE(LOWER(#{keyword}),LOWER(m.model_name))>0 OR LOCATE(LOWER(#{keyword}),LOWER(m.model_code))>0
+            OR LOCATE(LOWER(#{keyword}),LOWER(m.real_model_code))>0)
+        </if>
+        <if test="pool != null and pool != ''">
+          AND <if test="pool == 'unbound'">NOT</if> EXISTS (
+            SELECT 1 FROM aid_ai_model_func_config p WHERE p.del_flag='0' AND p.model_type=m.model_type
+            <if test="pool != 'unbound'">AND p.id=#{pool}</if>
+            AND (JSON_CONTAINS(IF(JSON_VALID(p.model_ids),p.model_ids,'[]'),CAST(m.id AS CHAR))
+               OR JSON_CONTAINS(IF(JSON_VALID(p.model_ids),p.model_ids,'[]'),JSON_QUOTE(CAST(m.id AS CHAR))))
+          )
+        </if>
+        <if test="input != null and input != ''">
+          AND #{input}=CASE
+            WHEN caps.inputs>0 THEN CASE caps.inputs WHEN 1 THEN 'text_only' WHEN 2 THEN 'image_required'
+                 WHEN 3 THEN 'image_optional' WHEN 4 THEN 'video_required' ELSE 'by_capability' END
+            WHEN m.model_type='text' AND m.supports_image_input=1 THEN 'image_optional'
+            WHEN m.model_type NOT IN ('video','image') THEN 'text_only'
+            WHEN m.model_type='image' THEN CASE
+              WHEN m.supports_image_input=0 OR JSON_EXTRACT(m.capability_json,'$.maxReferenceImages')=0 THEN 'text_only'
+              WHEN JSON_EXTRACT(m.capability_json,'$.minReferenceImages')>=1 THEN 'image_required'
+              WHEN JSON_CONTAINS_PATH(m.capability_json,'all','$.sceneRules.textToImage','$.sceneRules.imageToImage') THEN 'image_optional'
+              WHEN JSON_CONTAINS_PATH(m.capability_json,'one','$.sceneRules.imageToImage') THEN 'image_required'
+              WHEN JSON_CONTAINS_PATH(m.capability_json,'one','$.sceneRules.textToImage') THEN 'text_only'
+              WHEN m.generate_mode='text_to_image' THEN IF(m.supports_image_input=1,'image_optional','text_only')
+              WHEN COALESCE(m.generate_mode,'')='' THEN 'image_optional' ELSE 'image_required' END
+            WHEN JSON_CONTAINS_PATH(m.capability_json,'one','$.sceneRules.videoToVideo') THEN
+              IF(JSON_CONTAINS_PATH(m.capability_json,'one','$.sceneRules.textToVideo','$.sceneRules.imageToVideo',
+                 '$.sceneRules.startEndToVideo','$.sceneRules.referenceToVideo','$.sceneRules.multiFrame'),'by_capability','video_required')
+            WHEN COALESCE(JSON_LENGTH(JSON_EXTRACT(m.capability_json,'$.sceneRules')),0)=0 AND m.generate_mode='video_to_video' THEN 'video_required'
+            WHEN JSON_EXTRACT(m.capability_json,'$.minReferenceImages')>=1 THEN 'image_required'
+            WHEN JSON_CONTAINS_PATH(m.capability_json,'one','$.sceneRules.imageToVideo','$.sceneRules.startEndToVideo','$.sceneRules.referenceToVideo','$.sceneRules.multiFrame')
+              THEN IF(JSON_CONTAINS_PATH(m.capability_json,'one','$.sceneRules.textToVideo'),'image_optional','image_required')
+            WHEN JSON_CONTAINS_PATH(m.capability_json,'one','$.sceneRules.textToVideo') OR m.generate_mode='text_to_video' THEN 'text_only'
+            WHEN m.generate_mode='reference_to_video' AND JSON_EXTRACT(m.capability_json,'$.minReferenceImages')=0
+              AND (JSON_EXTRACT(m.capability_json,'$.supportsReferenceAudio')=true OR JSON_EXTRACT(m.capability_json,'$.supportsVideoInput')=true) THEN 'image_optional'
+            WHEN COALESCE(m.generate_mode,'')='' THEN 'image_optional' ELSE 'image_required' END
+        </if>
+        ORDER BY m.priority DESC,m.id
+    </select>
 
 </mapper>

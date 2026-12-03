@@ -23,8 +23,8 @@ public class DmcH3VideoReferenceStrategy extends AbstractVideoReferenceStrategy 
 
     @Override
     public boolean supportsModelConfig(AiModelConfigVo model) {
-        return model != null && DmcH3VideoRequestBuilder.PROTOCOL.equalsIgnoreCase(
-                StrUtil.trim(model.getProtocol()));
+        return model != null && (com.aid.relay.OfficialRelayVideoClient.isH3(model) || DmcH3VideoRequestBuilder.PROTOCOL.equalsIgnoreCase(
+                StrUtil.trim(model.getProtocol())));
     }
 
     @Override

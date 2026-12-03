@@ -27,6 +27,9 @@ public class UpgradeStatusVo {
     /** 当前版本是否低于最低直升版本（true 时页面应引导先升中间版本） */
     private boolean belowMinimumVersion;
 
+    /** 此安装到目标版本间累积变更的组件，空值代表兼容的完整升级。 */
+    private List<String> updateComponents;
+
     /** 更新日志 */
     private String releaseNotes;
 

@@ -22,6 +22,7 @@ import com.aid.aid.domain.dto.AidAiProviderStatusRequest;
 import com.aid.aid.controller.support.AiConfigJsonValidator;
 import com.aid.aid.service.IAidAiProviderService;
 import com.aid.media.service.ConcurrencyConfigValidator;
+import com.aid.model.definition.ModelManagementQueryService;
 import com.aid.common.utils.poi.ExcelUtil;
 import com.aid.common.core.page.TableDataInfo;
 import lombok.extern.slf4j.Slf4j;
@@ -36,8 +37,20 @@ import lombok.extern.slf4j.Slf4j;
 @RequestMapping("/aid/aidprovider")
 public class AidAiProviderController extends BaseController
 {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.aid.relay.OfficialRelayService officialRelay;
     @Autowired
     private IAidAiProviderService aidAiProviderService;
+
+    @Autowired
+    private ModelManagementQueryService modelManagement;
+
+    @PreAuthorize("@ss.hasPermi('aid:aidprovider:list')")
+    @GetMapping("/management-summary")
+    public AjaxResult managementSummary()
+    {
+        return success(modelManagement.providers());
+    }
 
     /** 并发上限层级校验器（全局 ≥ 供应商 ≥ 模型） */
     @Autowired
@@ -87,6 +100,8 @@ public class AidAiProviderController extends BaseController
     @PostMapping
     public AjaxResult add(@RequestBody AidAiProvider aidAiProvider)
     {
+        if (aidAiProvider != null && com.aid.relay.OfficialRelayService.CODE.equals(aidAiProvider.getProviderCode()))
+            throw new com.aid.common.exception.ServiceException("视觉AID官方中转编码由系统保留");
         // 写入前统一校验所有 JSON 列（schedule_strategy_json / extra_*），
         // 避免 UUID / 普通字符串误填到 JSON 字段污染 resolveStrategy 等下游链路
         AiConfigJsonValidator.validate(aidAiProvider);
@@ -108,13 +123,20 @@ public class AidAiProviderController extends BaseController
     @PutMapping
     public AjaxResult edit(@RequestBody AidAiProvider aidAiProvider)
     {
+        AidAiProvider old = aidAiProvider == null || aidAiProvider.getId() == null ? null
+                : aidAiProviderService.selectAidAiProviderById(aidAiProvider.getId());
+        if (old != null && com.aid.relay.OfficialRelayService.CODE.equals(old.getProviderCode())) {
+            AiConfigJsonValidator.validate(aidAiProvider);
+            concurrencyConfigValidator.validateProviderSave(aidAiProvider);
+            return toAjax(officialRelay.updateProviderSettings(old, aidAiProvider, getUsername()));
+        }
+        if (aidAiProvider != null && com.aid.relay.OfficialRelayService.CODE.equals(aidAiProvider.getProviderCode()))
+            throw new com.aid.common.exception.ServiceException("视觉AID官方中转编码由系统保留");
         // 写入前统一校验所有 JSON 列，避免脏数据污染 DB
         AiConfigJsonValidator.validate(aidAiProvider);
         // 并发上限层级校验：不得超过全局上限，也不得小于其下模型已配上限
         concurrencyConfigValidator.validateProviderSave(aidAiProvider);
-        if (aidAiProvider != null && aidAiProvider.getId() != null) {
-            AidAiProvider old = aidAiProviderService.selectAidAiProviderById(aidAiProvider.getId());
-            if (old != null) {
+        if (old != null) {
                 boolean apiKeyChanged = aidAiProvider.getApiKey() != null
                         && !aidAiProvider.getApiKey().isEmpty()
                         && !aidAiProvider.getApiKey().equals(old.getApiKey());
@@ -128,7 +150,6 @@ public class AidAiProviderController extends BaseController
                         getUsername(), old.getId(), old.getProviderCode(),
                         baseUrlChanged, old.getBaseUrl(), aidAiProvider.getBaseUrl(),
                         apiKeyChanged, apiSecretChanged);
-            }
         }
         return toAjax(aidAiProviderService.updateAidAiProvider(aidAiProvider));
     }
@@ -159,6 +180,13 @@ public class AidAiProviderController extends BaseController
     {
         log.warn("[AUDIT-PROVIDER] 删除 provider, operator={}, ids={}",
                 getUsername(), java.util.Arrays.toString(ids));
+        for (Long id : ids) rejectReservedProvider(id);
         return toAjax(aidAiProviderService.deleteAidAiProviderByIds(ids));
+    }
+    private void rejectReservedProvider(Long id) {
+        if (id == null) return;
+        AidAiProvider provider = aidAiProviderService.selectAidAiProviderById(id);
+        if (provider != null && com.aid.relay.OfficialRelayService.CODE.equals(provider.getProviderCode()))
+            throw new com.aid.common.exception.ServiceException("请使用视觉AID官方中转设置");
     }
 }

@@ -26,18 +26,28 @@ public interface AidMediaTaskMapper extends BaseMapper<AidMediaTask> {
                                                   @Param("limit") Integer limit);
 
     /**
-     * 查询尚未写入供应商理论成本台账的成功任务。使用任务中的不可变 modelId 快照关联供应商，
-     * 供启用模拟余额或把初始时间回溯到过去时渐进补齐历史成本。
+     * 查询新增基准之后尚未写入供应商成本台账的任务。模型归属取任务冻结快照。
      */
-    @Select("SELECT t.id, t.status, t.model_name, t.billing_snapshot_json, t.terminal_time, t.update_time " +
-            "FROM aid_media_task t " +
-            "JOIN aid_ai_model m ON m.id = CAST(JSON_UNQUOTE(JSON_EXTRACT(" +
-            "CASE WHEN JSON_VALID(t.billing_snapshot_json) THEN t.billing_snapshot_json ELSE '{}' END, '$.modelId')) AS UNSIGNED) " +
-            "LEFT JOIN aid_provider_cost_ledger l ON l.task_id = t.id AND l.entry_type = 'COST' " +
-            "WHERE m.provider_id = #{providerId} AND t.status = 'SUCCEEDED' " +
-            "AND COALESCE(t.terminal_time, t.update_time) >= #{initialTime} " +
-            "AND JSON_VALID(t.billing_snapshot_json) = 1 " +
-            "AND l.id IS NULL ORDER BY t.id ASC LIMIT #{limit}")
+    @Select("""
+            SELECT t.id, t.status, t.model_name, t.billing_snapshot_json, t.terminal_time, t.update_time
+            FROM aid_media_task t
+            LEFT JOIN aid_ai_model m ON m.id = CAST(JSON_UNQUOTE(JSON_EXTRACT(
+                CASE WHEN JSON_VALID(t.billing_snapshot_json) THEN t.billing_snapshot_json ELSE '{}' END,
+                '$.modelId')) AS UNSIGNED)
+            LEFT JOIN aid_provider_cost_ledger l ON l.task_id = t.id AND l.entry_type = 'COST'
+            WHERE t.status IN ('SUCCEEDED', 'FAILED') AND t.update_time > #{initialTime}
+              AND COALESCE(t.terminal_time, t.update_time) > #{initialTime}
+              AND JSON_VALID(t.billing_snapshot_json) = 1 AND l.id IS NULL
+              AND COALESCE(
+                  CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(
+                      CASE WHEN JSON_VALID(t.provider_route_snapshot_json) THEN t.provider_route_snapshot_json ELSE '{}' END,
+                      '$.officialRelayProviderId')), 'null') AS UNSIGNED),
+                  CAST(NULLIF(JSON_UNQUOTE(JSON_EXTRACT(
+                      CASE WHEN JSON_VALID(t.provider_route_snapshot_json) THEN t.provider_route_snapshot_json ELSE '{}' END,
+                      '$.providerId')), 'null') AS UNSIGNED), m.provider_id
+              ) = #{providerId}
+            ORDER BY t.update_time ASC, t.id ASC LIMIT #{limit}
+            """)
     List<AidMediaTask> selectUnledgeredProviderCosts(@Param("providerId") Long providerId,
                                                      @Param("initialTime") Date initialTime,
                                                      @Param("limit") Integer limit);

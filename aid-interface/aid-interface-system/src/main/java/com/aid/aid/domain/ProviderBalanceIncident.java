@@ -1,10 +1,13 @@
 package com.aid.aid.domain;
 
 import com.aid.common.core.domain.BaseEntity;
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -20,6 +23,9 @@ public class ProviderBalanceIncident extends BaseEntity {
     private Long id;
     private Long providerId;
     private String severity;
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    @JsonIgnore
+    private Long notificationRound;
     private String status;
     private String triggerSource;
     private BigDecimal balance;

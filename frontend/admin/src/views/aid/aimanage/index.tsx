@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, message } from 'antd';
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Empty, Modal, Spin, message } from 'antd';
 import { confirmModelPoolRemoval } from '../funcconfig/confirmModelPoolRemoval';
 import {
-  listProvider, getProvider, addProvider, updateProvider, updateProviderStatus, delProvider,
-  listModel, getModel, addModel, updateModel, getModelPoolBindings, bindModelsToPools, unbindModelsFromPools,
+  getProvider, addProvider, updateProvider, updateProviderStatus, delProvider,
+  listManagementProviders, listManagementModels, listManagementPools,
+  getModel, addModel, updateModel, getModelPoolBindings, bindModelsToPools, unbindModelsFromPools,
   listModelReferences,
-  type ModelPoolBindingSnapshot, type ModelPoolCapabilitySelection
+  type ModelPoolBindingSnapshot, type ModelPoolCapabilitySelection, type ManagementModelQuery
 } from '@/api/aid/aimanage';
 import {
   getModelRetirementImpact,
@@ -13,43 +14,67 @@ import {
   type OrchestrationImpact
 } from '@/api/aid/orchestration';
 import ProviderPanel from './ProviderPanel';
-import ModelTable from './ModelTable';
-import { compareProviders } from './providerCategory';
+import OfficialRelayTable, { type RelayRow } from './OfficialRelayTable';
+import { compareProviders, isOfficialRelay } from './providerCategory';
 import { isTokenDanceProvider } from './recommendedProvider';
-import TokenDanceAccountModal from './TokenDanceAccountModal';
-import TokenDanceCatalogModal from './TokenDanceCatalogModal';
-import ProviderDialog from './ProviderDialog';
-import ModelDialog from './ModelDialog';
-import RealModelOverviewDrawer from './RealModelOverviewDrawer';
-import ModelPoolBindingModal, { type ModelPoolBindingMode } from './ModelPoolBindingModal';
+import type { ModelPoolBindingMode } from './ModelPoolBindingModal';
+import { invalidateManagementListing, useManagementListing } from './useManagementListing';
 import RetirementModal from '@/views/aid/orchestration/RetirementModal';
 import { ReferenceDetailsModal, showReferenceConflict, type ApiErrorDetails } from '@/utils/apiErrorDetails';
 import type { Model, Provider } from './types';
 import './style.less';
 
-const EMPTY_POOL_SNAPSHOT: ModelPoolBindingSnapshot = { pools: [], models: [] };
+const TokenDanceAccountModal = lazy(() => import('./TokenDanceAccountModal'));
+const TokenDanceCatalogModal = lazy(() => import('./TokenDanceCatalogModal'));
+const ProviderDialog = lazy(() => import('./ProviderDialog'));
+const ModelDialog = lazy(() => import('./ModelDialog'));
+const ModelPoolBindingModal = lazy(() => import('./ModelPoolBindingModal'));
+const RealModelOverviewDrawer = lazy(() => import('./RealModelOverviewDrawer'));
+const ModelTable = lazy(() => import('./ModelTable'));
 
-/**
- * AI 管理主页：服务商与模型列表
- *
- * v2.39.x 要点：
- *   （旧版本把穿梭面板定义在函数体内，每次勾选音色都导致面板里搜索框/滚动位置被重置）
- */
+const EMPTY_PROVIDERS: (Provider & { modelCount: number })[] = [];
+const EMPTY_MODELS: Model[] = [];
+const EMPTY_QUERY: ManagementModelQuery = { modelType: null, generateMode: null, inputRequirement: null, poolId: null, keyword: '' };
+const PAGE_SIZE = 20;
+
 export default function AimanagePage() {
-  const [providerList, setProviderList] = useState<Provider[]>([]);
-  const [providerLoading, setProviderLoading] = useState(true);
-  const [activeProvider, setActiveProvider] = useState<Provider | null>(null);
-  const [allModels, setAllModels] = useState<Model[]>([]);
-  const [poolSnapshot, setPoolSnapshot] = useState<ModelPoolBindingSnapshot>(EMPTY_POOL_SNAPSHOT);
-  const [poolSnapshotReady, setPoolSnapshotReady] = useState(false);
-  const [selectedModelIds, setSelectedModelIds] = useState<number[]>([]);
-  const [poolBindingMode, setPoolBindingMode] = useState<ModelPoolBindingMode | null>(null);
+  const [selectedProviderId, setSelectedProviderId] = useState<number>();
+  const [relayReturn, setRelayReturn] = useState<Provider | null>(null);
+  const [relayRevision, setRelayRevision] = useState(0);
+  const [providerRevision, setProviderRevision] = useState(0);
+  const [modelRevision, setModelRevision] = useState(0);
+  const [modelPage, setModelPage] = useState(1);
+  const [modelQuery, setModelQuery] = useState<ManagementModelQuery>(EMPTY_QUERY);
+  const [keyword, setKeyword] = useState('');
+  const [loadPoolOptions, setLoadPoolOptions] = useState(false);
+  const [selection, setSelection] = useState<Model[]>([]);
+  const selectedModelIds = selection.flatMap(model => model.id == null ? [] : [model.id]);
+  const [binding, setBinding] = useState<{ mode: ModelPoolBindingMode; snapshot: ModelPoolBindingSnapshot; models: Model[] }>();
+  const [poolBindingLoading, setPoolBindingLoading] = useState(false);
   const [poolBindingSubmitting, setPoolBindingSubmitting] = useState(false);
   const poolBindingSubmitRef = useRef<Promise<void> | null>(null);
+  const bindingRequest = useRef<object>();
   const [tokenDanceAction, setTokenDanceAction] = useState<'account' | 'catalog' | null>(null);
-  const tokenDanceProvider = providerList.find(isTokenDanceProvider) || null;
-  const providerLoadRef = useRef<Promise<void> | null>(null);
-  const [modelQuery, setModelQuery] = useState<any>({ modelType: null, generateMode: null, inputRequirement: null, poolId: null, keyword: '' });
+  const providerRequest = useManagementListing('providers', async () => (await listManagementProviders()).data ?? [], providerRevision);
+  const providerList = useMemo(() => [...(providerRequest.data ?? EMPTY_PROVIDERS)].sort(compareProviders), [providerRequest.data]);
+  const providerLoading = providerRequest.loading;
+  const relayProvider = providerList.find(isOfficialRelay);
+  const activeProvider = providerList.find(provider => provider.id === selectedProviderId)
+    ?? relayProvider ?? providerList.find(provider => provider.status === '0') ?? providerList[0] ?? null;
+  const showingRelay = isOfficialRelay(activeProvider);
+  const tokenDanceProvider = providerList.find(isTokenDanceProvider) ?? null;
+  const modelCounts = useMemo(() => Object.fromEntries(providerList.map(provider =>
+    [provider.id, provider.modelCount])), [providerList]);
+  const providerId = activeProvider?.id;
+  const modelKey = providerId != null && !showingRelay
+    ? `models:${providerId}:${modelPage}:${JSON.stringify(modelQuery)}` : null;
+  const modelRequest = useManagementListing(modelKey, async () =>
+    (await listManagementModels(providerId!, modelPage, modelQuery)).data!, modelRevision);
+  const modelList = modelRequest.data?.rows ?? EMPTY_MODELS;
+  const modelTotal = modelRequest.data?.total ?? 0;
+  const pageModelIds = modelList.flatMap(model => model.id == null ? [] : [model.id]);
+  const poolKey = modelKey && (pageModelIds.length || loadPoolOptions) ? 'pools:' + pageModelIds.join(',') : null;
+  const poolRequest = useManagementListing(poolKey, async () => (await listManagementPools(pageModelIds)).data!, modelRevision);
   const [providerDlg, setProviderDlg] = useState<{ open: boolean; title: string; data?: any }>({ open: false, title: '' });
   const [modelDlg, setModelDlg] = useState<{ open: boolean; title: string; data?: any }>({ open: false, title: '' });
   const [retireState, setRetireState] = useState<{
@@ -64,94 +89,60 @@ export default function AimanagePage() {
     loading: boolean; details?: ApiErrorDetails;
   }>({ open: false, page: 1, pageSize: 20, loading: false });
 
-  const modelCounts = useMemo(() => {
-    const map: Record<number, number> = {};
-    allModels.forEach((m) => { map[m.providerId!] = (map[m.providerId!] || 0) + 1; });
-    return map;
-  }, [allModels]);
+  useEffect(() => {
+    const term = keyword.trim();
+    if (term === modelQuery.keyword) return;
+    const timer = setTimeout(() => {
+      setModelQuery(current => ({ ...current, keyword: term }));
+      setModelPage(1);
+      setSelection([]);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [keyword, modelQuery.keyword]);
 
-  const loadProviderSnapshot = useCallback(async () => {
-    setProviderLoading(true);
-    try {
-      const [res, res2, poolRes]: any[] = await Promise.all([
-        listProvider({ pageNum: 1, pageSize: 999 }),
-        listModel({ pageNum: 1, pageSize: 9999 }),
-        getModelPoolBindings().catch(() => null)
-      ]);
-      const list: Provider[] = [...(res.rows || [])].sort(compareProviders);
-      setProviderList(list);
-      setAllModels(res2.rows || []);
-      if (poolRes?.data) {
-        setPoolSnapshot(poolRes.data);
-        setPoolSnapshotReady(true);
-      } else {
-        setPoolSnapshotReady(false);
-      }
-      setActiveProvider((current) => list.find((provider) => provider.id === current?.id)
-        || list.find((provider) => provider.status === '0') || list[0] || null);
-    } finally { setProviderLoading(false); }
-  }, []);
+  useEffect(() => {
+    if (!modelRequest.data) return;
+    const last = Math.max(1, Math.ceil(modelRequest.data.total / PAGE_SIZE));
+    if (modelPage > last) setModelPage(last);
+  }, [modelRequest.data, modelPage]);
 
-  const loadProviders = useCallback((): Promise<void> => {
-    if (providerLoadRef.current) return providerLoadRef.current;
-    const pending = loadProviderSnapshot();
-    providerLoadRef.current = pending;
-    void pending.finally(() => {
-      if (providerLoadRef.current === pending) providerLoadRef.current = null;
-    }).catch(() => undefined);
-    return pending;
-  }, [loadProviderSnapshot]);
-
-  // 写操作完成后的刷新必须晚于旧快照请求；并发刷新仍合并到同一个新请求。
-  const refreshProviders = async () => {
-    const pending = providerLoadRef.current;
-    if (pending) await pending.catch(() => undefined);
-    await loadProviders();
+  const refreshModels = (id?: number) => {
+    invalidateManagementListing(id != null ? `models:${id}:` : 'models:');
+    invalidateManagementListing('pools:');
+    setModelRevision(value => value + 1);
   };
 
-  const modelList = useMemo(() => {
-      let rows = allModels.filter((model) => model.providerId === activeProvider?.id);
-      if (modelQuery.modelType) rows = rows.filter((m) => m.modelType === modelQuery.modelType);
-      if (modelQuery.generateMode) rows = rows.filter((m) => m.generateMode === modelQuery.generateMode);
-      // 输入要求（后端推导标签）：区分纯文本/图片可选/图片必传/视频必传
-      if (modelQuery.inputRequirement) rows = rows.filter((m) => m.inputRequirement === modelQuery.inputRequirement);
-      if (modelQuery.poolId != null) {
-        const membership = new Map(poolSnapshot.models.map((model) => [model.id, model.poolIds]));
-        rows = rows.filter((model) => {
-          const poolIds = membership.get(model.id!) || [];
-          return modelQuery.poolId === 'unbound' ? poolIds.length === 0 : poolIds.includes(Number(modelQuery.poolId));
-        });
-      }
-      if (modelQuery.keyword) {
-        const kw = modelQuery.keyword.toLowerCase();
-        rows = rows.filter((m) => (m.modelCode || '').toLowerCase().includes(kw) || (m.realModelCode || '').toLowerCase().includes(kw) || (m.modelName || '').toLowerCase().includes(kw));
-      }
-      return rows;
-  }, [allModels, activeProvider?.id, modelQuery, poolSnapshot.models]);
+  const refreshProviders = (id?: number) => {
+    invalidateManagementListing('providers');
+    setProviderRevision(value => value + 1);
+    refreshModels(id);
+  };
 
-  const selectedModels = useMemo(
-    () => allModels.filter((model) => model.id != null && selectedModelIds.includes(model.id)),
-    [allModels, selectedModelIds]
-  );
+  const setActiveProvider = (provider: Provider | null) => {
+    setSelectedProviderId(provider?.id);
+    setModelQuery(EMPTY_QUERY);
+    setKeyword('');
+    setModelPage(1);
+    setLoadPoolOptions(false);
+    setSelection([]);
+    bindingRequest.current = undefined;
+    setPoolBindingLoading(false);
+  };
 
-  useEffect(() => { void loadProviders().catch(() => undefined); }, [loadProviders]);
+  const changeQuery = (query: ManagementModelQuery) => {
+    setModelQuery({ ...query, keyword: modelQuery.keyword });
+    setModelPage(1);
+    setSelection([]);
+  };
 
-  useEffect(() => {
-    const existingIds = new Set(allModels.map((model) => model.id).filter((id): id is number => id != null));
-    setSelectedModelIds((ids) => ids.filter((id) => existingIds.has(id)));
-  }, [allModels]);
-
-  useEffect(() => {
-    setSelectedModelIds([]);
-  }, [activeProvider?.id]);
-
-  useEffect(() => {
-    const visibleIds = new Set(modelList.map((model) => model.id).filter((id): id is number => id != null));
-    setSelectedModelIds((ids) => {
-      const next = ids.filter((id) => visibleIds.has(id));
-      return next.length === ids.length ? ids : next;
-    });
-  }, [modelList]);
+  const changeSelection = (ids: number[]) => {
+    const chosen = new Set(ids.map(String));
+    const visible = new Map(modelList.map(model => [String(model.id), model]));
+    setSelection(previous => [
+      ...previous.filter(model => chosen.has(String(model.id)) && !visible.has(String(model.id))),
+      ...modelList.filter(model => chosen.has(String(model.id)))
+    ]);
+  };
 
   const handleAddProvider = () => setProviderDlg({ open: true, title: '新增服务商', data: { status: '0' } });
   const handleEditProvider = async () => {
@@ -169,7 +160,7 @@ export default function AimanagePage() {
         await delProvider(activeProvider.id);
         message.success('删除成功');
         setActiveProvider(null);
-        await refreshProviders();
+        refreshProviders(activeProvider.id);
       }
     });
   };
@@ -177,7 +168,12 @@ export default function AimanagePage() {
     if (values.id) { await updateProvider(values); message.success('修改成功'); }
     else { await addProvider(values); message.success('新增成功'); }
     setProviderDlg({ open: false, title: '' });
-    await refreshProviders();
+    if (isOfficialRelay(activeProvider) && activeProvider?.id === values.id) {
+      setRelayRevision(current => current + 1);
+      refreshProviders();
+    } else {
+      refreshProviders(values.id);
+    }
   };
 
   /** 行内开关直接启停服务商：只提交 id + status，其余字段不动 */
@@ -185,15 +181,34 @@ export default function AimanagePage() {
     const status = enabled ? '0' : '1';
     await updateProviderStatus({ id: p.id, status });
     message.success(enabled ? `已启用【${p.providerName}】` : `已停用【${p.providerName}】`);
-    // 本地同步列表与选中项状态，避免整页刷新造成闪烁
-    setProviderList((prev) => prev.map((it) => (it.id === p.id ? { ...it, status } : it)));
-    if (activeProvider?.id === p.id) setActiveProvider({ ...activeProvider, status });
+    invalidateManagementListing('providers');
+    setProviderRevision(value => value + 1);
   };
 
   const handleEditModel = async (row: Model) => {
     const res: any = await getModel(row.id);
     setModelDlg({ open: true, title: '编辑模型', data: res.data });
   };
+  const handleEditRelayModel = async (row: RelayRow) => {
+    if (!relayProvider || !row.modelId) return;
+    const owner = providerList.find((provider) => String(provider.id) === row.providerId);
+    const res: any = await getModel(row.modelId);
+    if (!owner || String(res.data?.id) !== row.modelId || String(res.data?.providerId) !== row.providerId) {
+      throw new Error('模型归属已变更，请重新读取目录');
+    }
+    setRelayReturn(relayProvider);
+    setActiveProvider(owner);
+    setModelDlg({ open: true, title: '编辑模型', data: res.data });
+  };
+
+  const closeModelDialog = () => {
+    setModelDlg({ open: false, title: '' });
+    if (relayReturn) {
+      setActiveProvider(relayReturn);
+      setRelayReturn(null);
+    }
+  };
+
   const handleAddModel = () => {
     setModelDlg({ open: true, title: '新增模型', data: { providerId: activeProvider?.id, status: '0', billingMode: 'FIXED', priority: 1, billingMultiplier: 1, isFree: false } });
   };
@@ -209,11 +224,8 @@ export default function AimanagePage() {
       }
       await updateModel({ id: row.id, modelCode: current.modelCode,
         status, configVersion: current.configVersion }, true);
-      const refreshedResponse: any = await getModel(row.id);
-      const refreshed: Model = refreshedResponse.data;
       message.success(enabled ? `已启用【${row.modelName}】` : `已停用【${row.modelName}】`);
-      // 权威回读包含服务端递增后的 configVersion，后续更新不得复用旧版本。
-      setAllModels((prev) => prev.map((item) => (item.id === row.id ? { ...item, ...refreshed } : item)));
+      refreshModels(row.providerId);
     } catch (cause: any) {
       if (!showReferenceConflict(cause, '模型仍有有效引用')) message.error(cause?.message || '模型状态更新失败');
     }
@@ -252,38 +264,61 @@ export default function AimanagePage() {
     }
   };
 
-  const handleOpenPoolBinding = (mode: ModelPoolBindingMode) => {
-    if (selectedModels.length === 0) {
+  const handleOpenPoolBinding = async (mode: ModelPoolBindingMode, targetModels = selection) => {
+    if (bindingRequest.current) return;
+    if (targetModels.length === 0) {
       message.warning('请先选择模型');
       return;
     }
-    if (mode === 'bind' && new Set(selectedModels.map((model) => model.modelType)).size > 1) {
+    if (mode === 'bind' && new Set(targetModels.map((model) => model.modelType)).size > 1) {
       message.warning('请先选择同类模型');
       return;
     }
-    setPoolBindingMode(mode);
+    const requested = {};
+    bindingRequest.current = requested;
+    setPoolBindingLoading(true);
+    try {
+      const ids = targetModels.flatMap(model => model.id == null ? [] : [model.id]);
+      const response = await getModelPoolBindings(ids);
+      if (bindingRequest.current === requested && response.data) setBinding({ mode, snapshot: response.data, models: targetModels });
+    } finally {
+      if (bindingRequest.current === requested) {
+        bindingRequest.current = undefined;
+        setPoolBindingLoading(false);
+      }
+    }
+  };
+
+  const handleRelayPoolBinding = async (row: RelayRow, mode: ModelPoolBindingMode) => {
+    if (row.kind !== 'OWN' || !row.modelId || !relayProvider || String(relayProvider.id) !== row.providerId) return;
+    const response = await getModel(row.modelId);
+    const model = response.data as Model | undefined;
+    if (!model || String(model.id) !== row.modelId || String(model.providerId) !== row.providerId) {
+      throw new Error('模型归属已变更，请重新读取目录');
+    }
+    await handleOpenPoolBinding(mode, [model]);
   };
 
   const handlePoolBindingSubmit = (poolIds: number[], capabilitySelections: ModelPoolCapabilitySelection[]) => {
-    if (!poolBindingMode || poolBindingSubmitRef.current) return poolBindingSubmitRef.current || Promise.resolve();
-    const operation = poolBindingMode;
+    if (!binding || poolBindingSubmitRef.current) return poolBindingSubmitRef.current || Promise.resolve();
+    const operation = binding.mode;
+    const bindingModelIds = binding.models.flatMap(model => model.id == null ? [] : [model.id]);
     const task = (async () => {
       setPoolBindingSubmitting(true);
       try {
-        const pendingLoad = providerLoadRef.current;
-        if (pendingLoad) await pendingLoad;
-        const replacements = operation === 'unbind' ? await confirmModelPoolRemoval(selectedModelIds, poolIds) : {};
+        const replacements = operation === 'unbind' ? await confirmModelPoolRemoval(bindingModelIds, poolIds) : {};
         if (!replacements) return;
         const response: any = operation === 'bind'
-          ? await bindModelsToPools(selectedModelIds, poolIds, capabilitySelections)
-          : await unbindModelsFromPools(selectedModelIds, poolIds, replacements);
+          ? await bindModelsToPools(bindingModelIds, poolIds, capabilitySelections)
+          : await unbindModelsFromPools(bindingModelIds, poolIds, replacements);
         const result = response.data;
-        if (result?.snapshot) setPoolSnapshot(result.snapshot);
         message.success(result?.changedRelationCount > 0
           ? `已${operation === 'bind' ? '绑定' : '移出'} ${result.changedRelationCount} 个关系`
           : '当前关系无需变更');
-        setPoolBindingMode(null);
-        setSelectedModelIds([]);
+        setBinding(undefined);
+        setSelection([]);
+        refreshModels(providerId);
+        if (showingRelay) setRelayRevision(current => current + 1);
       } finally {
         setPoolBindingSubmitting(false);
       }
@@ -302,7 +337,8 @@ export default function AimanagePage() {
       await retireModel(retireState.row.id);
       message.success('模型已下线');
       setRetireState({ open: false, loading: false, submitting: false });
-      await refreshProviders();
+      setSelection([]);
+      refreshProviders(retireState.row.providerId);
     } catch (cause: any) {
       if (!showReferenceConflict(cause, '模型仍有有效引用')) message.error(cause?.message || '模型下线失败');
     } finally {
@@ -315,73 +351,98 @@ export default function AimanagePage() {
 
   return (
     <>
-      <TokenDanceAccountModal open={tokenDanceAction === 'account'} provider={tokenDanceProvider} onClose={() => setTokenDanceAction(null)} />
-      <TokenDanceCatalogModal open={tokenDanceAction === 'catalog'} provider={tokenDanceProvider} onClose={() => setTokenDanceAction(null)} onImported={refreshProviders} />
+      <Suspense fallback={null}>
+        {tokenDanceAction === 'account' && <TokenDanceAccountModal open provider={tokenDanceProvider} onClose={() => setTokenDanceAction(null)} />}
+        {tokenDanceAction === 'catalog' && <TokenDanceCatalogModal open provider={tokenDanceProvider} onClose={() => setTokenDanceAction(null)} onImported={async () => refreshProviders(tokenDanceProvider?.id)} />}
+      </Suspense>
       <div className="aimanage">
       <ProviderPanel
         list={providerList}
         loading={providerLoading}
         active={activeProvider}
         modelCounts={modelCounts}
-        onSelect={(p) => { setActiveProvider(p); setModelQuery({ modelType: null, generateMode: null, inputRequirement: null, poolId: null, keyword: '' }); setSelectedModelIds([]); }}
+        onSelect={setActiveProvider}
         onAdd={handleAddProvider}
         onEdit={handleEditProvider}
         onDelete={handleDeleteProvider}
         onToggleStatus={handleToggleProviderStatus}
         onTokenDanceAction={setTokenDanceAction}
-        onProviderChanged={() => { void loadProviders().catch(() => undefined); }}
+        onProviderChanged={() => refreshProviders(providerId)}
       />
-      <ModelTable
+      {relayProvider && (
+        <OfficialRelayTable key={relayProvider.id} provider={relayProvider} visible={showingRelay}
+          onToggle={handleToggleProviderStatus} onEdit={handleEditRelayModel} onEditProvider={handleEditProvider}
+          onRoutingChanged={() => refreshModels()}
+          onOpenPoolBinding={handleRelayPoolBinding} poolBindingLoading={poolBindingLoading} revision={relayRevision} />
+      )}
+      {providerRequest.failed && !activeProvider && <Alert type="error" showIcon message="供应商列表加载失败"
+        action={<Button onClick={() => refreshProviders()}>重试</Button>} />}
+      {!providerLoading && !providerRequest.failed && !activeProvider && <div className="aimanage-content"><Empty description="暂无可见的供应商" /></div>}
+      {activeProvider && !showingRelay && <Suspense fallback={<Spin />}><ModelTable
         provider={activeProvider}
         list={modelList}
-        loading={providerLoading}
-        query={modelQuery}
-        onQueryChange={setModelQuery}
+        loading={modelRequest.loading}
+        failed={modelRequest.failed}
+        onRetry={() => refreshModels(providerId)}
+        page={modelPage}
+        total={modelTotal}
+        pageSize={PAGE_SIZE}
+        onPageChange={setModelPage}
+        query={{ ...modelQuery, keyword }}
+        onQueryChange={changeQuery}
+        onKeywordChange={setKeyword}
         onAdd={handleAddModel}
         onEdit={handleEditModel}
         onDelete={handleDeleteModel}
         onToggleStatus={handleToggleModelStatus}
         onOpenOverview={() => setOverviewOpen(true)}
-        poolSnapshot={poolSnapshot}
-        poolSnapshotReady={poolSnapshotReady}
+        poolListing={poolRequest.data}
+        poolFailed={poolRequest.failed}
+        onOpenPoolOptions={() => setLoadPoolOptions(true)}
+        onRetryPool={() => { invalidateManagementListing('pools:'); setModelRevision(value => value + 1); }}
+        poolBindingLoading={poolBindingLoading}
         selectedModelIds={selectedModelIds}
-        onSelectionChange={setSelectedModelIds}
-        onOpenPoolBinding={handleOpenPoolBinding}
-      />
-      <ModelPoolBindingModal
-        open={poolBindingMode != null}
-        mode={poolBindingMode || 'bind'}
-        models={selectedModels}
-        snapshot={poolSnapshot}
+        onSelectionChange={changeSelection}
+        onOpenPoolBinding={(mode) => { void handleOpenPoolBinding(mode).catch(() => undefined); }}
+        onMigrationComplete={() => refreshProviders()}
+      /></Suspense>}
+      <Suspense fallback={null}>
+      {binding && <ModelPoolBindingModal
+        open
+        mode={binding.mode}
+        models={binding.models}
+        snapshot={binding.snapshot}
         submitting={poolBindingSubmitting}
-        onCancel={() => setPoolBindingMode(null)}
+        onCancel={() => setBinding(undefined)}
         onSubmit={(poolIds, capabilitySelections) => { void handlePoolBindingSubmit(poolIds, capabilitySelections); }}
-      />
-      <ProviderDialog
-        open={providerDlg.open}
+      />}
+      {providerDlg.open && <ProviderDialog
+        open
         title={providerDlg.title}
         data={providerDlg.data}
         onCancel={() => setProviderDlg({ open: false, title: '' })}
         onOk={handleProviderSubmit}
-      />
-      <ModelDialog
-        open={modelDlg.open}
+      />}
+      {modelDlg.open && <ModelDialog
+        open
         title={modelDlg.title}
         provider={activeProvider}
         data={modelDlg.data}
-        onCancel={() => setModelDlg({ open: false, title: '' })}
+        onCancel={closeModelDialog}
         onOk={async (values) => {
           try {
             if (values.id) { await updateModel(values, true); message.success('修改成功'); }
             else { await addModel(values); message.success('新增成功'); }
-            setModelDlg({ open: false, title: '' });
-            await refreshProviders();
+            closeModelDialog();
+            if (showingRelay && !relayReturn) setRelayRevision((revision) => revision + 1);
+            refreshProviders(providerId);
           } catch (cause: any) {
             if (!showReferenceConflict(cause, '模型能力仍有有效引用'))
               message.error(cause?.message || '模型保存失败');
           }
         }}
-      />
+      />}
+      </Suspense>
       <RetirementModal
         open={retireState.open}
         loading={retireState.loading}
@@ -396,11 +457,11 @@ export default function AimanagePage() {
         page={referenceState.page} pageSize={referenceState.pageSize}
         onPage={loadReferencePage}
         onClose={() => setReferenceState({ open: false, page: 1, pageSize: 20, loading: false })} />
-      <RealModelOverviewDrawer
-        open={overviewOpen}
+      <Suspense fallback={null}>{overviewOpen && <RealModelOverviewDrawer
+        open
         onClose={() => setOverviewOpen(false)}
-        onStatusChanged={() => { void refreshProviders().catch(() => undefined); }}
-      />
+        onStatusChanged={() => refreshProviders()}
+      />}</Suspense>
       </div>
     </>
   );

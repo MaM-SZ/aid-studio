@@ -7,6 +7,7 @@ export type StudioComposerPresentation = {
   centered: boolean
   expandOnly?: boolean
   toggleCentered: () => void
+  restore: () => void
   getOverlayContainer: () => HTMLElement | null
 }
 

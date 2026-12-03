@@ -93,18 +93,28 @@ public class ModelFunctionBindingReconciler {
                 if (definition == null || !codes.add(row.getCapabilityCode())) {
                     fail("模型【" + modelLabel(id) + "】在模型池【" + poolLabel(function) + "】的能力不可用或重复");
                 }
-                boolean historicalSelection = existingIds.contains(id) && previous.stream().anyMatch(old ->
-                        Objects.equals(old.getModelId(), id)
-                                && Objects.equals(old.getCapabilityCode(), row.getCapabilityCode()));
+                AidAiBusinessModelBinding previousBinding = existingIds.contains(id) ? previous.stream()
+                        .filter(old -> Objects.equals(old.getModelId(), id)
+                                && Objects.equals(old.getCapabilityCode(), row.getCapabilityCode()))
+                        .findFirst().orElse(null) : null;
                 if (StoryboardVideoPoolCapabilityPolicy.rejects(function.getFuncCode(), definition.getGenerateMode())
-                        && !historicalSelection) {
+                        && previousBinding == null) {
                     fail("多参模型池不能绑定首尾帧能力，请使用首尾帧模型池");
                 }
-                if (row.getDefaultsJson() != null && !row.getDefaultsJson().isBlank())
-                    ModelParameterValidator.validateBusinessDefaults(definition, JSON.parseObject(row.getDefaultsJson()));
+                String retainedRoute = previousBinding == null ? null
+                        : ModelBusinessBindingService.protocolBinding(previousBinding.getDefaultsJson());
+                String requestedRoute = ModelBusinessBindingService.protocolBinding(row.getDefaultsJson());
+                if (requestedRoute != null && !Objects.equals(requestedRoute, retainedRoute)) {
+                    fail("业务池编辑不能修改已有调用协议");
+                }
+                String parameterDefaults = ModelBusinessBindingService.parameterDefaults(row.getDefaultsJson());
+                if (parameterDefaults != null && !parameterDefaults.isBlank())
+                    ModelParameterValidator.validateBusinessDefaults(definition, JSON.parseObject(parameterDefaults));
                 AidAiBusinessModelBinding copy = new AidAiBusinessModelBinding();
                 copy.setModelId(id); copy.setFuncCode(function.getFuncCode()); copy.setCapabilityCode(row.getCapabilityCode());
-                copy.setDefaultCapability(row.getDefaultCapability()); copy.setDefaultsJson(row.getDefaultsJson());
+                copy.setDefaultCapability(row.getDefaultCapability());
+                copy.setDefaultsJson(retainedRoute == null ? parameterDefaults
+                        : ModelBusinessBindingService.withProtocolBinding(parameterDefaults, retainedRoute));
                 copy.setSortOrder(selected.size()); copy.setCreateBy(actor); copy.setCreateTime(DateUtils.getNowDate()); selected.add(copy);
             }
         }

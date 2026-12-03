@@ -75,6 +75,8 @@ type Manifest struct {
 	PackageSHA256    string                 `json:"packageSha256"`
 	Updater          ChannelUpdater         `json:"updater"`
 	RollbackReleases []RollbackRelease      `json:"rollbackReleases"`
+	MinimumVersion   string                 `json:"minimumVersion,omitempty"`
+	ComponentRelease *ComponentRelease      `json:"componentRelease,omitempty"`
 	Beta             *ChannelRelease        `json:"beta"`
 	Signature        Signature              `json:"signature"`
 }
@@ -126,6 +128,11 @@ func FetchContext(ctx context.Context, url string, timeout time.Duration) (*Mani
 	if err != nil {
 		return nil, fmt.Errorf("读取清单失败: %w", err)
 	}
+	return ParseSigned(raw)
+}
+
+// ParseSigned verifies the exact document already downloaded by the CLI.
+func ParseSigned(raw []byte) (*Manifest, error) {
 	if len(raw) > maxManifestBytes {
 		return nil, fmt.Errorf("清单超过大小上限")
 	}
@@ -278,6 +285,17 @@ func (m *Manifest) RollbackPackageMirrors(version, packageURL, sha256 string) ([
 		return nil, false
 	}
 	return matchRollbackList(m.Beta.RollbackReleases, version, packageURL, sha256)
+}
+
+// UpdaterVersionForProduct returns the embedded updater identity for a full build.
+func (m *Manifest) UpdaterVersionForProduct(version string) string {
+	if m.ProductVersion == version {
+		return m.Updater.Version
+	}
+	if m.Beta != nil && m.Beta.ProductVersion == version {
+		return m.Beta.Updater.Version
+	}
+	return ""
 }
 
 // SelectUpdaterForVersion 按任务目标版本选择正式或测试渠道的升级器制品集合。

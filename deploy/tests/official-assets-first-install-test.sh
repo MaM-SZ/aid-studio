@@ -35,12 +35,6 @@ grep -q '官方资源包自动导入失败.*手动导入' "$sandbox/message"
 [[ ! -e "$DATA_ROOT/uploadPath/aid" ]]
 [[ -z "$(find "$DATA_ROOT/uploadPath" -maxdepth 1 -name '.official-assets.*' -print -quit)" ]]
 
-mkdir -p "$DATA_ROOT/uploadPath/aid"
-printf 'keep\n' > "$DATA_ROOT/uploadPath/aid/existing"
-import_official_assets_locally
-[[ "$(wc -l < "$calls")" -eq 1 ]]
-grep -Fxq 'keep' "$DATA_ROOT/uploadPath/aid/existing"
-
 archiveRoot="${OFFICIAL_ASSETS_ARCHIVE%.tar.gz}"
 fixture="$sandbox/fixture/$archiveRoot"
 mkdir -p "$fixture/files/aid/voice"
@@ -69,6 +63,17 @@ mkdir -p "$DATA_ROOT/uploadPath"
 AID_IMPORT_OFFICIAL_ASSETS=y AID_ASSUME_YES=1 offer_official_assets_import none </dev/null > "$sandbox/message"
 cmp "$fixture/files/aid/voice/sample.mp3" "$DATA_ROOT/uploadPath/aid/voice/sample.mp3"
 grep -q '官方资源包已导入本地存储' "$sandbox/message"
+
+# 已安装目录可以补齐，已有同名文件及其他资源保持原样。
+DATA_ROOT="$sandbox/partial"
+mkdir -p "$DATA_ROOT/uploadPath/aid/voice"
+printf 'keep\n' > "$DATA_ROOT/uploadPath/aid/existing"
+import_official_assets_locally
+cmp "$fixture/files/aid/voice/sample.mp3" "$DATA_ROOT/uploadPath/aid/voice/sample.mp3"
+printf 'local media\n' > "$DATA_ROOT/uploadPath/aid/voice/sample.mp3"
+import_official_assets_locally
+grep -Fxq 'local media' "$DATA_ROOT/uploadPath/aid/voice/sample.mp3"
+grep -Fxq 'keep' "$DATA_ROOT/uploadPath/aid/existing"
 
 # 整包摘要合法也不能跳过文件级校验。
 printf 'changed bytes\n' > "$fixture/files/aid/voice/sample.mp3"

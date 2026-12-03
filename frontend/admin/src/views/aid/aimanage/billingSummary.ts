@@ -212,7 +212,7 @@ export function getModelBillingOverview(model: Partial<Model>): BillingOverviewD
         for (const rawSku of skus) {
           if (isRecord(rawSku)) {
             const code = typeof rawSku.skuCode === 'string' ? rawSku.skuCode.trim() : '';
-            uniqueSkus.set(code || JSON.stringify(rawSku), rawSku);
+            uniqueSkus.set(code || String(rawSku.summaryKey || JSON.stringify(rawSku)), rawSku);
           }
         }
       }

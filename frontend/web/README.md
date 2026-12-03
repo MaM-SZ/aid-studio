@@ -6,6 +6,8 @@ Next.js、React、TypeScript 与 Ant Design Web 客户端。运行时需要兼�
 
 统一使用 Node.js **22.22.0**、npm **10.9.4**。安装、开发和构建会检查版本；子进程沿用同一 Node。复制 `.env.example` 为 `.env.local`，将 `NEXT_PROXY_TARGET` 指向自己的后端。
 
+本地开发的协作、通知和预演信令沿用 Next 环境变量配置。存在独立画布网关时，设置 `NEXT_PUBLIC_CANVAS_API_BASE_URL`，修改配置后重启 `npm run dev`。
+
 ```sh
 nvm install 22.22.0
 nvm use 22.22.0

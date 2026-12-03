@@ -54,7 +54,7 @@ public final class NativeAssistantBindingPolicy
         return explicit == null ? V3 : explicit;
     }
 
-    public static void requireArchivedCompatible(AssistantLoopBinding binding, String bindingsJson)
+    public static JSONObject requireArchivedCompatible(AssistantLoopBinding binding, String bindingsJson)
     {
         JSONObject archived = JSON.parseObject(bindingsJson);
         if (archived == null) throw new ServiceException("原生工具绑定缺失");
@@ -63,6 +63,7 @@ public final class NativeAssistantBindingPolicy
         boolean compatible = strictInputs(selected) ? selected.equals(version)
                 : V3.equals(version) || "assistant-native-bindings/v2".equals(version);
         if (!compatible) throw new ServiceException("原生工具绑定与固定 Agent 策略不一致");
+        return archived;
     }
 
     public static String askInputSchemaDigest(String version)

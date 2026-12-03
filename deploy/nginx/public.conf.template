@@ -47,6 +47,15 @@ location = /aid/api/user/studio/director/virtual-camera/ws {
     proxy_set_header Upgrade $http_upgrade;
     proxy_set_header Connection "upgrade";
 }
+# These asset keys are also used as URLs in self-hosted installations.
+location ^~ /aid/storyboard/img/ {
+    proxy_pass ${NGINX_BACKEND_ORIGIN}/profile/aid/storyboard/img/;
+    proxy_set_header Host $proxy_host;
+}
+location ^~ /aid/style/sample/ {
+    proxy_pass ${NGINX_BACKEND_ORIGIN}/profile/aid/style/sample/;
+    proxy_set_header Host $proxy_host;
+}
 location /aid/ {
     proxy_pass ${NGINX_BACKEND_ORIGIN}/;
     proxy_set_header Host $proxy_host;

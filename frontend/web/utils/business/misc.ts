@@ -18,7 +18,9 @@ PaginatedListResult,
 UserFaqDetail,
 UserFaqDetailRequest,
 UserFaqListItem,
-UserFaqListRequest
+UserFaqListRequest,
+UserNoticeListItem,
+UserNoticeDetail
 } from '~/types/business-api'
 import { request } from '~/utils/api'
 import {
@@ -202,6 +204,19 @@ export async function userHomeBannerList(
     const res = await request.post('/api/user/home/banner/list', reqBody)
     return extractPaginatedResponse<HomeBannerVO>(res, pageNum, pageSize)
   })
+}
+
+export async function userNoticeList(pageNum: number, signal?: AbortSignal) {
+  const pageSize = 10
+  const res = await request.post<ApiEnvelope<UserNoticeListItem[]>>(
+    '/api/user/notice/list', { pageNum, pageSize }, { signal }
+  )
+  return extractPaginatedResponse<UserNoticeListItem>(res, pageNum, pageSize)
+}
+
+export async function userNoticeDetail(id: UserNoticeListItem['id'], signal?: AbortSignal) {
+  const res = await request.post<ApiEnvelope<UserNoticeDetail>>('/api/user/notice/detail', { id }, { signal })
+  return unwrap(res)
 }
 
 /** 常见问题列表：POST /api/user/faq/list */

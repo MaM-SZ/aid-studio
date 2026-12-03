@@ -12,4 +12,7 @@ public class ModelPoolBindingQueryRequest
 {
     /** 待查询模型；为空时返回全部有效模型。 */
     private List<Long> modelIds;
+
+    /** 管理弹窗仅需池内总数及本次所选模型的成员关系。 */
+    private boolean summary;
 }

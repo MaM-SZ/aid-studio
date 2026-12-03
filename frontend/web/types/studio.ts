@@ -361,6 +361,8 @@ export interface StudioComposerRef {
   sourceCategoryCode?: string
   personalAudioAssetId?: string
   title: string
+  /** UTF-16 offsets of confirmed inline chips in prompt; undefined preserves legacy title matching. */
+  promptMentionOffsets?: number[]
   mediaKind: StudioMediaKind
   previewUrl?: string
   /** 文本引用的完整正文；chip 只展示 title，详情通过浮层读取。 */

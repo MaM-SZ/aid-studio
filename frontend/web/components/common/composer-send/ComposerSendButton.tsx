@@ -79,7 +79,7 @@ export function ComposerSendButton({
 
   const ariaLabel =
     visualState === 'loading'
-      ? '正在创建项目'
+      ? mode === 'generation' ? '正在生成' : '正在创建项目'
       : visualState === 'pause'
         ? pauseDisabled
           ? '正在暂停生成'

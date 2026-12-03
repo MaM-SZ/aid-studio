@@ -865,6 +865,10 @@ public class AssistantCoreServiceImpl implements AssistantCoreService
         }
         if (status != null && List.of("FAILED", "FAILED_PRETASK", "REJECTED", "EXPIRED").contains(status))
         {
+            String error = step == null ? null : publicStepErrorCode(step.getErrorMessage());
+            boolean draftSave = step != null && com.aid.runtime.assistant.NativeSkillAuthoringContract.isProposalTool(step.getToolCode());
+            if (draftSave)
+                return new ActivityPresentation("FAILED", "Skill 草稿保存失败" + (error == null ? "" : "（" + error + "）"));
             return new ActivityPresentation("FAILED", subject + "处理失败");
         }
         if (status != null && List.of("STOPPED", "CANCELLED", "CANCELED", "CANCELLED_PRETASK",
@@ -933,6 +937,7 @@ public class AssistantCoreServiceImpl implements AssistantCoreService
         if (providerSubject != null) return providerSubject;
         return switch (toolCode)
         {
+            case "aid.skill.propose-draft", "aid.skill.propose-draft-v2" -> "Skill 草稿保存";
             case "aid.skill.resolve-version" -> "创作方法版本";
             case "aid.skill.read-resource" -> "创作方法文件";
             case "aid.agent.read-resource" -> "助手指引";
@@ -960,6 +965,9 @@ public class AssistantCoreServiceImpl implements AssistantCoreService
     private String completedActivitySummary(AidRuntimeRunStep step)
     {
         if (isMainActivity(step)) return "已整理本轮回复";
+        if (step != null && com.aid.runtime.assistant.NativeSkillAuthoringContract.isProposalTool(step.getToolCode())) {
+            return completedSkillDraftSummary(step.getOutputJson());
+        }
         if (step != null && "aid.skill.resolve-version".equals(step.getToolCode()))
             return "已确认创作方法版本";
         if (step != null && "aid.skill.read-resource".equals(step.getToolCode()))
@@ -968,6 +976,23 @@ public class AssistantCoreServiceImpl implements AssistantCoreService
                 || "aid.model.detail".equals(step.getToolCode())))
             return completedModelQuerySummary(step.getOutputJson());
         return activitySubject(step) + "处理完成";
+    }
+
+    private String completedSkillDraftSummary(String outputJson)
+    {
+        try
+        {
+            JSONObject receipt = JSON.parseObject(outputJson);
+            Long draftId = receipt == null ? null : positiveLong(receipt.get("draftId"));
+            if (draftId != null && "DRAFT".equals(receipt.getString("status"))
+                    && "PRIVATE".equals(receipt.getString("visibility")) && Boolean.FALSE.equals(receipt.get("published")))
+                return "Skill 草稿已保存，未发布（草稿 ID " + draftId + "）";
+        }
+        catch (com.alibaba.fastjson2.JSONException malformed)
+        {
+            // Only claim persistence when the committed tool result contains the receipt.
+        }
+        return "Skill 草稿已处理，保存回执待核实";
     }
 
     private String completedModelQuerySummary(String outputJson)
@@ -4593,6 +4618,7 @@ public class AssistantCoreServiceImpl implements AssistantCoreService
                 "TOOL_PREPARATION_AGENT_RESOURCE_PATH_INVALID",
                 "TOOL_PREPARATION_AGENT_MASTER_DIGEST_REQUIRED",
                 "SKILL_MASTER_DIGEST_MISMATCH", "SKILL_MASTER_READ_REQUIRED",
+                "SKILL_AUTHORING_READ_BINDING_INVALID", "SKILL_DRAFT_NOT_ENTERED", "SKILL_DRAFT_RECEIPT_NOT_FOUND",
                 "AGENT_MASTER_RESOURCE_MISSING", "AGENT_MASTER_DIGEST_MISMATCH",
                 "AGENT_MASTER_READ_REQUIRED", "AGENT_RESOURCE_MISSING",
                 "PACKAGE_READ_RECEIPT_INVALID",

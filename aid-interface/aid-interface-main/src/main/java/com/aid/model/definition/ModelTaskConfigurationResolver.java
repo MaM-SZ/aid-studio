@@ -19,12 +19,19 @@ public class ModelTaskConfigurationResolver {
     private final IAiModelConfigService configurations;
     private final TokenDanceCredentialStore tokenDanceCredentials;
 
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.aid.relay.OfficialRelayService officialRelay;
+
     public AiModelConfigVo resolve(AidMediaTask task) {
         if (task == null || task.getModelName() == null) return null;
         String snapshot = task.getProviderRouteSnapshotJson();
         if (ModelTaskRouteSnapshot.supports(snapshot)) {
             var route = JSON.parseObject(snapshot);
             Long modelId = route.getLong("id");
+            Long relayCredentialId = route.getLong("officialRelayCredentialId");
+            if (relayCredentialId != null) {
+                return ModelTaskRouteSnapshot.restore(snapshot, officialRelay.taskCredentials(relayCredentialId, modelId));
+            }
             Long revision = route.getLong("dedicatedConnectionRevision");
             return ModelTaskRouteSnapshot.restore(snapshot, revision == null
                     ? configurations.selectTaskCredentials(modelId, task.getModelName(), task.getUserId())
@@ -46,9 +53,12 @@ public class ModelTaskConfigurationResolver {
         var snapshot = JSON.parseObject(task.getProviderRouteSnapshotJson());
         Long modelId = snapshot.getLong("id");
         if (snapshot.getLong("dedicatedConnectionRevision") != null) return resolve(task);
+        Long relayCredentialId = snapshot.getLong("officialRelayCredentialId");
         String capabilityCode = snapshot.getString("capabilityCode");
         String bindingCode = snapshot.getString("bindingCode");
-        AiModelConfigVo current = (capabilityCode == null || capabilityCode.isBlank())
+        AiModelConfigVo current = relayCredentialId != null
+                ? officialRelay.taskQueryCredentials(relayCredentialId, modelId, capabilityCode, bindingCode)
+                : (capabilityCode == null || capabilityCode.isBlank())
                 && (bindingCode == null || bindingCode.isBlank())
                 ? configurations.selectTaskCredentials(modelId, task.getModelName(), task.getUserId())
                 : configurations.selectTaskCredentials(modelId, task.getModelName(), task.getUserId(), capabilityCode, bindingCode);

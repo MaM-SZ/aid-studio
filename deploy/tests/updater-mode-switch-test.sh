@@ -8,7 +8,7 @@ trap 'rm -rf "${TMP_ROOT}"' EXIT
 export AID_SH_LIBRARY_MODE=1
 export AID_DATA_ROOT="${TMP_ROOT}/custom/aid"
 export AID_UPDATER_CONFIG_DIR="${TMP_ROOT}/etc/aid-updater"
-export AID_UPDATER_DATA_DIR="${TMP_ROOT}/var/aid-updater"
+export AID_UPDATER_DATA_DIR="${TMP_ROOT}/var/aid updater"
 # shellcheck source=../aid.sh
 source "${ROOT_DIR}/deploy/aid.sh"
 
@@ -55,6 +55,21 @@ grep -Fq "\"configPath\": \"${ENV_FILE}\"" "${UPDATER_CONFIG_FILE}" \
   || { echo 'FAIL: custom Docker config path was not retained' >&2; exit 1; }
 grep -Fq '"mode": "docker"' "${DEPLOYMENT_DESCRIPTOR}" \
   || { echo 'FAIL: Docker deployment descriptor was not written after mode switch' >&2; exit 1; }
+grep -Fxq "AID_UPDATER_DATA_DIR=${AID_UPDATER_DATA_DIR}" "${ENV_FILE}" \
+  || { echo 'FAIL: Docker updater data path was not saved' >&2; exit 1; }
+grep -Fq "\"healthFile\": \"${AID_UPDATER_DATA_DIR}/health.json\"" "${UPDATER_CONFIG_FILE}"
+grep -Fq "\"taskFile\": \"${AID_UPDATER_DATA_DIR}/inbox/task.json\"" "${UPDATER_CONFIG_FILE}"
+grep -Fq "\"workDir\": \"${AID_UPDATER_DATA_DIR}/work\"" "${UPDATER_CONFIG_FILE}"
+
+# Subsequent repairs must use the stored path even without the caller's environment.
+(
+  expectedDataDir="${AID_UPDATER_DATA_DIR}"
+  unset AID_UPDATER_DATA_DIR
+  UPDATER_DATA_DIR=/var/lib/aid-updater
+  write_updater_config docker
+  docker() { [[ "${AID_UPDATER_DATA_DIR}" == "${expectedDataDir}" ]]; }
+  compose_cmd config
+)
 
 # 再模拟 Docker 失败后切回手动部署，验证转换可逆且不残留 Docker 语义。
 write_updater_config manual

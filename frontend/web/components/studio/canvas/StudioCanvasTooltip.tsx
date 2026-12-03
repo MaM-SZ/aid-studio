@@ -3,7 +3,10 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react'
 import { Tooltip, type TooltipProps } from 'antd'
 
-export type StudioCanvasTooltipProps = TooltipProps
+export interface StudioCanvasTooltipProps extends TooltipProps {
+  /** Position relative to an interactive child that already owns its hit box. */
+  anchorToChild?: boolean
+}
 
 const popupContainer = (trigger: HTMLElement) =>
   trigger.closest<HTMLElement>('[data-studio-free-theme-scope]') ?? document.body
@@ -22,6 +25,7 @@ function wrapTrigger(children: ReactNode): ReactElement {
 /** Keep tooltips in a local theme when present. The wrapper also supports disabled buttons. */
 export function StudioCanvasTooltip({
   children,
+  anchorToChild = false,
   classNames,
   rootClassName,
   mouseEnterDelay = 0.12,
@@ -47,7 +51,7 @@ export function StudioCanvasTooltip({
       classNames={classNames}
       rootClassName={mergedRootClassName}
     >
-      {wrapTrigger(children)}
+      {anchorToChild && isValidElement(children) ? children : wrapTrigger(children)}
     </Tooltip>
   )
 }

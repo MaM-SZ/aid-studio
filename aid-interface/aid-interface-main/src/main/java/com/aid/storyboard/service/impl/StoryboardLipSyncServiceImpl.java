@@ -163,6 +163,8 @@ public class StoryboardLipSyncServiceImpl implements IStoryboardLipSyncService {
 
     /** 对口型模型能力标识：aid_ai_model.capability_json 声明 {"lipSync":true} 的视频模型才可承接 */
     private static final String CAPABILITY_LIP_SYNC = "lipSync";
+    private static final String FUNC_LIP_SYNC = "storyboard_lip_sync";
+    private static final String LIP_SYNC_CAPABILITY_CODE = "lip_sync";
 
     /** 视频模型类型（aid_ai_model.model_type） */
     private static final String MODEL_TYPE_VIDEO = "video";
@@ -259,6 +261,15 @@ public class StoryboardLipSyncServiceImpl implements IStoryboardLipSyncService {
 
     @Resource
     private IAidAiModelService aidAiModelService;
+
+    @Resource
+    private com.aid.aid.service.IAidAiModelFuncConfigService modelFunctions;
+
+    @Resource
+    private com.aid.model.definition.ModelBusinessBindingService modelBusinessBindings;
+
+    @Resource
+    private com.aid.aid.service.IAidAiProviderService modelProviders;
 
     /** 单分镜配音链路（统一任务 + 统一计费）与产物选中（setFinalSelection） */
     @Resource
@@ -438,6 +449,10 @@ public class StoryboardLipSyncServiceImpl implements IStoryboardLipSyncService {
         request.setProjectId(storyboard.getProjectId());
         request.setEpisodeId(storyboard.getEpisodeId());
         request.setModelName(lipSyncModel.getModelCode());
+        if (lipSyncPool() != null) {
+            request.setBusinessFuncCode(FUNC_LIP_SYNC);
+            request.setCapabilityCode(LIP_SYNC_CAPABILITY_CODE);
+        }
         request.setPrompt(LIP_SYNC_TASK_PROMPT);
         request.setDurationSeconds(resolveLipSyncDurationSeconds(
                 videoRecord, recording == null ? null : recording.getDurationMs()));
@@ -1240,6 +1255,10 @@ public class StoryboardLipSyncServiceImpl implements IStoryboardLipSyncService {
         mediaReq.setProjectId(storyboard.getProjectId());
         mediaReq.setEpisodeId(storyboard.getEpisodeId());
         mediaReq.setModelName(lipSyncModel.getModelCode());
+        if (lipSyncPool() != null) {
+            mediaReq.setBusinessFuncCode(FUNC_LIP_SYNC);
+            mediaReq.setCapabilityCode(LIP_SYNC_CAPABILITY_CODE);
+        }
         mediaReq.setPrompt(LIP_SYNC_TASK_PROMPT);
         // 计费时长（秒）：成片长度跟随驱动音频，故以实际提交的驱动音频时长为准
         mediaReq.setDurationSeconds(resolveLipSyncDurationSeconds(videoRecord, driving.durationMs()));
@@ -2167,12 +2186,35 @@ public class StoryboardLipSyncServiceImpl implements IStoryboardLipSyncService {
         }
     }
 
-    /**
-     * 解析对口型模型：取启用视频模型中 capability_json 声明 {@code lipSync=true} 的最高优先级者。
-     * 模型完全由 aid_ai_model 配置驱动，新增/替换对口型厂商只需配置模型行，业务零改动。
-     * 查询字段精简：仅 select 路由必需列（id/model_code/model_name/priority/capability_json）。
-     */
+    private com.aid.aid.domain.AidAiModelFuncConfig lipSyncPool() {
+        return modelFunctions.getOne(Wrappers.<com.aid.aid.domain.AidAiModelFuncConfig>lambdaQuery()
+                .eq(com.aid.aid.domain.AidAiModelFuncConfig::getFuncCode, FUNC_LIP_SYNC)
+                .eq(com.aid.aid.domain.AidAiModelFuncConfig::getDelFlag, DEL_FLAG_NORMAL));
+    }
+
+    /** Select the same capability for quote and submission, retaining pre-upgrade discovery. */
     private AidAiModel resolveLipSyncModel() {
+        var pool = lipSyncPool();
+        if (pool != null) {
+            List<Long> ids = JSON.parseArray(pool.getModelIds(), Long.class);
+            if (!STATUS_NORMAL.equals(pool.getStatus()) || ids == null || ids.isEmpty()) {
+                throw new ServiceException("对口型业务未启用或没有绑定模型");
+            }
+            var permitted = modelBusinessBindings.forFunction(FUNC_LIP_SYNC).stream()
+                    .filter(binding -> LIP_SYNC_CAPABILITY_CODE.equals(binding.getCapabilityCode()))
+                    .map(com.aid.aid.domain.AidAiBusinessModelBinding::getModelId)
+                    .collect(java.util.stream.Collectors.toSet());
+            var candidates = aidAiModelService.list(Wrappers.<AidAiModel>lambdaQuery()
+                    .in(AidAiModel::getId, ids).eq(AidAiModel::getStatus, STATUS_NORMAL)
+                    .eq(AidAiModel::getDelFlag, DEL_FLAG_NORMAL)
+                    .orderByDesc(AidAiModel::getPriority).orderByAsc(AidAiModel::getId));
+            var owners = candidates.stream().map(AidAiModel::getProviderId).distinct().toList();
+            var enabledOwners = owners.isEmpty() ? java.util.Set.<Long>of() : modelProviders.listByIds(owners).stream()
+                    .filter(owner -> STATUS_NORMAL.equals(owner.getStatus()) && DEL_FLAG_NORMAL.equals(owner.getDelFlag()))
+                    .map(com.aid.aid.domain.AidAiProvider::getId).collect(java.util.stream.Collectors.toSet());
+            return candidates.stream().filter(model -> permitted.contains(model.getId()) && enabledOwners.contains(model.getProviderId()))
+                    .findFirst().orElseThrow(() -> new ServiceException("对口型业务没有可用模型"));
+        }
         LambdaQueryWrapper<AidAiModel> wrapper = Wrappers.lambdaQuery();
         wrapper.select(AidAiModel::getId, AidAiModel::getModelCode, AidAiModel::getModelName,
                 AidAiModel::getPriority, AidAiModel::getCapabilityJson);

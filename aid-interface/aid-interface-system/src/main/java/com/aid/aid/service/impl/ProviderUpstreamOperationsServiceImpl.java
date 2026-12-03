@@ -43,6 +43,10 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
     private static final String KLING_AUTH_PREFIX = "Bearer ";
     private static final int HTTP_TIMEOUT_MS = 120_000;
     private static final long BALANCE_CACHE_MS = 1_100L;
+    private static final String VIDU_BALANCE_PATH = "/ent/v2/credits";
+    private static final String DEEPSEEK_BALANCE_PATH = "/user/balance";
+    private static final String WAVESPEED_BALANCE_PATH = "/api/v3/balance";
+    private static final String TOPAZ_BALANCE_PATH = "/account/v1/credits/balance";
     private static final Set<String> TASK_STATUSES = Set.of("submitted", "processing", "succeeded", "failed");
     private static final Set<String> PRODUCT_TYPES = Set.of("video", "image", "try_on");
     private static final Set<String> SEARCH_TYPES = Set.of("task_ids", "external_task_ids");
@@ -65,18 +69,37 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
     @Override
     public Map<String, Object> capabilities(Long providerId) {
         AidAiProvider provider = requireProvider(providerId);
-        ProviderUpstreamAccountOperationsExtension accountExtension = accountExtension(provider);
-        if (accountExtension != null) {
-            return accountExtension.capabilities(provider);
-        }
-        boolean kling = KLING_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()));
+        var extension = accountExtension(provider);
+        return extension == null ? builtInCapabilities(provider) : extension.capabilities(provider);
+    }
+
+    @Override
+    public Map<String, Object> balanceCapabilities(AidAiProvider provider) {
+        var extension = accountExtension(provider);
+        return extension == null ? builtInCapabilities(provider) : extension.balanceCapabilities(provider);
+    }
+
+    private Map<String, Object> builtInCapabilities(AidAiProvider provider) {
+        BuiltInBalance adapter = builtInBalance(provider);
+        boolean kling = adapter == BuiltInBalance.KLING;
         boolean minimax = isMinimaxVideoProvider(provider);
-        boolean vidu = VIDU_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()));
-        boolean deepseek = DEEPSEEK_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()));
-        boolean wavespeed = WAVESPEED_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()));
-        boolean topaz = TOPAZ_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()));
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("balance", kling || vidu || deepseek || wavespeed || topaz);
+        result.put("balance", adapter != BuiltInBalance.NONE);
+        switch (adapter) {
+            case KLING -> {
+                try {
+                    String path = buildKlingBalancePath(provider.getTaskQuerySuffix());
+                    if (path.matches("/[A-Za-z0-9/_-]+")) result.put("balancePath", path);
+                } catch (ServiceException ignored) {
+                    // 路径缺失时仍识别为可查询供应商，实际检查返回配置错误。
+                }
+            }
+            case VIDU -> result.put("balancePath", VIDU_BALANCE_PATH);
+            case DEEPSEEK -> result.put("balancePath", DEEPSEEK_BALANCE_PATH);
+            case WAVESPEED -> result.put("balancePath", WAVESPEED_BALANCE_PATH);
+            case TOPAZ -> result.put("balancePath", TOPAZ_BALANCE_PATH);
+            case NONE -> { }
+        }
         result.put("upstreamTasks", kling || minimax);
         if (kling) {
             result.put("balanceKind", "resourcePackages");
@@ -94,22 +117,22 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
             result.put("supportsTimeRange", false);
             result.put("recentDays", 7);
         }
-        if (vidu) {
+        if (adapter == BuiltInBalance.VIDU) {
             result.put("balanceKind", "credits");
             result.put("balanceUnit", "credits");
             result.put("balanceDelayNotice", "余额来自 Vidu 官方积分查询接口");
         }
-        if (deepseek) {
+        if (adapter == BuiltInBalance.DEEPSEEK) {
             result.put("balanceKind", "money");
             result.put("balanceUnit", "CNY/USD");
             result.put("balanceDelayNotice", "余额来自 DeepSeek 官方账户余额接口");
         }
-        if (wavespeed) {
+        if (adapter == BuiltInBalance.WAVESPEED) {
             result.put("balanceKind", "money");
             result.put("balanceUnit", "USD");
             result.put("balanceDelayNotice", "余额来自 WaveSpeed 官方账户接口");
         }
-        if (topaz) {
+        if (adapter == BuiltInBalance.TOPAZ) {
             result.put("balanceKind", "credits");
             result.put("balanceUnit", "credits");
             result.put("balanceDelayNotice", "余额来自 Topaz Labs 官方积分接口");
@@ -124,19 +147,32 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
         if (accountExtension != null) {
             return accountExtension.balance(provider, startTime, endTime, resourcePackName);
         }
-        if (VIDU_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()))) {
-            return viduBalance(provider);
-        }
-        if (DEEPSEEK_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()))) {
-            return deepseekBalance(provider);
-        }
-        if (WAVESPEED_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()))) {
-            return wavespeedBalance(provider);
-        }
-        if (TOPAZ_PROVIDER_CODE.equalsIgnoreCase(StrUtil.trim(provider.getProviderCode()))) {
-            return topazBalance(provider);
-        }
-        provider = requireKling(providerId);
+        return switch (builtInBalance(provider)) {
+            case VIDU -> viduBalance(provider);
+            case DEEPSEEK -> deepseekBalance(provider);
+            case WAVESPEED -> wavespeedBalance(provider);
+            case TOPAZ -> topazBalance(provider);
+            case KLING -> klingBalance(provider, startTime, endTime, resourcePackName);
+            case NONE -> throw failure("balance adapter missing, providerId=" + providerId, "供应商不支持");
+        };
+    }
+
+    private enum BuiltInBalance { KLING, VIDU, DEEPSEEK, WAVESPEED, TOPAZ, NONE }
+
+    private static BuiltInBalance builtInBalance(AidAiProvider provider) {
+        return switch (StrUtil.trimToEmpty(provider.getProviderCode()).toLowerCase(java.util.Locale.ROOT)) {
+            case KLING_PROVIDER_CODE -> BuiltInBalance.KLING;
+            case VIDU_PROVIDER_CODE -> BuiltInBalance.VIDU;
+            case DEEPSEEK_PROVIDER_CODE -> BuiltInBalance.DEEPSEEK;
+            case WAVESPEED_PROVIDER_CODE -> BuiltInBalance.WAVESPEED;
+            case TOPAZ_PROVIDER_CODE -> BuiltInBalance.TOPAZ;
+            default -> BuiltInBalance.NONE;
+        };
+    }
+
+    private Map<String, Object> klingBalance(AidAiProvider provider, Long startTime, Long endTime, String resourcePackName) {
+        Long providerId = provider.getId();
+        buildTaskCollectionPath(provider.getTaskQuerySuffix());
         long now = Instant.now().toEpochMilli();
         long end = endTime == null ? now : endTime;
         long start = startTime == null ? end - 30L * 24L * 60L * 60L * 1000L : startTime;
@@ -181,7 +217,7 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
         if (StrUtil.isBlank(provider.getApiKey())) {
             throw failure("missing Vidu api key, providerId=" + provider.getId(), "API密钥未配置");
         }
-        String url = buildProviderUrl(provider, "/ent/v2/credits?show_detail=false");
+        String url = buildProviderUrl(provider, VIDU_BALANCE_PATH + "?show_detail=false");
         String headerName = StrUtil.blankToDefault(provider.getAuthHeader(), "Authorization");
         String prefix = StrUtil.blankToDefault(provider.getAuthPrefix(), "Token ");
         try (HttpResponse response = HttpRequest.get(url)
@@ -211,7 +247,7 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
         if (StrUtil.isBlank(provider.getApiKey())) {
             throw failure("missing DeepSeek api key, providerId=" + provider.getId(), "API密钥未配置");
         }
-        String url = buildProviderUrl(provider, "/user/balance");
+        String url = buildProviderUrl(provider, DEEPSEEK_BALANCE_PATH);
         String headerName = StrUtil.blankToDefault(provider.getAuthHeader(), "Authorization");
         String prefix = StrUtil.blankToDefault(provider.getAuthPrefix(), "Bearer ");
         try (HttpResponse response = HttpRequest.get(url)
@@ -242,7 +278,7 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
         if (StrUtil.isBlank(provider.getApiKey())) {
             throw failure("missing WaveSpeed api key, providerId=" + provider.getId(), "API密钥未配置");
         }
-        String url = buildProviderUrl(provider, "/api/v3/balance");
+        String url = buildProviderUrl(provider, WAVESPEED_BALANCE_PATH);
         try (HttpResponse response = HttpRequest.get(url)
                 .header("Authorization", "Bearer " + provider.getApiKey().trim())
                 .timeout(HTTP_TIMEOUT_MS)
@@ -279,7 +315,7 @@ public class ProviderUpstreamOperationsServiceImpl implements IProviderUpstreamO
         if (StrUtil.isBlank(provider.getApiKey())) {
             throw failure("missing Topaz api key, providerId=" + provider.getId(), "API密钥未配置");
         }
-        String url = buildProviderUrl(provider, "/account/v1/credits/balance");
+        String url = buildProviderUrl(provider, TOPAZ_BALANCE_PATH);
         try (HttpResponse response = HttpRequest.get(url)
                 .header("X-API-Key", provider.getApiKey().trim())
                 .timeout(HTTP_TIMEOUT_MS)

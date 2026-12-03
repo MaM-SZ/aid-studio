@@ -19,6 +19,7 @@ import (
 	"aid-updater/internal/backup"
 	"aid-updater/internal/config"
 	"aid-updater/internal/health"
+	"aid-updater/internal/manifest"
 	"aid-updater/internal/task"
 )
 
@@ -47,8 +48,10 @@ func setupLogFile(healthFile string) {
 
 func main() {
 	configPath := flag.String("config", "/etc/aid-updater/config.json", "配置文件路径")
+	supervisedBinary := flag.String("supervise", "", "以独立监护进程运行指定升级器")
 	showVersion := flag.Bool("version", false, "打印版本后退出")
 	localPackage := flag.String("apply-local-package", "", "安装管理器已校验的安装包")
+	localManifest := flag.String("apply-release-manifest", "", "安装管理器下载的签名清单")
 	localBackup := flag.String("restore-local-backup", "", "切换到本机备份编号")
 	currentVersion := flag.String("current-version", "", "已部署版本")
 	targetVersion := flag.String("target-version", "", "安装包目标版本")
@@ -61,12 +64,20 @@ func main() {
 	}
 
 	log.SetFlags(log.LstdFlags)
+	if *supervisedBinary != "" {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		if err := task.SuperviseUpdater(ctx, *supervisedBinary, *configPath); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
 		log.Fatalf("加载配置失败: %v", err)
 	}
-	if *listBackups || *localPackage != "" || *localBackup != "" {
+	if *listBackups || *localPackage != "" || *localBackup != "" || *localManifest != "" {
 		runner := task.NewRunner(cfg, nil, version)
 		if err := runner.LoadBackupSettings(); err != nil {
 			log.Fatal(err)
@@ -74,6 +85,23 @@ func main() {
 		if *listBackups {
 			for _, entry := range backup.List(cfg.BackupDir) {
 				fmt.Printf("%s\t%s\t%s\t%d\n", entry.ID, entry.Version, entry.CreatedAt, entry.SizeBytes)
+			}
+			return
+		}
+		if *localManifest != "" {
+			if *localPackage != "" || *localBackup != "" {
+				log.Fatal("签名清单不能与本地安装包或回退同时使用")
+			}
+			raw, err := os.ReadFile(*localManifest)
+			if err != nil {
+				log.Fatal(err)
+			}
+			signed, err := manifest.ParseSigned(raw)
+			if err != nil {
+				log.Fatal(err)
+			}
+			if err := runner.RunLocalRelease(context.Background(), signed, *currentVersion, *targetVersion); err != nil {
+				log.Fatal(err)
 			}
 			return
 		}
@@ -94,9 +122,6 @@ func main() {
 		log.Fatalf("创建备份目录失败: %v", err)
 	}
 
-	// 清理上次自升级遗留的旧二进制
-	task.CleanupSelfUpgradeLeftover()
-
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -106,7 +131,6 @@ func main() {
 	} else {
 		reporter.SetConfiguration(toHealthConfiguration(state))
 	}
-	reporter.Start(ctx, time.Duration(cfg.HeartbeatIntervalSeconds)*time.Second)
 
 	runner := task.NewRunner(cfg, reporter, version)
 	if err := runner.LoadBackupSettings(); err != nil {
@@ -116,6 +140,11 @@ func main() {
 	if err := runner.RefreshBackups(); err != nil {
 		log.Printf("更新备份列表失败: %v", err)
 	}
+
+	if err := task.AcknowledgeUpdaterStartup(); err != nil {
+		log.Fatalf("确认升级器启动失败: %v", err)
+	}
+	reporter.Start(ctx, time.Duration(cfg.HeartbeatIntervalSeconds)*time.Second)
 
 	ticker := time.NewTicker(time.Duration(cfg.PollIntervalSeconds) * time.Second)
 	defer ticker.Stop()

@@ -1,5 +1,7 @@
 'use client'
 
+import { revealStudioCanvasChrome } from './studioCanvasChromeMotion'
+
 import { forwardRef, memo, useCallback, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import {
   BgColorsOutlined,
@@ -47,6 +49,7 @@ export const StudioTextEditingToolbar = memo(forwardRef<StudioTextEditingToolbar
         width: Math.max(element.offsetWidth, element.scrollWidth, 120),
         height: Math.max(element.offsetHeight, 36)
       }
+      const entering = element.dataset.anchorNodeId !== node.id
       const position = placeStudioNodeMediaToolbar(selectionRect, viewportRect, size)
       element.style.left = `${position.left}px`
       element.style.top = `${position.top}px`
@@ -54,6 +57,7 @@ export const StudioTextEditingToolbar = memo(forwardRef<StudioTextEditingToolbar
       element.dataset.placement = position.placement
       element.style.visibility = 'visible'
       element.style.pointerEvents = 'auto'
+      if (entering) revealStudioCanvasChrome(element, position.placement)
     }, [node])
 
     useImperativeHandle(ref, () => ({ reposition }), [reposition])

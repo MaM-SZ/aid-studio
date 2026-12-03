@@ -668,15 +668,15 @@ public class RuntimeAgentAdminService
     private RuntimeAgentViews.ValidationView validate(
             RuntimeAgentRequests.DraftPayload request,
             AssistantAgentModelReadinessService.Verification preverifiedModel,
-            boolean allowLegacyProtocol)
+            boolean storedVersion)
     {
-        return validate(request, preverifiedModel, allowLegacyProtocol, null, null);
+        return validate(request, preverifiedModel, storedVersion, null, null);
     }
 
     private RuntimeAgentViews.ValidationView validate(
             RuntimeAgentRequests.DraftPayload request,
             AssistantAgentModelReadinessService.Verification preverifiedModel,
-            boolean allowLegacyProtocol,
+            boolean storedVersion,
             ListValidationContext context,
             AidRuntimeAgent preloadedAgent)
     {
@@ -690,7 +690,7 @@ public class RuntimeAgentAdminService
                         violation.getPropertyPath().toString(), violation.getMessage())));
         if (!RuntimeAgentRequests.ASSISTANT_LOOP.equals(request.getExecutorType()))
             errors.add(issue("executorType", "公共助手新版本只允许ASSISTANT_LOOP；旧类型仅保留读取兼容"));
-        validateProtocol(request.getProtocolVersion(), allowLegacyProtocol, errors);
+        validateProtocol(request.getProtocolVersion(), storedVersion, errors);
         if (!TEXT_CHAT.equals(request.getModelCapabilityCode()))
             errors.add(issue("modelCapabilityCode", "当前公共协议只支持text.chat模型能力"));
         if (StrUtil.isNotBlank(request.getPackageVersionCode())
@@ -724,7 +724,7 @@ public class RuntimeAgentAdminService
         validateSchemas(request, errors);
         validateFormalPackage(request, errors);
         validateSkills(request, errors, context);
-        validateTools(request, errors);
+        validateTools(request, errors, storedVersion ? agent : null);
         if (SpatialPrevisGuidancePolicy.appliesToAgent(agent.getAgentCode())
                 && !SpatialPrevisGuidancePolicy.validDraftBindings(request))
             errors.add(issue("toolBindings", "空间预演方案助手只能固定 spatial_previs Skill 与只读包工具"));
@@ -755,7 +755,7 @@ public class RuntimeAgentAdminService
         List<RuntimeAgentViews.Issue> errors = new ArrayList<>();
         validatePackageResources(request, errors);
         validateSkills(request, errors);
-        validateTools(request, errors);
+        validateTools(request, errors, null);
         if (!errors.isEmpty()) throw new ServiceException(errors.get(0).message());
     }
 
@@ -1110,7 +1110,8 @@ public class RuntimeAgentAdminService
         }
     }
 
-    private void validateTools(RuntimeAgentRequests.DraftPayload request, List<RuntimeAgentViews.Issue> errors)
+    private void validateTools(RuntimeAgentRequests.DraftPayload request, List<RuntimeAgentViews.Issue> errors,
+                               AidRuntimeAgent storedAgent)
     {
         if (request.getToolBindings() == null)
         {
@@ -1123,6 +1124,10 @@ public class RuntimeAgentAdminService
             errors.add(issue("toolBindings", "Tool绑定最多65项（含通用历史读取）"));
             return;
         }
+        // Stored versions reach this check after their frozen tool references have been verified.
+        String moduleCode = storedAgent == null || moduleRegistry == null ? null : moduleRegistry.moduleCodes().stream()
+                .filter(code -> Objects.equals(storedAgent.getAgentCode(), moduleRegistry.agentCode(code)))
+                .findFirst().orElse(null);
         Set<String> codes = new HashSet<>();
         for (int i = 0; i < bindings.size(); i++)
         {
@@ -1141,7 +1146,12 @@ public class RuntimeAgentAdminService
                     || !binding.getSchemaDigest().matches("[0-9a-f]{64}"))
             { errors.add(issue(field + ".schemaDigest", "Tool Schema摘要无效")); continue; }
             if (!codes.add(binding.getToolCode())) { errors.add(issue(field, "同一Tool不能重复绑定")); continue; }
-            if (!tools.supports(binding.getToolCode())) { errors.add(issue(field, "Tool未在服务端注册")); continue; }
+            if (!tools.supports(binding.getToolCode()))
+            {
+                if (moduleCode == null || !moduleRegistry.isOptionalDiscoveryTool(moduleCode, binding.getToolCode()))
+                    errors.add(issue(field, "Tool未在服务端注册"));
+                continue;
+            }
             RuntimeToolRegistry.Descriptor descriptor = tools.require(binding.getToolCode());
             if (!Objects.equals(binding.getContractVersion(), descriptor.contractVersion())
                     || !Objects.equals(binding.getSchemaDigest(), descriptor.schemaDigest()))

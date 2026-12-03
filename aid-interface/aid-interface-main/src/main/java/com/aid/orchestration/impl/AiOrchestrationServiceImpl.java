@@ -246,20 +246,16 @@ public class AiOrchestrationServiceImpl implements IAiOrchestrationService
     public ModelPoolBindingSnapshotVO getModelPoolBindings(ModelPoolBindingQueryRequest request)
     {
         List<Long> requestedIds = normalizeIds(Objects.isNull(request) ? null : request.getModelIds());
-        List<AidAiModel> allModels = modelService.list(Wrappers.<AidAiModel>lambdaQuery()
+        boolean summary = request != null && request.isSummary() && !requestedIds.isEmpty();
+        List<AidAiModel> models = modelService.list(Wrappers.<AidAiModel>lambdaQuery()
                 .select(AidAiModel::getId, AidAiModel::getModelCode, AidAiModel::getModelName,
                         AidAiModel::getModelType, AidAiModel::getGenerateMode, AidAiModel::getStatus)
                 .eq(AidAiModel::getDelFlag, NORMAL)
+                .in(!requestedIds.isEmpty(), AidAiModel::getId, requestedIds)
                 .orderByDesc(AidAiModel::getPriority)
                 .orderByAsc(AidAiModel::getId));
-        Set<Long> requestedIdSet = new LinkedHashSet<>(requestedIds);
-        List<AidAiModel> models = CollectionUtil.isEmpty(requestedIds) ? allModels
-                : allModels.stream().filter(model -> requestedIdSet.contains(model.getId()))
-                        .collect(Collectors.toList());
         Set<Long> existingModelIds = models.stream().map(AidAiModel::getId)
                 .collect(Collectors.toCollection(LinkedHashSet::new));
-        Map<Long, AidAiModel> allModelMap = allModels.stream()
-                .collect(Collectors.toMap(AidAiModel::getId, model -> model));
         Map<Long, List<ModelPoolCapabilityVO>> modelCapabilities = loadPoolCapabilities(existingModelIds);
         Map<Long, List<Long>> memberships = new LinkedHashMap<>();
         for (Long modelId : existingModelIds)
@@ -275,15 +271,44 @@ public class AiOrchestrationServiceImpl implements IAiOrchestrationService
                                 AidAiModelFuncConfig::getModelIds)
                         .eq(AidAiModelFuncConfig::getDelFlag, NORMAL)
                         .orderByDesc(AidAiModelFuncConfig::getId));
+        Map<Long, List<Long>> configuredByPool = new LinkedHashMap<>();
+        Set<Long> referencedIds = new LinkedHashSet<>();
+        for (AidAiModelFuncConfig pool : pools)
+        {
+            try
+            {
+                List<Long> ids = parseModelIdsStrict(pool.getModelIds());
+                configuredByPool.put(pool.getId(), ids);
+                referencedIds.addAll(ids);
+            }
+            catch (ServiceException e)
+            {
+                log.warn("模型池关系快照发现无效配置: poolId={}", pool.getId());
+            }
+        }
+        Map<Long, AidAiModel> allModelMap = models.stream()
+                .collect(Collectors.toMap(AidAiModel::getId, model -> model));
+        if (!requestedIds.isEmpty())
+        {
+            referencedIds.removeAll(existingModelIds);
+            List<Long> remainingIds = new ArrayList<>(referencedIds);
+            for (List<Long> batch : cn.hutool.core.collection.ListUtil.partition(remainingIds, 500))
+            {
+                modelService.list(Wrappers.<AidAiModel>lambdaQuery()
+                        .select(AidAiModel::getId, AidAiModel::getModelType)
+                        .eq(AidAiModel::getDelFlag, NORMAL).in(AidAiModel::getId, batch))
+                        .forEach(model -> allModelMap.put(model.getId(), model));
+            }
+        }
         List<ModelPoolBindingPoolVO> poolViews = new ArrayList<>();
         for (AidAiModelFuncConfig pool : pools)
         {
             List<Long> poolModelIds;
-            boolean valid = true;
+            List<Long> configuredIds = configuredByPool.get(pool.getId());
+            boolean valid = configuredIds != null;
             int staleModelCount = 0;
-            try
+            if (valid)
             {
-                List<Long> configuredIds = parseModelIdsStrict(pool.getModelIds());
                 poolModelIds = configuredIds.stream().filter(modelId -> {
                     AidAiModel model = allModelMap.get(modelId);
                     return Objects.nonNull(model) && Objects.equals(pool.getModelType(), model.getModelType());
@@ -297,11 +322,9 @@ public class AiOrchestrationServiceImpl implements IAiOrchestrationService
                             pool.getId(), staleModelCount);
                 }
             }
-            catch (ServiceException e)
+            else
             {
-                log.warn("模型池关系快照发现无效配置: poolId={}", pool.getId());
                 poolModelIds = Collections.emptyList();
-                valid = false;
             }
             for (Long modelId : poolModelIds)
             {
@@ -314,7 +337,9 @@ public class AiOrchestrationServiceImpl implements IAiOrchestrationService
             poolViews.add(ModelPoolBindingPoolVO.builder()
                     .id(pool.getId()).funcName(pool.getFuncName()).funcCode(pool.getFuncCode())
                     .modelType(pool.getModelType()).generateMode(pool.getGenerateMode()).status(pool.getStatus())
-                    .configurationValid(valid).staleModelCount(staleModelCount).modelIds(poolModelIds).build());
+                    .configurationValid(valid).staleModelCount(staleModelCount).modelCount(poolModelIds.size())
+                    .modelIds(summary ? poolModelIds.stream().filter(existingModelIds::contains).toList() : poolModelIds)
+                    .build());
         }
         List<ModelPoolBindingModelVO> modelViews = models.stream()
                 .map(model -> ModelPoolBindingModelVO.builder()

@@ -70,6 +70,19 @@ public class MediaTextGenerateRequest {
      */
     private Map<String, Object> options;
 
+    /** Verified against the owner and route of the previous media task for every dispatch. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JSONField(serialize = false, deserialize = false)
+    private transient String openAiOwnedPreviousResponseId;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JSONField(serialize = false, deserialize = false)
+    private transient String openAiContinuationKey;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @JSONField(serialize = false, deserialize = false)
+    private transient Integer openAiPriorContextTokens;
+
     /** 业务任务ID（可选）：用于关联触发本媒体任务的业务任务，如 aid_extract_task.id */
     private Long bizTaskId;
 

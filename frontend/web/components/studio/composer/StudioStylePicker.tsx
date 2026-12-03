@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BgColorsOutlined } from '@ant-design/icons'
 import { StudioChromeIcon } from '../theme/StudioChromeIcon'
 import { message } from 'antd'
@@ -12,12 +12,22 @@ import { StyleLibraryMorePanel } from '@/components/steps/global-setting/StyleLi
 import { useGlobalSettingStyleLibrary } from '@/components/steps/global-setting/useGlobalSettingStyleLibrary'
 import { StudioComposerChip } from './StudioComposerChip'
 import { StudioStyleCard } from './StudioStyleCard'
+import { useStudioPanelPresence } from '@/hooks/studio/useStudioPanelPresence'
+import { useStudioEscapeLayer } from '@/hooks/studio/useStudioEscapeLayer'
 import '@/components/steps/global-setting/global-setting.css'
 
 type SelectedStyle = NonNullable<GlobalSettingData['selectedStyle']>
 
 export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
-  const [mounted, setMounted] = useState(false)
+  const [open, setOpen] = useState(false)
+  const { rendered } = useStudioPanelPresence(open)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const restoreFocus = useRef(false)
+  useLayoutEffect(() => {
+    if (rendered || !restoreFocus.current) return
+    restoreFocus.current = false
+    if (document.activeElement === document.body) triggerRef.current?.focus({ preventScroll: true })
+  }, [rendered])
   const options = node.data.generationOptions ?? {}
   const selectedStyle: SelectedStyle | null = options.styleId ? {
     id: options.styleId,
@@ -29,13 +39,18 @@ export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
   return (
     <span className="studio-style-panel">
       <StudioComposerChip
+        ref={triggerRef}
         icon={<StudioChromeIcon name="nodeStyle" fallback={<BgColorsOutlined />} />}
         label={options.styleName ?? '风格'}
         active={Boolean(options.styleId)}
-        onClick={() => setMounted(true)}
+        onClick={() => {
+          restoreFocus.current = true
+          setOpen(true)
+        }}
       />
-      {mounted ? (
+      {rendered ? (
         <StudioStyleLibraryDialog
+          open={open}
           selectedStyle={selectedStyle}
           onSelect={(style) => {
             useStudioUiStore.getState().updateNodeData(node.id, {
@@ -47,9 +62,9 @@ export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
                 stylePrompt: style.promptText?.trim() || undefined
               }
             })
-            setMounted(false)
+            setOpen(false)
           }}
-          onClose={() => setMounted(false)}
+          onClose={() => setOpen(false)}
         />
       ) : null}
     </span>
@@ -58,10 +73,12 @@ export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
 
 /** Shared style-library surface used by composer selection and canvas style nodes. */
 export function StudioStyleLibraryDialog({
+  open,
   selectedStyle,
   onSelect,
   onClose
 }: {
+  open: boolean
   selectedStyle: SelectedStyle | null
   onSelect: (style: SelectedStyle) => void
   onClose: () => void
@@ -81,11 +98,12 @@ export function StudioStyleLibraryDialog({
     }
   })
   const changeStylePanelOpen = library.changeStylePanelOpen
-  useEffect(() => changeStylePanelOpen(true), [changeStylePanelOpen])
+  useEffect(() => changeStylePanelOpen(open), [changeStylePanelOpen, open])
+  useStudioEscapeLayer(open, onClose)
 
   return (
     <StyleLibraryMorePanel
-      open={library.isStylePanelOpen}
+      open={open && library.isStylePanelOpen}
       onOpenChange={(open) => {
         changeStylePanelOpen(open)
         if (!open) onClose()

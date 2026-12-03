@@ -6,6 +6,7 @@ import com.aid.common.exception.ServiceException;
 import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.dto.MediaTextGenerateRequest;
 import com.aid.media.provider.ProviderSubmitResult;
+import com.aid.media.provider.TextNativeToolProtocol;
 import com.aid.media.provider.StructuredOutputSupport;
 import com.aid.media.provider.TextOutputLimitResolver;
 import com.aid.media.provider.TextReasoningOptionsResolver;
@@ -19,6 +20,7 @@ import com.aid.tokendance.provider.common.TokenDanceTransport;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -37,7 +39,7 @@ public class TokenDanceResponsesTextProviderClient extends AbstractTokenDanceTex
     private static final Set<String> OPTION_KEYS = Set.of(
             "temperature", "top_p", "tools", "tool_choice", "parallel_tool_calls",
             "previous_response_id", "metadata", "reasoning", "store", "truncation");
-    private static final Set<String> REQUEST_OPTION_KEYS = Set.of(
+    protected static final Set<String> REQUEST_OPTION_KEYS = Set.of(
             "temperature", "top_p", "tools", "tool_choice", "parallel_tool_calls",
             "previous_response_id", "metadata", "reasoning", "store", "truncation",
             TextOutputLimitResolver.PROVIDER_OUTPUT_TOKENS_KEY,
@@ -48,17 +50,21 @@ public class TokenDanceResponsesTextProviderClient extends AbstractTokenDanceTex
             TextReasoningOptionsResolver.BUDGET_KEY, TextReasoningOptionsResolver.INCLUDE_KEY,
             StructuredOutputSupport.ENABLED_KEY);
 
+    @Autowired
     public TokenDanceResponsesTextProviderClient(TokenDanceTransport transport)
     {
-        super(transport, TokenDanceProtocols.OPENAI_RESPONSES, TokenDanceEndpoints.RESPONSES);
+        this(transport, TokenDanceProtocols.OPENAI_RESPONSES, TokenDanceEndpoints.RESPONSES);
+    }
+
+    protected TokenDanceResponsesTextProviderClient(TokenDanceTransport transport, String protocol, String endpoint)
+    {
+        super(transport, protocol, endpoint);
     }
 
     @Override
     protected String buildBody(AiModelConfigVo modelConfig, MediaTextGenerateRequest request, boolean stream)
     {
-        TokenDancePayloadSupport.rejectUnknownRequestOptions(modelConfig, request.getOptions(), REQUEST_OPTION_KEYS);
-        TokenDancePayloadSupport.rejectUnpricedHostedTools(
-                request.getOptions() == null ? null : request.getOptions().get("tools"));
+        validateOptions(modelConfig, request);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", TokenDancePayloadSupport.upstreamModel(modelConfig, request.getModelName()));
         body.put("input", buildInput(request));
@@ -73,6 +79,7 @@ public class TokenDanceResponsesTextProviderClient extends AbstractTokenDanceTex
         {
             body.put("max_output_tokens", outputTokens);
         }
+        applyResponseOptions(modelConfig, request, body, stream);
         try
         {
             return MAPPER.writeValueAsString(body);
@@ -82,6 +89,15 @@ public class TokenDanceResponsesTextProviderClient extends AbstractTokenDanceTex
             throw new ServiceException("文本参数错误");
         }
     }
+
+    protected void validateOptions(AiModelConfigVo modelConfig, MediaTextGenerateRequest request) {
+        TokenDancePayloadSupport.rejectUnknownRequestOptions(modelConfig, request.getOptions(), REQUEST_OPTION_KEYS);
+        TokenDancePayloadSupport.rejectUnpricedHostedTools(
+                request.getOptions() == null ? null : request.getOptions().get("tools"));
+    }
+
+    protected void applyResponseOptions(AiModelConfigVo modelConfig, MediaTextGenerateRequest request,
+                                        Map<String, Object> body, boolean stream) { }
 
     @Override
     protected void acceptStreamEvent(JsonNode event, TextStreamCallbacks callbacks)
@@ -139,7 +155,7 @@ public class TokenDanceResponsesTextProviderClient extends AbstractTokenDanceTex
         return ProviderSubmitResult.builder()
                 .directText(text.toString())
                 .directReasoning(reasoning.toString())
-                .toolMessage(root == null ? null : TokenDanceToolMessages.sync(root, protocol()))
+                .toolMessage(root == null ? null : TokenDanceToolMessages.sync(root, TextNativeToolProtocol.canonicalProtocol(protocol())))
                 .usage(TokenDanceResponseMapper.usage(root))
                 .rawResponse(auditBody)
                 .build();
@@ -221,7 +237,7 @@ public class TokenDanceResponsesTextProviderClient extends AbstractTokenDanceTex
                 }
                 else
                 {
-                    throw new ServiceException("输入类型暂不支持");
+                    parts.add(additionalInput(part, type));
                 }
             }
         }
@@ -230,6 +246,10 @@ public class TokenDanceResponsesTextProviderClient extends AbstractTokenDanceTex
             throw new ServiceException("消息内容不能为空");
         }
         return parts;
+    }
+
+    protected Map<String, Object> additionalInput(MediaTextGenerateRequest.TextContentPart part, String type) {
+        throw new ServiceException("输入类型暂不支持");
     }
 
     private String normalizeRole(String role)

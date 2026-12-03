@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import dayjs, { Dayjs } from 'dayjs'
 import {
-  Alert, AutoComplete, Button, Card, Col, DatePicker, Descriptions, Drawer, Empty, Form, Image, Input,
+  Alert, Button, Card, Col, Descriptions, Drawer, Empty, Form, Image, Input,
   InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tabs, Tag,
   Typography, message
 } from 'antd'
@@ -14,13 +13,14 @@ import {
 import PageHeader from '@/components/PageHeader'
 import { resolveProviderLogo } from '@/utils/builtinImages'
 import Auth from '@/components/Auth'
+import { useAuth } from '@/hooks/useAuth'
 import {
-  acknowledgeBalanceIncident, addBalanceAdjustment, addBalanceRecipient, addBalanceRule, BalanceOverview,
+  acknowledgeBalanceIncident, addBalanceRecipient, addBalanceRule, BalanceOverview,
   BalanceProvider, BalanceRecipient, BalanceSettings, checkBalanceProvider,
   createWechatRecipientQr, deleteBalanceRecipient, deleteBalanceRule, getBalanceOverview,
   getWechatRecipientQrStatus, listBalanceDeliveries, listBalanceIncidents,
-  listBalanceProviders, listBalanceRecipients, listBalanceRules, saveBalanceProvider, saveBalanceSettings,
-  testBalanceRecipient, toggleBalanceRule, updateBalanceRecipient, updateBalanceRule
+  listBalanceProviders, listBalanceRecipients, listBalanceRules, resumeOfficialBalance, saveBalanceProvider, saveBalanceSettings,
+  setBalanceProviderNotifications, testBalanceRecipient, toggleBalanceRule, updateBalanceRecipient, updateBalanceRule
 } from '@/api/aid/providerBalance'
 import type { ProviderErrorRule } from '@/api/aid/errorrule'
 import './style.less'
@@ -34,7 +34,22 @@ const CHANNEL_META: Record<string, { label: string; icon: React.ReactNode; color
 
 function numberText(value?: number, unit?: string) {
   if (value === undefined || value === null) return '不可查询'
-  return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 8 })}${unit ? ` ${unit}` : ''}`
+  return `${Number(value).toLocaleString(undefined, { maximumFractionDigits: 8 })}${unit ? ` ${unit === 'QUOTA' ? '计费配额' : unit}` : ''}`
+}
+
+const BALANCE_SOURCE_LABEL: Record<string, string> = {
+  API: '官方接口',
+  API_UNLIMITED: '官方接口 · 不限额',
+  SIMULATED: '按用量估算',
+  ERROR_RULE: '上游拒单',
+  FORECAST: '历史耗尽预测'
+}
+
+const DELIVERY_STATUS: Record<string, { label: string; color: string }> = {
+  SUCCESS: { label: '渠道已受理', color: 'success' },
+  FAILED: { label: '发送失败', color: 'error' },
+  UNKNOWN: { label: '结果待核实', color: 'warning' },
+  SENDING: { label: '已登记，结果待确认', color: 'processing' }
 }
 
 function statusTag(status?: string) {
@@ -44,21 +59,31 @@ function statusTag(status?: string) {
 }
 
 export default function ProviderBalancePage() {
+  const { hasPermiOr } = useAuth()
+  const canEdit = hasPermiOr(['aid:providerbalance:edit'])
   const [overview, setOverview] = useState<BalanceOverview>()
   const [providers, setProviders] = useState<BalanceProvider[]>([])
   const [recipients, setRecipients] = useState<BalanceRecipient[]>([])
   const [loading, setLoading] = useState(false)
+  const [loadErrors, setLoadErrors] = useState<string[]>([])
   const [activeTab, setActiveTab] = useState('providers')
+  const [notificationSaving, setNotificationSaving] = useState<number>()
+  const [notificationProviderId, setNotificationProviderId] = useState<number>()
   const refreshRef = useRef<Promise<void> | null>(null)
 
   const refreshAll = useCallback((force = false) => {
     if (refreshRef.current) return refreshRef.current
-    const run = Promise.all([
+    const run = Promise.allSettled([
       getBalanceOverview(force), listBalanceProviders(force), listBalanceRecipients(force)
-    ]).then(([o, p, r]: any[]) => {
-      setOverview(o?.data)
-      setProviders(p?.data || [])
-      setRecipients(r?.data || [])
+    ]).then(([summary, providerList, recipientList]) => {
+      const errors: string[] = []
+      if (summary.status === 'fulfilled') setOverview(summary.value?.data)
+      else errors.push('监控概览')
+      if (providerList.status === 'fulfilled') setProviders(providerList.value?.data || [])
+      else errors.push('供应商列表')
+      if (recipientList.status === 'fulfilled') setRecipients(recipientList.value?.data || [])
+      else errors.push('提醒人')
+      setLoadErrors(errors)
     }).finally(() => {
       refreshRef.current = null
       setLoading(false)
@@ -71,16 +96,43 @@ export default function ProviderBalancePage() {
   useEffect(() => { refreshAll() }, [refreshAll])
 
   const enabledProviders = useMemo(() => providers.filter((item) => item.enabled), [providers])
+  const notificationProvider = providers.find((item) => item.providerId === notificationProviderId)
+  const toggleNotifications = async (provider: BalanceProvider, enabled: boolean) => {
+    setNotificationSaving(provider.providerId)
+    try {
+      await setBalanceProviderNotifications(provider.providerId, enabled)
+      await listBalanceProviders(true).then(({ data }) => setProviders(data || []))
+      message.success(enabled ? '供应商通知已开启' : '已暂停该供应商的余额监控')
+    } finally {
+      setNotificationSaving(undefined)
+    }
+  }
+  const notificationSwitch = (provider: BalanceProvider) => (
+    <Space size={6}>
+      <BellOutlined aria-hidden="true" />
+      {canEdit ? (
+        <Switch size="small" aria-label={`${provider.providerName}余额通知`}
+          checked={provider.notificationEnabled !== false} checkedChildren="开" unCheckedChildren="关"
+          loading={notificationSaving === provider.providerId} disabled={notificationSaving !== undefined}
+          onChange={(enabled) => { void toggleNotifications(provider, enabled).catch(() => {}) }} />
+      ) : <Text>{provider.notificationEnabled === false ? '已关闭' : '已开启'}</Text>}
+    </Space>
+  )
 
   return (
     <div className="provider-balance-page">
       <PageHeader
         title={<><WalletOutlined />供应商余额监控</>}
-        desc="按供应商统一管理官方余额、理论模拟余额和多渠道低余额提醒"
+        desc="查看官方余额或按实际用量估算余额，管理供应商余额提醒"
         extra={<Button icon={<ReloadOutlined />} loading={loading} onClick={() => refreshAll(true)}>刷新状态</Button>}
       />
 
-      {!overview?.settings?.enabled && (
+      {loadErrors.length > 0 && (
+        <Alert className="balance-master-alert" type="error" showIcon
+          message={loadErrors.join('、') + '加载失败'} description="可刷新重试，其余数据仍可查看。" />
+      )}
+
+      {overview?.settings?.enabled === false && (
         <Alert
           className="balance-master-alert"
           type="info"
@@ -91,10 +143,10 @@ export default function ProviderBalancePage() {
       )}
 
       <Row gutter={[14, 14]} className="balance-stats">
-        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="监控供应商" value={overview?.monitoredCount || 0} suffix={`/ ${overview?.providerCount || 0}`} prefix={<WalletOutlined />} /></Card></Col>
-        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="余额风险" value={(overview?.warningCount || 0) + (overview?.criticalCount || 0)} prefix={<ExclamationCircleOutlined />} valueStyle={{ color: (overview?.criticalCount || 0) > 0 ? '#f53f3f' : '#ff7d00' }} /></Card></Col>
-        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="未恢复事件" value={overview?.openIncidentCount || 0} prefix={<BellOutlined />} /></Card></Col>
-        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="有效提醒人" value={overview?.recipientCount || 0} prefix={<SafetyCertificateOutlined />} /></Card></Col>
+        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="监控供应商" value={overview?.monitoredCount ?? "—"} suffix={overview ? "/ " + overview.providerCount : undefined} prefix={<WalletOutlined />} /></Card></Col>
+        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="余额风险" value={overview ? overview.warningCount + overview.criticalCount : "—"} prefix={<ExclamationCircleOutlined />} valueStyle={{ color: (overview?.criticalCount || 0) > 0 ? '#f53f3f' : '#ff7d00' }} /></Card></Col>
+        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="未恢复事件" value={overview?.openIncidentCount ?? "—"} prefix={<BellOutlined />} /></Card></Col>
+        <Col xs={12} lg={6}><Card bordered={false}><Statistic title="有效提醒人" value={overview?.recipientCount ?? "—"} prefix={<SafetyCertificateOutlined />} /></Card></Col>
       </Row>
 
       <Card bordered={false} className="balance-main-card">
@@ -105,11 +157,23 @@ export default function ProviderBalancePage() {
           items={[
             {
               key: 'providers', label: <span><WalletOutlined />供应商监控</span>,
-              children: <ProviderPanel providers={providers} loading={loading} moduleEnabled={!!overview?.settings?.enabled} onChanged={() => refreshAll(true)} />
+              children: <ProviderPanel providers={providers} loading={loading} moduleEnabled={!!overview?.settings?.enabled}
+                notificationSwitch={notificationSwitch} onChanged={() => refreshAll(true)} />
             },
             {
               key: 'recipients', label: <span><BellOutlined />提醒人与渠道</span>,
-              children: <RecipientPanel providers={enabledProviders} recipients={recipients} overview={overview} onChanged={() => refreshAll(true)} />
+              children: <>
+                <Card size="small" title="供应商通知" className="settings-section">
+                  <Space wrap>
+                    <Select<number> aria-label="选择通知供应商" placeholder="选择供应商" showSearch optionFilterProp="label"
+                      style={{ minWidth: 200 }} value={notificationProviderId} onChange={setNotificationProviderId}
+                      options={providers.map((item) => ({ value: item.providerId, label: item.providerName }))} />
+                    {notificationProvider && notificationSwitch(notificationProvider)}
+                    <Text type="secondary">关闭后暂停余额检查、事件记录及通知。</Text>
+                  </Space>
+                </Card>
+                <RecipientPanel providers={enabledProviders} recipients={recipients} overview={overview} onChanged={() => refreshAll(true)} />
+              </>
             },
             {
               key: 'incidents', label: <span><HistoryOutlined />告警与发送记录</span>,
@@ -191,32 +255,30 @@ function GlobalSettingsButton({ overview, onSaved }: { overview: BalanceOverview
   )
 }
 
-function ProviderPanel({ providers, loading, moduleEnabled, onChanged }: { providers: BalanceProvider[]; loading: boolean; moduleEnabled: boolean; onChanged: () => void }) {
+function ProviderPanel({ providers, loading, moduleEnabled, notificationSwitch, onChanged }: {
+  providers: BalanceProvider[]
+  loading: boolean
+  moduleEnabled: boolean
+  notificationSwitch: (provider: BalanceProvider) => React.ReactNode
+  onChanged: () => void
+}) {
   const [editing, setEditing] = useState<BalanceProvider>()
   const [checking, setChecking] = useState<number>()
-  const [adjusting, setAdjusting] = useState<BalanceProvider>()
+  const [resuming, setResuming] = useState<number>()
   const [saving, setSaving] = useState(false)
-  const [adjustSaving, setAdjustSaving] = useState(false)
   const [form] = Form.useForm()
-  const [adjustForm] = Form.useForm()
 
   const openEditor = (row: BalanceProvider) => {
+    form.resetFields()
+    form.setFieldsValue(row)
     setEditing(row)
-    form.setFieldsValue({
-      ...row,
-      initialTime: row.initialTime ? dayjs(row.initialTime) : undefined
-    })
   }
   const save = async () => {
     const values = await form.validateFields()
     const payload = {
       ...values,
       enabled: values.enabled ? 1 : 0,
-      apiEnabled: values.apiEnabled ? 1 : 0,
-      simulatedEnabled: values.simulatedEnabled ? 1 : 0,
-      errorRuleEnabled: values.errorRuleEnabled ? 1 : 0,
-      forecastEnabled: values.forecastEnabled ? 1 : 0,
-      initialTime: values.initialTime ? (values.initialTime as Dayjs).format('YYYY-MM-DD HH:mm:ss') : null
+      errorRuleEnabled: values.errorRuleEnabled ? 1 : 0
     }
     setSaving(true)
     try {
@@ -230,10 +292,22 @@ function ProviderPanel({ providers, loading, moduleEnabled, onChanged }: { provi
     setChecking(row.providerId)
     try {
       const result: any = await checkBalanceProvider(row.providerId)
-      if (result?.data?.queryError) message.warning(`${row.providerName}：${result.data.queryError}`)
+      if (result?.data?.officialPaused) message.warning(`${row.providerName} 官方余额接口连续失败 3 次，已暂停查询`)
+      else if (result?.data?.queryError) message.warning(`${row.providerName}：${result.data.queryError}`)
+      else if (result?.data?.usagePending) message.info(`${row.providerName} 正在补齐用量，请稍后检查`)
+      else if (!row.apiSupported && result?.data?.balance == null) message.info(`${row.providerName} 尚未设置此刻金额`)
       else message.success(`${row.providerName} 余额检查完成`)
       onChanged()
     } finally { setChecking(undefined) }
+  }
+
+  const resume = async (row: BalanceProvider) => {
+    setResuming(row.providerId)
+    try {
+      await resumeOfficialBalance(row.providerId)
+      message.success('已恢复官方余额查询')
+      onChanged()
+    } finally { setResuming(undefined) }
   }
 
   const columns: any[] = [
@@ -242,32 +316,69 @@ function ProviderPanel({ providers, loading, moduleEnabled, onChanged }: { provi
       render: (_: any, row: BalanceProvider) => <Space><Image width={30} height={30} preview={false} src={resolveProviderLogo(row.providerCode, row.logoUrl)} fallback="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" /><div><div className="provider-name">{row.providerName}</div><Text type="secondary">{row.providerCode}</Text></div></Space>
     },
     { title: '监控', width: 90, render: (_: any, row: BalanceProvider) => <Tag color={row.enabled ? 'blue' : 'default'}>{row.enabled ? '已选择' : '未选择'}</Tag> },
-    { title: '当前状态', width: 130, render: (_: any, row: BalanceProvider) => row.enabled
-      ? <Space direction="vertical" size={0}>{row.currentBalance == null && row.currentSource !== 'ERROR_RULE'
-        ? <Tag color={row.lastError ? 'warning' : 'default'}>{row.lastError ? '查询不可用' : '待检查'}</Tag> : statusTag(row.currentStatus)}
-        {row.currentBalance == null && ['WARNING', 'CRITICAL'].includes(row.currentStatus || '') && <Text type="secondary">已有告警未解除</Text>}
-      </Space> : <Text type="secondary">不参与</Text> },
+    { title: '通知', width: 85, render: (_: unknown, row: BalanceProvider) => notificationSwitch(row) },
+    { title: '当前状态', width: 145, render: (_: unknown, row: BalanceProvider) => {
+      if (!row.enabled) return <Text type="secondary">不参与</Text>
+      if (row.officialPaused) return <Tag color="error">官方接口异常</Tag>
+      if (row.notificationEnabled === false) return <Tag>监控已暂停</Tag>
+      if (row.currentSource === 'API_UNLIMITED') return <Tag color="success">不限额</Tag>
+      if (row.currentSource === 'ERROR_RULE') return <Tag color="error">上游余额不足拒单</Tag>
+      if (!row.apiSupported && !row.manualBalanceConfigured) return <Tag>待录入金额</Tag>
+      if (row.currentBalance == null) {
+        return <Space direction="vertical" size={0}>
+          <Tag color={row.lastError ? 'warning' : 'default'}>{row.lastError ? '官方查询失败' : row.lastCheckTime ? '未取得余额' : '待检查'}</Tag>
+          {['WARNING', 'CRITICAL'].includes(row.currentStatus || '') && <Text type="secondary">已有告警未解除</Text>}
+        </Space>
+      }
+      return statusTag(row.currentStatus)
+    } },
+    { title: '当前余额', width: 220, render: (_: unknown, row: BalanceProvider) => {
+      if (!row.enabled) return <Text type="secondary">—</Text>
+      if (row.currentSource === 'API_UNLIMITED') return <strong>不限额</strong>
+      if (row.currentBalance != null) {
+        return <Space direction="vertical" size={0}>
+          <strong>{numberText(row.currentBalance, row.currency)}</strong>
+          {row.currency === 'RESOURCE_UNITS' && <Text type="secondary">资源包余量汇总</Text>}
+        </Space>
+      }
+      if (row.officialPaused || (row.apiSupported && row.lastError && row.currentSource !== 'ERROR_RULE')) {
+        return <Space direction="vertical" size={0}>
+          <Tag color={row.officialPaused ? 'error' : 'warning'}>
+            {row.officialPaused ? '查询已暂停' : `查询失败${row.officialFailureCount ? ` · ${row.officialFailureCount}/3` : ''}`}
+          </Tag><Text type="secondary">{row.lastError}</Text>
+        </Space>
+      }
+      return <Text type="secondary">{row.apiSupported ? row.lastCheckTime ? '未取得余额' : '尚未查询'
+        : row.manualBalanceConfigured ? '待检查' : '尚未设置金额'}</Text>
+    } },
     {
-      title: '余额', width: 180,
-      render: (_: any, row: BalanceProvider) => row.enabled ? <div><strong>{numberText(row.currentBalance, row.currency)}</strong><div><Text type="secondary">{row.currentSource || (row.lastCheckTime ? '本次未取得余额' : '尚未检查')}</Text></div>{row.lastError && <Text type="warning">{row.lastError}</Text>}</div> : '-'
-    },
-    {
-      title: '检测来源', width: 250,
-      render: (_: any, row: BalanceProvider) => <Space wrap size={4}>
-        <Tag color={row.apiEnabled ? 'cyan' : 'default'}>{row.apiSupported ? '官方 API' : '无官方 API'}</Tag>
-        <Tag color={row.simulatedEnabled ? 'purple' : 'default'}>模拟余额</Tag>
-        <Tag color={row.errorRuleEnabled ? 'gold' : 'default'}>错误规则</Tag>
+      title: '检测来源', width: 190,
+      render: (_: unknown, row: BalanceProvider) => <Space wrap size={4}>
+        {row.apiSupported ? <Tag color="cyan">官方接口</Tag> : <Tag color="purple">按用量估算</Tag>}
+        {row.errorRuleEnabled && <Tag color="gold">错误规则</Tag>}
       </Space>
     },
-    { title: '阈值（严重 / 预警）', width: 180, render: (_: any, row: BalanceProvider) => row.enabled ? `${numberText(row.criticalThreshold)} / ${numberText(row.warningThreshold)}` : '-' },
-    { title: '预计可用', width: 120, render: (_: any, row: BalanceProvider) => row.runwayDays == null ? '-' : `${row.runwayDays} 天` },
-    { title: '最后检查', dataIndex: 'lastCheckTime', width: 170, render: (v: string) => v || '-' },
+    { title: '阈值（严重 / 预警）', width: 180, render: (_: unknown, row: BalanceProvider) =>
+      row.enabled ? `${numberText(row.criticalThreshold)} / ${numberText(row.warningThreshold)}` : '—' },
+    { title: '最后检查', width: 185, render: (_: unknown, row: BalanceProvider) =>
+      <Space direction="vertical" size={0}><Text>{row.lastCheckTime || '—'}</Text>
+        {row.lastSuccessTime && <Text type="secondary">上次取得余额 {row.lastSuccessTime}</Text>}
+      </Space>
+    },
     {
-      title: '操作', width: 190, fixed: 'right',
+      title: '操作', width: 135, fixed: 'right',
       render: (_: any, row: BalanceProvider) => <Space size={2}>
         <Auth permission="aid:providerbalance:edit"><Button type="link" size="small" icon={<EditOutlined />} onClick={() => openEditor(row)}>配置</Button></Auth>
-        <Auth permission="aid:providerbalance:query"><Button type="link" size="small" disabled={!moduleEnabled || !row.enabled} loading={checking === row.providerId} onClick={() => check(row)}>检查</Button></Auth>
-        <Auth permission="aid:providerbalance:edit"><Button type="link" size="small" disabled={!row.simulatedEnabled} onClick={() => { setAdjusting(row); adjustForm.resetFields() }}>入账</Button></Auth>
+        {row.officialPaused
+          ? <Auth permission="aid:providerbalance:edit">
+              <Popconfirm title="恢复官方余额查询？" description="请先检查供应商凭证及接口配置。" okText="恢复" onConfirm={() => resume(row)}>
+                <Button type="link" size="small" loading={resuming === row.providerId}>恢复查询</Button>
+              </Popconfirm>
+            </Auth>
+          : <Auth permission="aid:providerbalance:query">
+              <Button type="link" size="small" disabled={!moduleEnabled || !row.enabled || row.notificationEnabled === false}
+                loading={checking === row.providerId} onClick={() => check(row)}>检查</Button>
+            </Auth>}
       </Space>
     }
   ]
@@ -278,33 +389,38 @@ function ProviderPanel({ providers, loading, moduleEnabled, onChanged }: { provi
       <Table rowKey="providerId" dataSource={providers} columns={columns} loading={loading} scroll={{ x: 1450 }} pagination={false} />
       <Drawer title={editing ? `配置 · ${editing.providerName}` : '供应商配置'} width={640} open={!!editing} onClose={() => setEditing(undefined)} extra={<Button type="primary" loading={saving} onClick={save}>保存</Button>}>
         <Form form={form} layout="vertical">
-          <Alert type="info" showIcon message="检测来源可组合开启；仅开启模拟余额时才会在官方查询失败后使用模拟值。查询异常不等于余额为零，也不会解除已有告警。" className="form-alert" />
-          {editing?.apiBalanceUnit && <Alert type="info" showIcon message={`官方余额单位：${editing.apiBalanceUnit.toUpperCase()}；阈值必须使用相同单位，不自动兑换。`}
-            description={editing.apiBalanceUnit === 'RESOURCE_UNITS'
-              ? '可灵仅统计生效中的同类资源包余量，约有 12 小时延迟，不是人民币余额。未返回资源包或存在不同种类时不混合汇总，可结合余额不足错误提醒。'
-              : 'DeepSeek 按所选币种分别监控；Vidu 以 CREDITS 积分监控。已有阈值不会自动改写。'} className="form-alert" />}
+          {editing?.apiSupported && <Alert type="info" showIcon message="自动使用官方余额接口"
+            description={<Space direction="vertical" size={4}>
+              {editing.apiBalancePath && <Text code>GET {editing.apiBalancePath}</Text>}
+              <Text>{editing.apiBalanceNotice || '按所选单位查询官方余额。'}</Text>
+            </Space>} className="form-alert" />}
+          {editing?.officialPaused && <Alert type="error" showIcon message="官方余额查询已暂停"
+            description="连续查询失败 3 次。检查凭证和接口配置后，可在供应商列表点击「恢复查询」。" className="form-alert" />}
+          {editing?.thresholdsNeedReview && <Alert type="warning" showIcon message="请按当前余额单位重新确认阈值"
+            className="form-alert" />}
           <Row gutter={18}>
             <Col span={12}><Form.Item name="enabled" label="选择此供应商进行监控" valuePropName="checked"><Switch /></Form.Item></Col>
-            <Col span={12}><Form.Item name="currency" label="余额单位" dependencies={['apiEnabled']} rules={[{ required: true }, ({ getFieldValue }) => ({
-              validator: (_, value) => !getFieldValue('apiEnabled') || !editing?.apiBalanceUnit || editing.apiBalanceUnit.toUpperCase().split('/').includes(String(value).toUpperCase())
-                ? Promise.resolve() : Promise.reject(new Error(`请选择官方单位：${editing.apiBalanceUnit.toUpperCase()}`))
-            })]}>{editing?.apiBalanceUnit
-              ? <AutoComplete options={editing.apiBalanceUnit.toUpperCase().split('/').map((value) => ({ value, label: value === 'RESOURCE_UNITS' ? 'RESOURCE_UNITS · 资源包数量' : value }))} />
-              : <Input placeholder="CNY / USD / CREDITS" />}</Form.Item></Col>
-            <Col span={8}><Form.Item name="apiEnabled" label="官方余额 API" valuePropName="checked"><Switch disabled={!editing?.apiSupported} /></Form.Item></Col>
-            <Col span={8}><Form.Item name="simulatedEnabled" label="模拟余额" valuePropName="checked"><Switch /></Form.Item></Col>
-            <Col span={8}><Form.Item name="errorRuleEnabled" label="错误规则触发" valuePropName="checked"><Switch /></Form.Item></Col>
+            <Col span={12}><Form.Item name="errorRuleEnabled" label="上游余额不足错误提醒" valuePropName="checked"><Switch /></Form.Item></Col>
           </Row>
-          {!editing?.apiSupported && <Alert type="warning" showIcon message="该供应商没有已接入的官方余额接口，可使用模拟余额和明确的余额不足错误规则。" className="form-alert" />}
-          <Card size="small" title="模拟余额基线" className="settings-section">
-            <Row gutter={18}>
-              <Col span={12}><Form.Item name="initialAmount" label="初始余额"><InputNumber min={0} precision={8} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="initialTime" label="初始余额生效时间"><DatePicker showTime style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="costUnitMultiplier" label="官方基础价 → 余额单位倍率" extra="CNY 余额填 1；若余额以积分计，填 1 元对应的积分数。"><InputNumber min={0.00000001} precision={8} style={{ width: '100%' }} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="forecastEnabled" label="预测余额可用天数" valuePropName="checked"><Switch /></Form.Item></Col>
-              <Col span={12}><Form.Item name="forecastDays" label="预计可用天数阈值"><InputNumber min={1} max={90} style={{ width: '100%' }} /></Form.Item></Col>
-            </Row>
-          </Card>
+          {editing?.apiSupported ? (
+            <Form.Item name="currency" label="余额与阈值单位" rules={[{ required: true }]}>
+              <Select options={(editing.apiBalanceUnit || editing.currency).toUpperCase().split('/').map(value => ({
+                value,
+                label: value === 'RESOURCE_UNITS' ? '资源包数量' : value === 'QUOTA' ? '计费配额' : value
+              }))} />
+            </Form.Item>
+          ) : (
+            <Card size="small" title="余额" className="settings-section">
+              <Form.Item name="manualBalanceAmount" label="此刻金额"
+                extra={editing?.manualBalanceConfigured
+                  ? '留空保留当前基准。充值或核对余额后，输入供应商显示的新金额。'
+                  : '填入供应商账户现在的余额，系统按之后记录到的实际用量和上游单价估算剩余金额。'}>
+                <InputNumber min={0} max={999999999999} precision={8} addonAfter="CNY"
+                  placeholder={editing?.currentBalance != null ? numberText(editing.currentBalance) : '输入供应商账户余额'}
+                  style={{ width: '100%' }} />
+              </Form.Item>
+            </Card>
+          )}
           <Card size="small" title="阈值与抑制策略" className="settings-section">
             <Row gutter={18}>
               <Col span={8}><Form.Item name="criticalThreshold" label="严重阈值" rules={[{ required: true }]}><InputNumber min={0} precision={8} style={{ width: '100%' }} /></Form.Item></Col>
@@ -317,22 +433,6 @@ function ProviderPanel({ providers, loading, moduleEnabled, onChanged }: { provi
           </Card>
         </Form>
       </Drawer>
-      <Modal title={`模拟余额入账 · ${adjusting?.providerName || ''}`} open={!!adjusting} confirmLoading={adjustSaving} onCancel={() => setAdjusting(undefined)} onOk={async () => {
-        const values = await adjustForm.validateFields()
-        setAdjustSaving(true)
-        try {
-          await addBalanceAdjustment(adjusting!.providerId, values)
-          message.success('模拟余额调整已记入不可变台账')
-          setAdjusting(undefined)
-          onChanged()
-        } finally { setAdjustSaving(false) }
-      }}>
-        <Form form={adjustForm} layout="vertical" initialValues={{ type: 'TOPUP' }}>
-          <Form.Item name="type" label="入账类型"><Select options={[{ value: 'TOPUP', label: '充值/新增余额' }, { value: 'ADJUSTMENT', label: '人工调整（可填负数）' }]} /></Form.Item>
-          <Form.Item name="amount" label="余额变化" rules={[{ required: true }]}><InputNumber precision={8} style={{ width: '100%' }} /></Form.Item>
-          <Form.Item name="remark" label="原因"><Input.TextArea maxLength={200} showCount /></Form.Item>
-        </Form>
-      </Modal>
     </>
   )
 }
@@ -476,8 +576,11 @@ function IncidentPanel({ providers }: { providers: BalanceProvider[] }) {
     { key: 'incidents', label: '告警事件', children: <Table rowKey="id" loading={loading} dataSource={incidents} pagination={false} columns={[
       { title: '供应商', dataIndex: 'providerId', render: providerName },
       { title: '级别', dataIndex: 'severity', render: (v: string) => statusTag(v) },
-      { title: '触发来源', dataIndex: 'triggerSource' },
-      { title: '余额 / 阈值', render: (_: any, row: any) => `${row.balance ?? '错误规则'} / ${row.thresholdAmount ?? '-'}` },
+      { title: '触发来源', dataIndex: 'triggerSource', render: (v: string) => BALANCE_SOURCE_LABEL[v] || '—' },
+      { title: '采样余额 / 阈值', render: (_: unknown, row: any) =>
+        numberText(row.balance, row.currency) + ' / ' + (row.thresholdAmount == null ? '—' : numberText(row.thresholdAmount, row.currency))
+      },
+      { title: '原因', dataIndex: 'reason', ellipsis: true },
       { title: '状态', dataIndex: 'status', render: (v: string) => <Tag color={v === 'RESOLVED' ? 'success' : v === 'ACKED' ? 'processing' : 'error'}>{v}</Tag> },
       { title: '首次发生', dataIndex: 'openedAt', width: 170 },
       { title: '下次提醒', dataIndex: 'nextNotifyAt', width: 170, render: (v: string) => v || '-' },
@@ -485,10 +588,10 @@ function IncidentPanel({ providers }: { providers: BalanceProvider[] }) {
     ] as any} /> },
     { key: 'deliveries', label: '发送记录', children: <Table rowKey="id" loading={loading} dataSource={deliveries} pagination={false} columns={[
       { title: '供应商', dataIndex: 'providerId', render: (v: number) => v ? providerName(v) : '余额日报/测试' },
-      { title: '类型', dataIndex: 'deliveryType' },
+      { title: '类型', dataIndex: 'deliveryType', render: (value: string) => value === 'API_OUTAGE' ? '官方余额接口异常' : value },
       { title: '渠道', dataIndex: 'channel', render: (v: string) => <Tag>{CHANNEL_META[v]?.label || v}</Tag> },
       { title: '提醒人 ID', dataIndex: 'recipientId' },
-      { title: '结果', dataIndex: 'status', render: (v: string) => <Tag color={v === 'SUCCESS' ? 'success' : 'error'}>{v === 'SUCCESS' ? '成功' : '失败'}</Tag> },
+      { title: '结果', dataIndex: 'status', render: (v: string) => <Tag color={DELIVERY_STATUS[v]?.color}>{DELIVERY_STATUS[v]?.label || v}</Tag> },
       { title: '失败原因', dataIndex: 'errorMessage', ellipsis: true },
       { title: '发送时间', dataIndex: 'attemptedAt', width: 170 }
     ] as any} /> }

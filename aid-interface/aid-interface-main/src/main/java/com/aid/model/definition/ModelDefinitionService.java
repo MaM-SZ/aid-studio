@@ -50,35 +50,47 @@ public class ModelDefinitionService {
     public void preload(List<AidAiModel> models) {
         if (models.isEmpty()) return;
         var ids = models.stream().map(AidAiModel::getId).toList();
-        var rows = capabilities.selectList(Wrappers.<AidAiModelCapability>lambdaQuery().in(AidAiModelCapability::getModelId, ids).orderByAsc(AidAiModelCapability::getSortOrder));
-        var routes = bindings.selectList(Wrappers.<AidAiModelProtocolBinding>lambdaQuery().in(AidAiModelProtocolBinding::getModelId, ids).orderByAsc(AidAiModelProtocolBinding::getSortOrder));
+        preloadForManagement(models);
         var old = aliases.selectList(Wrappers.<AidAiModelAlias>lambdaQuery().in(AidAiModelAlias::getModelId, ids));
+        var aliasesByModel = old.stream().collect(java.util.stream.Collectors.groupingBy(AidAiModelAlias::getModelId));
         for (var model : models) {
-            List<ModelCapabilityDefinition> configured = rows.stream().filter(row -> Objects.equals(row.getModelId(), model.getId())).map(row -> {
-                var definition = JSON.parseObject(row.getDefinitionJson(), ModelCapabilityDefinition.class);
-                definition.setBindings(routes.stream().filter(route -> Objects.equals(route.getModelId(), model.getId()) && Objects.equals(route.getCapabilityCode(), row.getCapabilityCode()))
-                        .map(route -> parseBinding(route.getDefinitionJson())).toList());
-                return definition;
-            }).toList();
+            if (Boolean.TRUE.equals(model.getStructuredCapabilities())) ModelSupportOverview.apply(model, model.getCapabilities());
+            model.setLegacyAliases(aliasesByModel.getOrDefault(model.getId(), List.of()));
+        }
+    }
+
+    /** 管理列表只需要能力与计费摘要。 */
+    void preloadForManagement(List<AidAiModel> models) {
+        var definitionsById = definitionsByIds(models.stream().map(AidAiModel::getId).toList());
+        for (var model : models) {
+            var configured = definitionsById.getOrDefault(model.getId(), List.of());
             model.setStructuredCapabilities(!configured.isEmpty());
             model.setCapabilities(configured.isEmpty() ? LegacyModelDefinitionConverter.convert(model) : configured);
-            if (!configured.isEmpty()) ModelSupportOverview.apply(model, configured);
-            model.setLegacyAliases(old.stream().filter(alias -> Objects.equals(alias.getModelId(), model.getId())).toList());
         }
     }
 
     public List<ModelCapabilityDefinition> definitions(Long modelId) {
-        if (modelId == null) return List.of();
-        List<AidAiModelCapability> rows = capabilities.selectList(Wrappers.<AidAiModelCapability>lambdaQuery()
-                .eq(AidAiModelCapability::getModelId, modelId).orderByAsc(AidAiModelCapability::getSortOrder));
-        List<AidAiModelProtocolBinding> routes = bindings.selectList(Wrappers.<AidAiModelProtocolBinding>lambdaQuery()
-                .eq(AidAiModelProtocolBinding::getModelId, modelId).orderByAsc(AidAiModelProtocolBinding::getSortOrder));
-        List<ModelCapabilityDefinition> result = new ArrayList<>();
+        return modelId == null ? List.of() : definitionsByIds(List.of(modelId)).getOrDefault(modelId, List.of());
+    }
+
+    public Map<Long, List<ModelCapabilityDefinition>> definitionsByIds(List<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var rows = capabilities.selectList(Wrappers.<AidAiModelCapability>lambdaQuery()
+                .select(AidAiModelCapability::getModelId, AidAiModelCapability::getCapabilityCode,
+                        AidAiModelCapability::getDefinitionJson)
+                .in(AidAiModelCapability::getModelId, ids).orderByAsc(AidAiModelCapability::getSortOrder));
+        var routes = bindings.selectList(Wrappers.<AidAiModelProtocolBinding>lambdaQuery()
+                .select(AidAiModelProtocolBinding::getModelId, AidAiModelProtocolBinding::getCapabilityCode,
+                        AidAiModelProtocolBinding::getDefinitionJson)
+                .in(AidAiModelProtocolBinding::getModelId, ids).orderByAsc(AidAiModelProtocolBinding::getSortOrder));
+        var routesByModel = routes.stream().collect(java.util.stream.Collectors.groupingBy(AidAiModelProtocolBinding::getModelId));
+        Map<Long, List<ModelCapabilityDefinition>> result = new LinkedHashMap<>();
         for (AidAiModelCapability row : rows) {
             ModelCapabilityDefinition definition = JSON.parseObject(row.getDefinitionJson(), ModelCapabilityDefinition.class);
-            definition.setBindings(routes.stream().filter(r -> Objects.equals(r.getCapabilityCode(), row.getCapabilityCode()))
-                    .map(r -> parseBinding(r.getDefinitionJson())).toList());
-            result.add(definition);
+            definition.setBindings(routesByModel.getOrDefault(row.getModelId(), List.of()).stream()
+                    .filter(route -> Objects.equals(route.getCapabilityCode(), row.getCapabilityCode()))
+                    .map(route -> parseBinding(route.getDefinitionJson())).toList());
+            result.computeIfAbsent(row.getModelId(), id -> new ArrayList<>()).add(definition);
         }
         return result;
     }
@@ -109,7 +121,7 @@ public class ModelDefinitionService {
         if (code == null || code.isBlank()) return null;
         AidAiModelAlias alias = aliases.selectOne(Wrappers.<AidAiModelAlias>lambdaQuery()
                 .eq(AidAiModelAlias::getLegacyModelCode, code));
-        if (alias == null) return null;
+        if (alias == null || !Objects.equals(alias.getLegacyModelCode(), code)) return null;
         // 同编码重新建模后，旧别名不能继续把新请求路由到历史替代模型。
         AidAiModel active = models.getOne(Wrappers.<AidAiModel>lambdaQuery()
                 .select(AidAiModel::getId)
@@ -159,13 +171,15 @@ public class ModelDefinitionService {
         if (configured.isEmpty()) configured = LegacyModelDefinitionConverter.convert(model);
         List<ModelCapabilityDefinition> choices = ModelCapabilitySelection.candidates(configured, capabilityCode);
         if (choices.size() != 1) return null;
+        String bindingCode = ModelBusinessBindingService.protocolBinding(businessDefaultsJson);
         List<ModelProtocolBinding> routes = choices.get(0).getBindings().stream()
-                .filter(r -> Boolean.TRUE.equals(r.getEnabled()) && Boolean.TRUE.equals(r.getDefaultBinding())).toList();
+                .filter(r -> Boolean.TRUE.equals(r.getEnabled()) && (bindingCode == null
+                        ? Boolean.TRUE.equals(r.getDefaultBinding()) : bindingCode.equals(r.getCode()))).toList();
         if (routes.size() != 1) return null;
         ModelCapabilityDefinition definition;
         try {
             definition=ModelSchemaPresentation.withBusinessDefaults(
-                    ModelEffectiveParameterConstraints.resolve(choices.get(0),routes.get(0)),businessDefaultsJson);
+                    ModelEffectiveParameterConstraints.resolve(choices.get(0),routes.get(0)),ModelBusinessBindingService.parameterDefaults(businessDefaultsJson));
         }catch(com.aid.common.exception.ServiceException incompatible){return null;}
         var route = definition.getBindings().stream().filter(item->Objects.equals(item.getCode(),routes.get(0).getCode())).findFirst().orElseThrow();
         AidAiModel view = new AidAiModel();
@@ -193,11 +207,20 @@ public class ModelDefinitionService {
 
     @Transactional(rollbackFor = Exception.class)
     public int save(AidAiModel model, boolean create) {
+        return save(model, create, false);
+    }
+
+    // Only the model migration service may rename a referenced model.
+    int saveMigration(AidAiModel model) {
+        return save(model, false, true);
+    }
+
+    private int save(AidAiModel model, boolean create, boolean migration) {
         model.setCapabilityJson(MediaCapabilityNormalizer.normalizeJson(model.getCapabilityJson()));
         AidAiModel current = create ? null : models.getById(model.getId());
         if (!create && (current == null || !"0".equals(current.getDelFlag()))) fail("模型不存在，请重新打开统一模型配置");
         if (!create && (model.getProviderId() != null && !Objects.equals(model.getProviderId(), current.getProviderId())
-                || model.getModelCode() != null && !Objects.equals(model.getModelCode(), current.getModelCode()))) fail("模型稳定标识不可修改");
+                || !migration && model.getModelCode() != null && !Objects.equals(model.getModelCode(), current.getModelCode()))) fail("模型稳定标识不可修改");
         if (current != null && model.getCapabilities() != null && model.getBusinessBindings() == null && definitions(model.getId()).isEmpty())
             model.setBusinessBindings(businessBindings.legacyBindings(current));
         Long providerId = model.getProviderId() != null ? model.getProviderId() : current == null ? null : current.getProviderId();
@@ -377,9 +400,13 @@ public class ModelDefinitionService {
                     if (mapping.getType() != null && !Set.of("preserve", "string", "number", "integer", "boolean", "object", "array").contains(mapping.getType())) fail("映射类型不支持");
                 }
             }
-            if (Boolean.TRUE.equals(definition.getEnabled()) && defaultRoutes != 1) fail("请选择默认协议");
+            if (Boolean.TRUE.equals(definition.getEnabled()) && defaultRoutes != 1) {
+                fail(definition.getLabel() + "：" + (defaultRoutes == 0 ? "请选择一个启用的默认协议"
+                        : "已选 " + defaultRoutes + " 个默认协议，请只保留一个"));
+            }
         }
-        if (defaults != 1) fail("请选择默认能力");
+        if (defaults != 1) fail(defaults == 0 ? "请选择一个启用的默认能力"
+                : "已选 " + defaults + " 个默认能力，请只保留一个");
     }
 
     @Transactional(rollbackFor = Exception.class)

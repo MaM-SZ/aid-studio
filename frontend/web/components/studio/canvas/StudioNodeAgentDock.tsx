@@ -1,6 +1,8 @@
 'use client'
 
-import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { revealStudioCanvasChrome } from './studioCanvasChromeMotion'
+
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useStudioUiStore } from '@/stores/studioUi'
 import {
   placeStudioNodeAgentDock,
@@ -26,6 +28,8 @@ import { StudioNodeImageEmotionDock } from '@/components/studio/composer/StudioN
 import { StudioNodeImageLightingDock } from '@/components/studio/composer/StudioNodeImageLightingDock'
 import { StudioNodeImageMultiAngleDock } from '@/components/studio/composer/StudioNodeImageMultiAngleDock'
 import { shouldHideStudioNodeComposer } from '@/utils/studio/studioComposerAvailability'
+import { useStudioEscapeLayer } from '@/hooks/studio/useStudioEscapeLayer'
+import { StudioCanvasTooltip } from './StudioCanvasTooltip'
 import '@/components/home/composer/home-composer-flow.css'
 
 export interface StudioNodeAgentDockHandle {
@@ -41,6 +45,11 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
   function StudioNodeAgentDock(_, ref) {
     const elementRef = useRef<HTMLDivElement>(null)
     const overlaysRef = useRef<HTMLDivElement>(null)
+    const boxRef = useRef<HTMLDivElement>(null)
+    const centeredSize = useRef<{ key: string; width: number; height: number } | null>(null)
+    const resize = useRef<{ pointerId: number; x: number; y: number; width: number; height: number } | null>(null)
+    const previousBox = useRef<{ key: string; rect: DOMRect } | null>(null)
+    const boxAnimation = useRef<Animation | null>(null)
     const wasCentered = useRef(false)
     const timelineSpaceRef = useRef<{ element: HTMLElement; height: number } | null>(null)
     const reservedAboveRef = useRef<{ nodeId: string; rect: StudioAgentDockRect | null } | null>(null)
@@ -97,16 +106,27 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
     if (presentation.key !== presentationKey) setPresentation({ key: presentationKey, centered: false, promptSettling: false })
     const centerEnabled = studioMode === 'free' && dockMode === 'composer' && !node?.data.flowBinding && !hideComposer
     const centered = centerEnabled && presentation.key === presentationKey && presentation.centered
-    const toggleCentered = useCallback(() => setPresentation(current => {
-      const nextCentered = current.key === presentationKey ? !current.centered : true
-      return { key: presentationKey, centered: nextCentered, promptSettling: current.centered && !nextCentered }
-    }), [presentationKey])
-    const restore = useCallback(() => setPresentation(current => (
-      current.centered ? { ...current, centered: false, promptSettling: true } : current
-    )), [])
+    const activePresentation = useRef({ key: presentationKey, centered })
+    useLayoutEffect(() => {
+      activePresentation.current = { key: presentationKey, centered }
+    }, [centered, presentationKey])
+    const setCentered = useCallback((next: boolean) => {
+      const active = activePresentation.current
+      if (active.key !== presentationKey || active.centered === next) return
+      const box = boxRef.current
+      if (box && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        previousBox.current = { key: presentationKey, rect: box.getBoundingClientRect() }
+      }
+      setPresentation(current => current.key === presentationKey
+        ? { key: presentationKey, centered: next, promptSettling: !next }
+        : current)
+    }, [presentationKey])
+    const toggleCentered = useCallback(() => setCentered(!centered), [centered, setCentered])
+    const restore = useCallback(() => setCentered(false), [setCentered])
+    useStudioEscapeLayer(centered, restore)
     const composerPresentation = useMemo(() => centerEnabled ? {
-      centered, expandOnly: !centered && expandOnly, toggleCentered, getOverlayContainer: () => overlaysRef.current
-    } : null, [centerEnabled, centered, expandOnly, toggleCentered])
+      centered, expandOnly: !centered && expandOnly, toggleCentered, restore, getOverlayContainer: () => overlaysRef.current
+    } : null, [centerEnabled, centered, expandOnly, restore, toggleCentered])
     const dockLabel = showEmotion ? '情绪调节面板' : showAudio ? '音频编辑面板' : showVideoDepth ? '深度动作捕捉面板' : showMultiAngle
       ? '节点多角度面板'
       : showLighting
@@ -137,13 +157,15 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
       const size = resolveStudioNodeAgentDockSize(measured, dockMode)
       const expanded = dockMode === 'composer' && Boolean(element.querySelector('.studio-composer.is-expanded'))
       const reservedAbove = reservedAboveRef.current?.nodeId === nodeId ? reservedAboveRef.current.rect : null
-      const position = centered ? placeCenteredStudioNodeComposer(viewportRect) : studioMode === 'free'
+      const position = centered ? placeCenteredStudioNodeComposer(
+        viewportRect, centeredSize.current?.key === presentationKey ? centeredSize.current : undefined
+      ) : studioMode === 'free'
         ? dockMode === 'composer' || dockMode === 'hd' || dockMode === 'videoDepth'
           ? placeStudioNodeCreationDock(
               selectionRect,
               viewportRect,
               expanded ? { ...size, height: measured.height } : size,
-              { expanded, constrainAvailableHeight: dockMode === 'composer', keepRecoveryEntryVisible: centerEnabled }
+              { expanded, constrainAvailableHeight: dockMode === 'composer', keepRecoveryEntryVisible: centerEnabled, reservedAbove }
             )
           : placeVisibleStudioNodeAgentDock(selectionRect, viewportRect, size, reservedAbove)
         : expanded
@@ -171,12 +193,55 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
           element.querySelector<HTMLButtonElement>('[aria-label="放大输入面板"]')?.focus({ preventScroll: true })
         }
       }
+      const entering = element.dataset.anchorNodeId !== nodeId
       element.style.visibility = 'visible'
       element.style.pointerEvents = 'auto'
       element.dataset.anchorNodeId = nodeId
       element.dataset.placement = position.placement
+      if (entering && studioMode === 'free' && !centered) revealStudioCanvasChrome(boxRef.current, position.placement)
       realignStudioComposerPopups()
-    }, [centerEnabled, centered, dockMode, studioMode])
+    }, [centerEnabled, centered, dockMode, presentationKey, studioMode])
+
+    const resizeCentered = (width: number, height: number) => {
+      const last = lastRectsRef.current
+      if (!centered || !last || last.nodeId !== node?.id) return
+      const size = placeCenteredStudioNodeComposer(last.viewport, { width, height })
+      centeredSize.current = { key: presentationKey, width: size.width, height: size.height }
+      applyPosition(last.nodeId, last.selection, last.viewport)
+    }
+
+    const startResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+      const dock = elementRef.current
+      if (!dock || event.button !== 0 || !event.isPrimary) return
+      event.preventDefault()
+      boxAnimation.current?.finish()
+      const { width, height } = dock.getBoundingClientRect()
+      resize.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, width, height }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
+
+    const moveResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+      const start = resize.current
+      if (start?.pointerId !== event.pointerId) return
+      // The card stays centered, so either edge moves half the change in size.
+      resizeCentered(start.width + 2 * (event.clientX - start.x), start.height + 2 * (event.clientY - start.y))
+    }
+
+    const stopResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+      if (resize.current?.pointerId === event.pointerId) resize.current = null
+    }
+
+    const resizeWithKeyboard = (event: KeyboardEvent<HTMLButtonElement>) => {
+      const dock = elementRef.current
+      if (!dock || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return
+      event.preventDefault()
+      const { width, height } = dock.getBoundingClientRect()
+      const step = event.shiftKey ? 32 : 12
+      resizeCentered(
+        width + (event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0),
+        height + (event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0)
+      )
+    }
 
     useImperativeHandle(ref, () => ({
       reserveAbove(nodeId, rect) {
@@ -201,7 +266,7 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
 
     useLayoutEffect(() => {
       const element = elementRef.current
-      if (!element || typeof ResizeObserver === 'undefined') return
+      if (centered || !element || typeof ResizeObserver === 'undefined') return
       const observer = new ResizeObserver(() => {
         const last = lastRectsRef.current
         if (!last) return
@@ -209,13 +274,43 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
       })
       observer.observe(element)
       return () => observer.disconnect()
-    }, [applyPosition, hideComposer, node?.id])
+    }, [applyPosition, centered, hideComposer, node?.id])
 
     useLayoutEffect(() => {
       const last = lastRectsRef.current
       if (!last) return
       applyPosition(last.nodeId, last.selection, last.viewport)
     }, [applyPosition])
+
+    useLayoutEffect(() => {
+      const box = boxRef.current
+      const dock = elementRef.current
+      const previous = previousBox.current
+      previousBox.current = null
+      if (!box || !dock || previous?.key !== presentationKey || typeof box.animate !== 'function') return
+      const from = previous.rect
+      const to = box.getBoundingClientRect()
+      if (!from.width || !from.height || !to.width || !to.height) return
+
+      // Animate the inner surface so ResizeObserver and popup positioning use the final dock geometry.
+      const animation = box.animate([
+        { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+        { transform: 'none' }
+      ], { duration: centered ? 280 : 240, easing: 'cubic-bezier(.2, .75, .25, 1)' })
+      boxAnimation.current = animation
+      dock.dataset.presentationMoving = 'true'
+      const finish = () => {
+        if (boxAnimation.current !== animation) return
+        boxAnimation.current = null
+        delete dock.dataset.presentationMoving
+        realignStudioComposerPopups()
+      }
+      animation.onfinish = finish
+      return () => {
+        animation.cancel()
+        finish()
+      }
+    }, [centered, presentationKey])
 
     useLayoutEffect(() => {
       if (!presentation.promptSettling) return
@@ -250,11 +345,6 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
       event.stopPropagation()
       if (!centered || event.defaultPrevented || event.nativeEvent.isComposing) return
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        restore()
-        return
-      }
       if (event.key !== 'Tab') return
       const selector = 'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]:not([tabindex="-1"])'
       const controls = [elementRef.current, overlaysRef.current].flatMap(root => root ? Array.from(root.querySelectorAll<HTMLElement>(selector)) : [])
@@ -271,7 +361,7 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
     return (
       <StudioComposerPresentationContext.Provider value={composerPresentation}>
       <div ref={overlaysRef} className="studio-node-composer-overlays" data-studio-node-composer-overlays={node.id} onKeyDown={handleKeyDown} />
-      {centered ? <div className="studio-node-composer-backdrop" aria-hidden="true" onPointerDown={event => { event.preventDefault(); event.stopPropagation(); restore() }} /> : null}
+      {centerEnabled ? <div className={`studio-node-composer-backdrop${centered ? ' is-visible' : ''}`} aria-hidden="true" onPointerDown={event => { event.preventDefault(); event.stopPropagation(); restore() }} /> : null}
       <div
         ref={elementRef}
         className={`studio-node-agent-dock studio-node-agent-dock--${studioMode}${centered ? ' is-centered' : ''}${presentation.promptSettling ? ' is-prompt-settling' : ''}${showLighting ? ' studio-node-agent-dock--lighting' : ''}${showMultiAngle ? ' studio-node-agent-dock--multi-angle' : ''}${showHd || showVideoHd ? ' studio-node-agent-dock--hd' : ''} nodrag nowheel`}
@@ -295,6 +385,7 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
         onKeyDown={handleKeyDown}
       >
         <div
+          ref={boxRef}
           className={`home-composer-flow home-composer-flow--dialog studio-node-agent-dock__box${showEmotion ? ' studio-node-agent-dock__box--emotion' : ''}${showAudio ? ' studio-node-agent-dock__box--audio' : ''}${showLighting ? ' studio-node-agent-dock__box--lighting' : ''}${showMultiAngle ? ' studio-node-agent-dock__box--multi-angle' : ''}${showHd || showVideoHd ? ' studio-node-agent-dock__box--hd' : ''}${flowing ? ' is-flowing' : ''}`}
           onMouseEnter={() => setFlowing(true)}
           onMouseLeave={() => setFlowing(false)}
@@ -313,6 +404,15 @@ export const StudioNodeAgentDock = memo(forwardRef<StudioNodeAgentDockHandle>(
             <StudioNodeComposer key={node.id} node={node} />
           )}
         </div>
+        {centered ? (
+          <StudioCanvasTooltip title="拖动或按方向键调整面板宽高" placement="top">
+            <span className="studio-node-agent-dock__resize-trigger">
+              <button type="button" className="studio-node-agent-dock__resize" aria-label="调整面板宽高"
+                onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={stopResize}
+                onPointerCancel={stopResize} onLostPointerCapture={stopResize} onKeyDown={resizeWithKeyboard} />
+            </span>
+          </StudioCanvasTooltip>
+        ) : null}
       </div>
       </StudioComposerPresentationContext.Provider>
     )

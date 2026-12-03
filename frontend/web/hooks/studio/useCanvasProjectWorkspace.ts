@@ -93,7 +93,8 @@ import {
   type CanvasDeferredNodePosition,
   type CanvasSerializedObject
 } from '@/utils/canvas/canvasWorkspaceAdapter'
-import { canvasProjectCanEdit, canvasProjectCanMutate } from '@/utils/canvas/canvasProjectPermission'
+import { changedCanvasObjects, planCanvasMutationBatches } from '@/utils/canvas/canvasWorkspaceMutations'
+import { canvasAttachmentUploadDisabledReason, canvasProjectCanEdit, canvasProjectCanMutate } from '@/utils/canvas/canvasProjectPermission'
 import { createCanvasUploadRegistry } from '@/utils/canvas/canvasUploadRegistry'
 import { canvasRetryLedger } from '@/utils/canvas/canvasRetryLedger'
 import {
@@ -210,6 +211,7 @@ export interface CanvasProjectWorkspaceRuntime {
   role: CanvasProjectRole | null
   canEdit: boolean
   canMutate: boolean
+  attachmentUploadDisabledReason: string
   connected: boolean
   collaborationStatus: CanvasCollaborationConnectionStatus
   collaborationError: string | null
@@ -273,25 +275,6 @@ function serverBaseline(objects: CanvasObjectRecord[] = [], projection?: Pick<Ca
       version: Number(object.objectVersion) || 0
     })
   }
-  return result
-}
-
-function changedObjects(current: CanvasSerializedObject[], baseline: Baseline) {
-  const currentMap = new Map(current.map((item) => [item.objectId, item]))
-  const upserts = current.filter((item) => {
-    const before = baseline.get(item.objectId)
-    return !before || before.objectType !== item.objectType || stableCanvasJson(before.payload) !== stableCanvasJson(item.payload)
-  })
-  const deletes = Array.from(baseline.values()).filter((item) => !currentMap.has(item.objectId))
-  const weight = (item: CanvasSerializedObject) => item.objectType === 'NODE' ? 0 : item.objectType === 'EDGE' ? 1 : 2
-  upserts.sort((a, b) => weight(a) - weight(b))
-  deletes.sort((a, b) => weight(b) - weight(a))
-  return { upserts, deletes }
-}
-
-function chunks<T>(items: T[], size: number): T[][] {
-  const result: T[][] = []
-  for (let index = 0; index < items.length; index += size) result.push(items.slice(index, index + size))
   return result
 }
 
@@ -877,6 +860,7 @@ export function useCanvasProjectWorkspace(
     let hadConnected = false
     let deferredForEnvironment = false
     let automaticReconnectBlocked = false
+    let collaborationDenied = false
     let lastHeartbeatAck = 0
     let heartbeatNonce = 0
     let acknowledgedHeartbeatNonce = 0
@@ -926,7 +910,7 @@ export function useCanvasProjectWorkspace(
     }
 
     const connect = async (intent: 'initial' | 'reconnect' | 'manual' = 'initial') => {
-      if (cancelled || stoppedRef.current || !workspaceIdRef.current) return
+      if (cancelled || stoppedRef.current || collaborationDenied || !workspaceIdRef.current) return
       if (!canUseFeature('canvas.collaborate')) return
       if (connecting || (websocketRef.current && websocketRef.current.readyState < WebSocket.CLOSING)) return
       if (!environmentReady()) {
@@ -1062,7 +1046,8 @@ export function useCanvasProjectWorkspace(
           ?? (error as { status?: number; code?: number })?.status
           ?? (error as { code?: number })?.code
         if (Number(status) === 401 || Number(status) === 403) {
-          stoppedRef.current = true
+          collaborationDenied = true
+          automaticReconnectBlocked = true
           setCollaborationRecoverable(false)
           const text = apiErrorMessage(error, '画布协作连接无权限')
           setCollaborationStatus('paused')
@@ -1077,7 +1062,7 @@ export function useCanvasProjectWorkspace(
     }
 
     const requestConnection = () => {
-      if (cancelled || stoppedRef.current || connecting) return
+      if (cancelled || stoppedRef.current || collaborationDenied || connecting) return
       automaticReconnectBlocked = false
       reconnectAttempt = 0
       if (reconnectRef.current != null) window.clearTimeout(reconnectRef.current)
@@ -1165,8 +1150,7 @@ export function useCanvasProjectWorkspace(
       baselineRef.current,
       ownedNodeIds
     )
-    const { upserts, deletes } = changedObjects(serialized, baselineRef.current)
-    const ordered = [...deletes, ...upserts]
+    const ordered = changedCanvasObjects(serialized, baseObjects)
     const flushCanvasBeforeAdoption = Boolean(requestedAdoption && ordered.length)
     const adoption = flushCanvasBeforeAdoption ? undefined : requestedAdoption
     const settleAdoption = () => {
@@ -1177,10 +1161,10 @@ export function useCanvasProjectWorkspace(
       markSaveError(text)
       throw new Error(text)
     }
-    const deleteIds = new Set(deletes.map((item) => item.objectId))
     markSaving()
     try {
       if (!currentSceneScope()) throw new Error('画布或身份已切换，未提交本次修改')
+      const batches = planCanvasMutationBatches(ordered, baseObjects)
 
       // Use one graph and scene snapshot throughout this save. Edits arriving during
       // asset registration or requests stay dirty for the next queued save.
@@ -1203,14 +1187,14 @@ export function useCanvasProjectWorkspace(
         throw new Error('当前服务端尚未支持3D预演原子保存，场景修改仍保留在本机')
       }
       const sessionId = ordered.length > 0 || sceneWrite ? await waitForSession() : sessionIdRef.current
-      for (const batch of sceneWrite ? [ordered] : chunks(ordered, 50)) {
+      for (const batch of sceneWrite ? [ordered] : batches) {
         if (baselineRef.current !== baseObjects) throw new Error('画布节点版本已刷新，请重新保存')
-        const saveLease = batch.length ? await editLeasesRef.current.acquire(workspaceId, sessionId, batch.map((item) => item.objectId)) : undefined
+        const objectIds = batch.map(({ object }) => object.objectId)
+        const saveLease = batch.length ? await editLeasesRef.current.acquire(workspaceId, sessionId, objectIds) : undefined
         const locks = saveLease?.locks ?? []
         const tokenById = new Map(locks.map((lock) => [lock.objectId, lock.lockToken]))
-        const mutations: CanvasMutation[] = batch.map((item) => {
+        const mutations: CanvasMutation[] = batch.map(({ object: item, deleting }) => {
           const before = baselineRef.current.get(item.objectId)
-          const deleting = deleteIds.has(item.objectId)
           return {
             objectId: item.objectId,
             objectType: item.objectType,
@@ -1273,7 +1257,7 @@ export function useCanvasProjectWorkspace(
             await clearCanvasDirectorCheckpoints(write.checkpoints)
           }
           if (batch.length || sceneWrite) {
-            undoStackRef.current.push({ operationId: String(result.adoptionOperationId ?? operationId), objectIds: batch.map((item) => item.objectId) })
+            undoStackRef.current.push({ operationId: String(result.adoptionOperationId ?? operationId), objectIds })
             setUndoAvailable(true)
           }
           settleAdoption()
@@ -1399,7 +1383,11 @@ export function useCanvasProjectWorkspace(
       try {
         const current = useStudioUiStore.getState()
         if (current.scopeKey !== scopeKey) throw new Error('画布已切换，请重新删除')
-        current.deleteNodes(targets)
+        current.deleteNodes(targets, (next) => {
+          const desired = serializeCanvasWorkspace({ ...getStudioWorkspaceData(), ...next })
+          const baseline = baselineRef.current
+          planCanvasMutationBatches(changedCanvasObjects(desired, baseline), baseline)
+        })
         await saveNow()
       } finally {
         targets.forEach((nodeId) => deletingNodeIdsRef.current.delete(nodeId))
@@ -2364,9 +2352,8 @@ export function useCanvasProjectWorkspace(
     const workspaceId = workspaceIdRef.current
     const detail = projectRef.current
     if (!workspaceId || !detail || stoppedRef.current) throw new Error('工作区尚未载入，请稍后重试')
-    if (detail.roleCode !== 'OWNER' && detail.roleCode !== 'EDITOR') {
-      throw new Error('当前工作区没有上传素材的权限')
-    }
+    const disabledReason = canvasAttachmentUploadDisabledReason(detail.roleCode)
+    if (disabledReason) throw new Error(disabledReason)
     const resource = await uploadRegistryRef.current.run(workspaceId, mediaType, file, async () => {
       const resources = await canvasResourceUpload(workspaceId, [{ file, mediaType }])
       const uploaded = resources[0]
@@ -2683,7 +2670,7 @@ export function useCanvasProjectWorkspace(
     const detail = projectRef.current
     const initial = useStudioUiStore.getState()
     const node = initial.nodes.find((item) => item.id === nodeId)
-    if (!workspaceId || stoppedRef.current || !detail || !canvasProjectCanEdit(detail.roleCode) || node?.data.kind !== 'text') {
+    if (!workspaceId || stoppedRef.current || !detail || canvasAttachmentUploadDisabledReason(detail.roleCode) || node?.data.kind !== 'text') {
       return Promise.reject(new Error('当前文本节点不可导入'))
     }
     const key = `${workspaceId}:${nodeId}`
@@ -2840,6 +2827,9 @@ export function useCanvasProjectWorkspace(
     role: project?.roleCode || null,
     canEdit: canvasProjectCanEdit(project?.roleCode),
     canMutate: canvasProjectCanMutate(project?.roleCode, connected),
+    attachmentUploadDisabledReason: canvasAttachmentUploadDisabledReason(
+      enabled && String(project?.projectId) === projectId ? project?.roleCode : null
+    ),
     connected,
     collaborationStatus,
     collaborationError,
@@ -2882,5 +2872,5 @@ export function useCanvasProjectWorkspace(
     invokeMember,
     observeRun,
     adoptRun
-  }), [nodeEditLockOwner, acquireNodeEditLease, acquireNodeMutationLease, adoptRun, applyNodeDraft, applyNodeTextResult, canUseFeature, collaboration, collaborationError, collaborationRecoverable, collaborationStatus, connected, copyNodes, deleteNodeDraft, deleteNodes, entitlements, generateNode, generateNodeResult, getNodeVersion, importNodeText, invokeMember, isNodeBusy, loadDrafts, loadNodeHistory, mergeImageLayers, nodeResources, observeRun, resourceById, prepareGenerationQuote, prepareLayerSplitSource, project, refreshCollaboration, refreshProject, refreshWorkspace, releaseGenerationNode, reserveGenerationNode, resolveResourceReference, retainCanvasCollaboration, retryCollaboration, saveNodeDraft, saveNow, selectNodeResult, splitImage, splitImageRegion, transferResource, undoAvailable, undoLast, uploadResource])
+  }), [nodeEditLockOwner, acquireNodeEditLease, acquireNodeMutationLease, adoptRun, applyNodeDraft, applyNodeTextResult, canUseFeature, collaboration, collaborationError, collaborationRecoverable, collaborationStatus, connected, copyNodes, deleteNodeDraft, deleteNodes, enabled, entitlements, generateNode, generateNodeResult, getNodeVersion, importNodeText, invokeMember, isNodeBusy, loadDrafts, loadNodeHistory, mergeImageLayers, nodeResources, observeRun, resourceById, prepareGenerationQuote, prepareLayerSplitSource, project, projectId, refreshCollaboration, refreshProject, refreshWorkspace, releaseGenerationNode, reserveGenerationNode, resolveResourceReference, retainCanvasCollaboration, retryCollaboration, saveNodeDraft, saveNow, selectNodeResult, splitImage, splitImageRegion, transferResource, undoAvailable, undoLast, uploadResource])
 }

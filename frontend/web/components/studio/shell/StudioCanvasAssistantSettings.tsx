@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Button, Input, Modal, Segmented } from 'antd'
 import { useAssistantBudgetRenewal } from '@/hooks/assistant/useAssistantBudgetRenewal'
 import type { AssistantSessionSnapshot } from '@/types/assistant-api'
@@ -11,6 +11,7 @@ import { assistantErrorCode, assistantErrorMessage } from '@/utils/assistant/ass
 import type { AssistantSessionStore } from '@/utils/assistant/assistantSessionStore'
 import { StudioCanvasAssistantBudget } from './StudioCanvasAssistantBudget'
 import { StudioWorkspaceModalProvider } from './StudioWorkspaceModalProvider'
+import { StudioOverlayActiveContext, useStudioEscapeLayer } from '@/hooks/studio/useStudioEscapeLayer'
 import './studio-canvas-assistant-settings.css'
 
 function isHistoricalRun(status?: string) {
@@ -29,8 +30,13 @@ type SettingsProps = {
 }
 
 export function StudioCanvasAssistantSettingsDialog({ open, ...props }: SettingsProps) {
+  const active = useContext(StudioOverlayActiveContext)
+  useStudioEscapeLayer(open && active, props.onClose)
+  useEffect(() => {
+    if (open && !active) props.onClose()
+  }, [active, open, props.onClose])
   return <StudioWorkspaceModalProvider rootClassName="create-flow-modal canvas-assistant-settings">
-    <Modal title="画布助手设置" open={open} onCancel={props.onClose} footer={null} width={520} destroyOnHidden>
+    <Modal title="画布助手设置" open={open && active} onCancel={props.onClose} footer={null} width={520} destroyOnHidden>
       <CanvasAssistantSettingsSections {...props} />
     </Modal>
   </StudioWorkspaceModalProvider>

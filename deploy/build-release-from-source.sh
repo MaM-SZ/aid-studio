@@ -1504,6 +1504,8 @@ usage() {
 用法: build-release-from-source.sh --version <版本> --output <tar.gz> [--work-dir <目录>] [--forge auto|github|atomgit]
 
 环境变量:
+  --components web,admin,server,deployment  仅构建列出的升级组件。默认完整新装包。
+  AID_BUILD_UPDATER_VERSION   已验签清单声明的升级器制品版本。完整构建时默认跟随产品版本。
   AID_DATA_ROOT               数据目录，默认 /data/aid
   AID_SOURCE_BUILD_MODE       源码构建模式：docker（强制容器构建）、host（强制宿主机构建）；官方部署会显式传入
   AID_NPM_REGISTRY            覆盖首选 npm 镜像
@@ -1537,8 +1539,11 @@ usage() {
 EOF
 }
 
+BUILD_COMPONENTS=""
+SELECTIVE_BUILD=no
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --components) [ "$#" -ge 2 ] && [ -n "$2" ] || die '--components 缺少组件'; BUILD_COMPONENTS="$2"; SELECTIVE_BUILD=yes; shift 2 ;;
     --version) [ "$#" -ge 2 ] || die '--version 缺少值'; VERSION="$2"; shift 2 ;;
     --output) [ "$#" -ge 2 ] || die '--output 缺少值'; OUTPUT="$2"; shift 2 ;;
     --work-dir) [ "$#" -ge 2 ] || die '--work-dir 缺少值'; WORK_DIR="$2"; shift 2 ;;
@@ -1564,6 +1569,21 @@ case "$DOWNLOAD_MIN_SPEED_BYTES" in ''|*[!0-9]*|0) die 'AID_DOWNLOAD_MIN_SPEED_B
 case "$DOWNLOAD_LOW_SPEED_SECONDS" in ''|*[!0-9]*|0) die 'AID_DOWNLOAD_LOW_SPEED_SECONDS 必须为正整数' ;; esac
 [ -n "$OUTPUT" ] || die '--output 不能为空'
 case "$OUTPUT" in /*) ;; *) OUTPUT="$(pwd)/$OUTPUT" ;; esac
+
+if [ "$SELECTIVE_BUILD" = yes ]; then
+  case "$BUILD_COMPONENTS" in ,*|*,|*,,*) die '组件列表存在空值' ;; esac
+  old_ifs="$IFS"; IFS=,
+  for component in $BUILD_COMPONENTS; do
+    case "$component" in server|admin|web|deployment) ;; *) die '组件列表含未知项目' ;; esac
+  done
+  IFS="$old_ifs"
+fi
+builds_component() {
+  [ "$SELECTIVE_BUILD" = no ] && return 0
+  case ",$BUILD_COMPONENTS," in *",$1,"*) return 0 ;; *) return 1 ;; esac
+}
+BUILD_UPDATER_VERSION="${AID_BUILD_UPDATER_VERSION:-$VERSION}"
+case "$BUILD_UPDATER_VERSION" in ''|*[!0-9A-Za-z.-]*) die '升级器制品版本非法' ;; esac
 
 TAG="v$VERSION"
 if [ -z "$WORK_DIR" ]; then
@@ -1908,8 +1928,9 @@ fi
 
 # 删除范围必须严格位于 source-build 或升级器 work 目录下，避免配置错误导致误删。
 safe_reset_work_dir() {
+  local updater_work_root="${AID_UPDATER_DATA_DIR:-/var/lib/aid-updater}/work"
   case "$WORK_DIR" in
-    "$DATA_ROOT"/source-build/*|/var/lib/aid-updater/work/*) ;;
+    "$DATA_ROOT"/source-build/*|"$updater_work_root"/*) ;;
     *) die "构建目录不在允许范围内: $WORK_DIR" ;;
   esac
   [ "$(realpath -m -- "$WORK_DIR")" = "$WORK_DIR" ] || die "构建目录不是规范的实际路径: $WORK_DIR"
@@ -2483,9 +2504,9 @@ prepare_runtime_images() {
 
 prepare_build_images() {
   [ "$USE_DOCKER" = yes ] || return 0
-  ensure_docker_image "$MAVEN_IMAGE" 'Maven构建基础'
-  ensure_docker_image "$NODE_IMAGE" 'Node.js 22.22.0构建'
-  ensure_docker_image "$GO_IMAGE" 'Go构建'
+  if builds_component server; then ensure_docker_image "$MAVEN_IMAGE" 'Maven构建基础'; fi
+  if builds_component admin || builds_component web; then ensure_docker_image "$NODE_IMAGE" 'Node.js 22.22.0构建'; fi
+  if builds_component updater; then ensure_docker_image "$GO_IMAGE" 'Go构建'; fi
 }
 
 docker_maven_build() {
@@ -2569,10 +2590,31 @@ host_npm_build() {
 }
 
 require_local_build_tools() {
-  command -v mvn >/dev/null 2>&1 || die '源码构建需要 Maven 3.8+'
+  # The systemd updater starts with a minimal PATH. Use the same pinned
+  # toolchains prepared by the manual installer for the selected component.
+  case "$(uname -m)" in
+    x86_64|amd64) host_node_arch=x64; host_go_arch=amd64 ;;
+    aarch64|arm64) host_node_arch=arm64; host_go_arch=arm64 ;;
+    *) die '不支持的宿主机构建架构' ;;
+  esac
+  host_toolchains="$CACHE_DIR/toolchains"
+  if builds_component server && [ -x "$host_toolchains/maven-3.9.9/bin/mvn" ]; then
+    PATH="$host_toolchains/maven-3.9.9/bin:$PATH"
+  fi
+  if builds_component updater && [ -x "$host_toolchains/go-1.22.12-$host_go_arch/bin/go" ]; then
+    PATH="$host_toolchains/go-1.22.12-$host_go_arch/bin:$PATH"
+  fi
+  if builds_component admin || builds_component web; then
+    if [ -x "$host_toolchains/node-22.22.0-$host_node_arch/bin/node" ]; then
+      PATH="$host_toolchains/node-22.22.0-$host_node_arch/bin:$PATH"
+    fi
+  fi
+  export PATH
+  if builds_component server; then command -v mvn >/dev/null 2>&1 || die '源码构建需要 Maven 3.8+'; fi
+  if builds_component updater; then command -v go >/dev/null 2>&1 || die '源码构建升级器需要 Go 1.22+'; fi
+  builds_component admin || builds_component web || return 0
   command -v node >/dev/null 2>&1 || die '源码构建需要 Node.js 22+'
   command -v npm >/dev/null 2>&1 || die '源码构建需要 npm'
-  command -v go >/dev/null 2>&1 || die '源码构建升级器需要 Go 1.22+'
   node_major="$(node -v 2>/dev/null | sed -E 's/v([0-9]+).*/\1/')"
   case "$node_major" in
     ''|*[!0-9]*) die '无法识别 Node.js 版本，请安装 Node.js 22+' ;;
@@ -2592,53 +2634,66 @@ detect_current_updater_arch() {
 
 build_with_docker() {
   uid_gid="$(id -u):$(id -g)"
-  log "[构建][服务端][开始] Oracle JDK $JDK_VERSION + Maven，国内主源: $MAVEN_MIRROR_URL"
-  if ! docker_maven_build "$WORK_DIR/maven-settings.xml"; then
-    warn "Maven 从首选仓库构建失败，切换备用仓库: $MAVEN_MIRROR_FALLBACK_URL"
-    docker_maven_build "$WORK_DIR/maven-settings-fallback.xml"
+  if builds_component server; then
+    log "[构建][服务端][开始] Oracle JDK $JDK_VERSION + Maven，国内主源: $MAVEN_MIRROR_URL"
+    if ! docker_maven_build "$WORK_DIR/maven-settings.xml"; then
+      warn "Maven 从首选仓库构建失败，切换备用仓库: $MAVEN_MIRROR_FALLBACK_URL"
+      docker_maven_build "$WORK_DIR/maven-settings-fallback.xml"
+    fi
+    log '[构建][服务端][完成] aid-admin.jar 构建成功'
   fi
-  log '[构建][服务端][完成] aid-admin.jar 构建成功'
-
-  log "[构建][后台管理端][开始] Node.js 22.22.0 + npm@$ADMIN_NPM_VERSION"
-  docker_npm_build "$ADMIN_DIR" "$CACHE_DIR/npm-admin" '后台管理端' "$ADMIN_NPM_VERSION"
-
-  log "[构建][Web用户端][开始] Node.js 22.22.0 + npm@$WEB_NPM_VERSION"
-  docker_npm_build "$WEB_DIR" "$CACHE_DIR/npm-web" 'Web用户端' "$WEB_NPM_VERSION" generate
-
-  arch="$CURRENT_UPDATER_ARCH"
-  log "编译当前服务器架构升级器 linux/$arch"
-  run_docker_stage go "升级器Go linux/$arch" --user "$uid_gid" -e GOOS=linux -e "GOARCH=$arch" -e CGO_ENABLED=0 \
-    -e "GOPROXY=$GO_PROXY" -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod \
-    -v "$SERVER_DIR:/workspace" -v "$CACHE_DIR/go-build:/cache/build" \
-    -v "$CACHE_DIR/go-mod:/cache/mod" -v "$STAGING_DIR/updater:/out" \
-    -w /workspace/deploy/updater "$GO_IMAGE" \
-    go build -buildvcs=false -ldflags "-X main.version=$VERSION -X aid-updater/internal/manifest.trustedPublicKey=$MANIFEST_PUBLIC_KEY" \
-    -o "/out/aid-updater_linux_$arch" ./cmd/aid-updater
+  if builds_component admin; then
+    log "[构建][后台管理端][开始] Node.js 22.22.0 + npm@$ADMIN_NPM_VERSION"
+    docker_npm_build "$ADMIN_DIR" "$CACHE_DIR/npm-admin" '后台管理端' "$ADMIN_NPM_VERSION"
+  fi
+  if builds_component web; then
+    log "[构建][Web用户端][开始] Node.js 22.22.0 + npm@$WEB_NPM_VERSION"
+    docker_npm_build "$WEB_DIR" "$CACHE_DIR/npm-web" 'Web用户端' "$WEB_NPM_VERSION" generate
+  fi
+  if builds_component updater; then
+    arch="$CURRENT_UPDATER_ARCH"
+    log "编译当前服务器架构升级器 linux/$arch"
+    run_docker_stage go "升级器Go linux/$arch" --user "$uid_gid" -e GOOS=linux -e "GOARCH=$arch" -e CGO_ENABLED=0 \
+      -e "GOPROXY=$GO_PROXY" -e GOCACHE=/cache/build -e GOMODCACHE=/cache/mod \
+      -v "$SERVER_DIR:/workspace" -v "$CACHE_DIR/go-build:/cache/build" \
+      -v "$CACHE_DIR/go-mod:/cache/mod" -v "$STAGING_DIR/updater:/out" \
+      -w /workspace/deploy/updater "$GO_IMAGE" \
+      go build -buildvcs=false -ldflags "-X main.version=$BUILD_UPDATER_VERSION -X aid-updater/internal/manifest.trustedPublicKey=$MANIFEST_PUBLIC_KEY" \
+      -o "/out/aid-updater_linux_$arch" ./cmd/aid-updater
+  fi
 }
 
 build_with_host() {
   require_local_build_tools
-  log "[构建][服务端][开始] 隔离 Oracle JDK $JDK_VERSION + Maven，国内主源: $MAVEN_MIRROR_URL"
-  if ! run_host_stage maven '服务端Maven' "$SERVER_DIR" env "JAVA_HOME=$JDK_HOME" "PATH=$JDK_HOME/bin:$PATH" \
-      mvn --batch-mode --no-transfer-progress -s "$WORK_DIR/maven-settings.xml" \
-      -Dmaven.repo.local="$CACHE_DIR/m2" clean package -DskipTests; then
-    warn "Maven 从首选仓库构建失败，切换备用仓库: $MAVEN_MIRROR_FALLBACK_URL"
-    run_host_stage maven '服务端Maven备用源' "$SERVER_DIR" env "JAVA_HOME=$JDK_HOME" "PATH=$JDK_HOME/bin:$PATH" \
-      mvn --batch-mode --no-transfer-progress -s "$WORK_DIR/maven-settings-fallback.xml" \
-      -Dmaven.repo.local="$CACHE_DIR/m2" clean package -DskipTests
+  if builds_component server; then
+    log "[构建][服务端][开始] 隔离 Oracle JDK $JDK_VERSION + Maven，国内主源: $MAVEN_MIRROR_URL"
+    if ! run_host_stage maven '服务端Maven' "$SERVER_DIR" env "JAVA_HOME=$JDK_HOME" "PATH=$JDK_HOME/bin:$PATH" \
+        mvn --batch-mode --no-transfer-progress -s "$WORK_DIR/maven-settings.xml" \
+        -Dmaven.repo.local="$CACHE_DIR/m2" clean package -DskipTests; then
+      warn "Maven 从首选仓库构建失败，切换备用仓库: $MAVEN_MIRROR_FALLBACK_URL"
+      run_host_stage maven '服务端Maven备用源' "$SERVER_DIR" env "JAVA_HOME=$JDK_HOME" "PATH=$JDK_HOME/bin:$PATH" \
+        mvn --batch-mode --no-transfer-progress -s "$WORK_DIR/maven-settings-fallback.xml" \
+        -Dmaven.repo.local="$CACHE_DIR/m2" clean package -DskipTests
+    fi
+    log '[构建][服务端][完成] aid-admin.jar 构建成功'
   fi
-  log '[构建][服务端][完成] aid-admin.jar 构建成功'
-  log "[构建][后台管理端][开始] 使用服务器本机 Node.js + npm@$ADMIN_NPM_VERSION"
-  host_npm_build "$ADMIN_DIR" "$CACHE_DIR/npm-admin" '后台管理端' "$ADMIN_NPM_VERSION"
-  log "[构建][Web用户端][开始] 使用服务器本机 Node.js + npm@$WEB_NPM_VERSION"
-  host_npm_build "$WEB_DIR" "$CACHE_DIR/npm-web" 'Web用户端' "$WEB_NPM_VERSION" generate
-  arch="$CURRENT_UPDATER_ARCH"
-  log "编译当前服务器架构升级器 linux/$arch"
-  run_host_stage go "升级器Go linux/$arch" "$SERVER_DIR/deploy/updater" env GOOS=linux "GOARCH=$arch" CGO_ENABLED=0 \
-    "GOPROXY=$GO_PROXY" \
-    "GOCACHE=$CACHE_DIR/go-build" "GOMODCACHE=$CACHE_DIR/go-mod" \
-    go build -buildvcs=false -ldflags "-X main.version=$VERSION -X aid-updater/internal/manifest.trustedPublicKey=$MANIFEST_PUBLIC_KEY" \
-    -o "$STAGING_DIR/updater/aid-updater_linux_$arch" ./cmd/aid-updater
+  if builds_component admin; then
+    log "[构建][后台管理端][开始] 使用服务器本机 Node.js + npm@$ADMIN_NPM_VERSION"
+    host_npm_build "$ADMIN_DIR" "$CACHE_DIR/npm-admin" '后台管理端' "$ADMIN_NPM_VERSION"
+  fi
+  if builds_component web; then
+    log "[构建][Web用户端][开始] 使用服务器本机 Node.js + npm@$WEB_NPM_VERSION"
+    host_npm_build "$WEB_DIR" "$CACHE_DIR/npm-web" 'Web用户端' "$WEB_NPM_VERSION" generate
+  fi
+  if builds_component updater; then
+    arch="$CURRENT_UPDATER_ARCH"
+    log "编译当前服务器架构升级器 linux/$arch"
+    run_host_stage go "升级器Go linux/$arch" "$SERVER_DIR/deploy/updater" env GOOS=linux "GOARCH=$arch" CGO_ENABLED=0 \
+      "GOPROXY=$GO_PROXY" \
+      "GOCACHE=$CACHE_DIR/go-build" "GOMODCACHE=$CACHE_DIR/go-mod" \
+      go build -buildvcs=false -ldflags "-X main.version=$BUILD_UPDATER_VERSION -X aid-updater/internal/manifest.trustedPublicKey=$MANIFEST_PUBLIC_KEY" \
+      -o "$STAGING_DIR/updater/aid-updater_linux_$arch" ./cmd/aid-updater
+  fi
 }
 
 copy_installer_file() {
@@ -2651,68 +2706,84 @@ copy_installer_file() {
 }
 
 assemble_package() {
-  backend_jar="$SERVER_DIR/aid-admin/target/aid-admin.jar"
-  [ -f "$backend_jar" ] || die '服务端构建产物缺失: aid-admin/target/aid-admin.jar'
-  [ -d "$ADMIN_DIR/dist" ] || die '后台管理端构建产物缺失: dist/'
-  if [ -f "$WEB_DIR/dist/public/index.html" ] && [ -f "$WEB_DIR/dist/public/200.html" ]; then
-    web_output="$WEB_DIR/dist/public"
-  elif [ -f "$WEB_DIR/.output/public/index.html" ] && [ -f "$WEB_DIR/.output/public/200.html" ]; then
-    web_output="$WEB_DIR/.output/public"
-  else
-    die 'Web 静态生成产物缺少 index.html 或 200.html（期望 dist/public 或 .output/public）'
+  if builds_component server; then
+    backend_jar="$SERVER_DIR/aid-admin/target/aid-admin.jar"
+    [ -f "$backend_jar" ] || die '服务端构建产物缺失'
+    mkdir -p "$STAGING_DIR/backend"
+    cp "$backend_jar" "$STAGING_DIR/backend/aid-admin.jar"
+  fi
+  if builds_component admin; then
+    [ -f "$ADMIN_DIR/dist/index.html" ] || die '后台管理端 index.html 缺失'
+    cp -R "$ADMIN_DIR/dist" "$STAGING_DIR/admin-dist"
+    chmod -R u=rwX,go=rX -- "$STAGING_DIR/admin-dist"
+  fi
+  if builds_component web; then
+    if [ -f "$WEB_DIR/dist/public/index.html" ] && [ -f "$WEB_DIR/dist/public/200.html" ]; then
+      web_output="$WEB_DIR/dist/public"
+    elif [ -f "$WEB_DIR/.output/public/index.html" ] && [ -f "$WEB_DIR/.output/public/200.html" ]; then
+      web_output="$WEB_DIR/.output/public"
+    else
+      die 'Web 静态生成产物缺少 index.html 或 200.html'
+    fi
+    mkdir -p "$STAGING_DIR/web-dist"
+    cp -R "$web_output"/. "$STAGING_DIR/web-dist/"
+    chmod -R u=rwX,go=rX -- "$STAGING_DIR/web-dist"
   fi
 
-  mkdir -p "$STAGING_DIR/backend" "$STAGING_DIR/installer/sql" "$STAGING_DIR/sql"
-  cp "$backend_jar" "$STAGING_DIR/backend/aid-admin.jar"
-  cp -R "$ADMIN_DIR/dist" "$STAGING_DIR/admin-dist"
-  mkdir -p "$STAGING_DIR/web-dist"
-  cp -R "$web_output"/. "$STAGING_DIR/web-dist/"
-  # 宿主机隔离编译使用 umask 077；发布包中的前端静态文件由非 root 网关读取。
-  chmod -R u=rwX,go=rX -- "$STAGING_DIR/admin-dist" "$STAGING_DIR/web-dist" \
-    || die '公开静态产物权限规范失败'
-  [ -f "$STAGING_DIR/web-dist/index.html" ] || die 'Web 静态产物装配失败：web-dist/index.html 不存在'
-  [ -f "$STAGING_DIR/web-dist/200.html" ] || die 'Web 静态产物装配失败：web-dist/200.html 不存在'
-
-  for file in \
-    deploy/README.md \
-    deploy/aid-deploy.conf.example \
-    deploy/aid-updater.config.example.json \
-    deploy/aid-updater.service \
-    deploy/install-updater.sh \
-    tools/maintenance/normalize_skill_identities.py \
-    tools/maintenance/skill_identities.json \
-    sql/aid-init.sql; do
-    copy_installer_file "$file"
-  done
-  # This public seed is mounted read-only and loaded by a non-root MySQL user.
-  chmod 0755 -- "$STAGING_DIR/installer/sql" || die 'MySQL 初始化 SQL 目录权限设置失败'
-  chmod 0644 -- "$STAGING_DIR/installer/sql/aid-init.sql" || die 'MySQL 初始化 SQL 权限设置失败'
-  manager_source="$SERVER_DIR/deploy/aid.sh"
-  if [ ! -f "$SERVER_DIR/deploy/build-release-from-source.sh" ] && [ -n "${AID_MANAGER_SCRIPT:-}" ]; then
-    manager_source="$AID_MANAGER_SCRIPT"
+  contains_installer=false
+  if builds_component deployment; then
+    contains_installer=true
+    for file in \
+      deploy/README.md \
+      deploy/aid-deploy.conf.example \
+      deploy/aid-updater.config.example.json \
+      deploy/aid-updater.service \
+      deploy/install-updater.sh \
+      tools/maintenance/normalize_skill_identities.py \
+      tools/maintenance/skill_identities.json \
+      sql/aid-init.sql; do
+      copy_installer_file "$file"
+    done
+    # This public seed is mounted read-only and loaded by a non-root MySQL user.
+    chmod 0755 -- "$STAGING_DIR/installer/sql" || die 'MySQL 初始化 SQL 目录权限设置失败'
+    chmod 0644 -- "$STAGING_DIR/installer/sql/aid-init.sql" || die 'MySQL 初始化 SQL 权限设置失败'
+    manager_source="$SERVER_DIR/deploy/aid.sh"
+    if [ ! -f "$SERVER_DIR/deploy/build-release-from-source.sh" ] && [ -n "${AID_MANAGER_SCRIPT:-}" ]; then
+      manager_source="$AID_MANAGER_SCRIPT"
+    fi
+    [ -f "$manager_source" ] || die "缺少部署管理脚本: $manager_source"
+    mkdir -p "$STAGING_DIR/installer/deploy"
+    cp "$manager_source" "$STAGING_DIR/installer/deploy/aid.sh"
+    # 保留本次实际执行的构建器，受管升级不应退回业务标签中的旧构建脚本。
+    install -m 0755 "$SCRIPT_PATH" "$STAGING_DIR/installer/deploy/build-release-from-source.sh"
+    [ -d "$SERVER_DIR/deploy/docker" ] || die '源码缺少 deploy/docker'
+    cp -R "$SERVER_DIR/deploy/docker" "$STAGING_DIR/installer/deploy/docker"
+    [ -d "$SERVER_DIR/deploy/nginx" ] || die '源码缺少 deploy/nginx'
+    cp -R "$SERVER_DIR/deploy/nginx" "$STAGING_DIR/installer/deploy/nginx"
+    for nginx_script in render.sh bootstrap.sh docker-start.sh; do
+      [ -f "$STAGING_DIR/installer/deploy/nginx/$nginx_script" ] || die "Nginx部署脚本缺失: $nginx_script"
+      sh -n "$STAGING_DIR/installer/deploy/nginx/$nginx_script" || die "Nginx部署脚本语法错误: $nginx_script"
+      chmod 755 "$STAGING_DIR/installer/deploy/nginx/$nginx_script"
+    done
   fi
-  [ -f "$manager_source" ] || die "缺少部署管理脚本: $manager_source"
-  mkdir -p "$STAGING_DIR/installer/deploy"
-  cp "$manager_source" "$STAGING_DIR/installer/deploy/aid.sh"
-  # 保留本次实际执行的构建器，受管升级不应退回业务标签中的旧构建脚本。
-  install -m 0755 "$SCRIPT_PATH" "$STAGING_DIR/installer/deploy/build-release-from-source.sh"
-  [ -d "$SERVER_DIR/deploy/docker" ] || die '源码缺少 deploy/docker'
-  cp -R "$SERVER_DIR/deploy/docker" "$STAGING_DIR/installer/deploy/docker"
-  [ -d "$SERVER_DIR/deploy/nginx" ] || die '源码缺少 deploy/nginx'
-  cp -R "$SERVER_DIR/deploy/nginx" "$STAGING_DIR/installer/deploy/nginx"
-  for nginx_script in render.sh bootstrap.sh docker-start.sh; do
-    [ -f "$STAGING_DIR/installer/deploy/nginx/$nginx_script" ] || die "Nginx部署脚本缺失: $nginx_script"
-    sh -n "$STAGING_DIR/installer/deploy/nginx/$nginx_script" || die "Nginx部署脚本语法错误: $nginx_script"
-    chmod 755 "$STAGING_DIR/installer/deploy/nginx/$nginx_script"
-  done
-
   has_sql=false
-  for sql_file in "$SERVER_DIR"/sql/v*.sql; do
-    [ -f "$sql_file" ] || continue
-    cp "$sql_file" "$STAGING_DIR/sql/"
-    has_sql=true
-  done
-  [ "$has_sql" = true ] || rmdir "$STAGING_DIR/sql"
+  if [ "$SELECTIVE_BUILD" = no ]; then
+    mkdir -p "$STAGING_DIR/sql"
+    for sql_file in "$SERVER_DIR"/sql/v*.sql; do
+      [ -f "$sql_file" ] || continue
+      cp "$sql_file" "$STAGING_DIR/sql/"
+      has_sql=true
+    done
+    [ "$has_sql" = true ] || rmdir "$STAGING_DIR/sql"
+  fi
+  contains_web=false
+  contains_updater=false
+  updater_arches=""
+  if builds_component web; then contains_web=true; fi
+  if builds_component updater; then
+    contains_updater=true
+    updater_arches="$(printf '"%s"' "$CURRENT_UPDATER_ARCH")"
+  fi
 
   server_commit="$(repo_commit "$SERVER_DIR")"
   # 三端来自同一个统一源码标签。Docker 只挂载前端子目录时看不到仓库根目录的 .git，
@@ -2739,11 +2810,11 @@ assemble_package() {
   "serverCommit": "$server_commit",
   "adminCommit": "$admin_commit",
   "webCommit": "$web_commit",
-  "containsWeb": true,
+  "containsWeb": $contains_web,
   "containsSql": $has_sql,
-  "containsUpdater": true,
-  "updaterArchitectures": ["$CURRENT_UPDATER_ARCH"],
-  "containsInstaller": true
+  "containsUpdater": $contains_updater,
+  "updaterArchitectures": [$updater_arches],
+  "containsInstaller": $contains_installer
 }
 EOF
 
@@ -2803,19 +2874,29 @@ if ! clone_release_set; then
   fi
 fi
 
-ADMIN_NPM_VERSION="$(read_project_npm_version "$ADMIN_DIR" '后台管理端')"
-WEB_NPM_VERSION="$(read_project_npm_version "$WEB_DIR" 'Web用户端')"
-log "前端锁定工具链: 后台管理端 npm@$ADMIN_NPM_VERSION，Web用户端 npm@$WEB_NPM_VERSION"
-
-mkdir -p "$STAGING_DIR/updater" "$CACHE_DIR/m2" "$CACHE_DIR/npm-admin" \
-  "$CACHE_DIR/npm-web" "$CACHE_DIR/go-build" "$CACHE_DIR/go-mod"
+ADMIN_NPM_VERSION=""
+WEB_NPM_VERSION=""
+CURRENT_UPDATER_ARCH=""
+mkdir -p "$STAGING_DIR"
+if builds_component admin; then
+  ADMIN_NPM_VERSION="$(read_project_npm_version "$ADMIN_DIR" '后台管理端')"
+  mkdir -p "$CACHE_DIR/npm-admin"
+fi
+if builds_component web; then
+  WEB_NPM_VERSION="$(read_project_npm_version "$WEB_DIR" 'Web用户端')"
+  mkdir -p "$CACHE_DIR/npm-web"
+fi
+if builds_component updater; then
+  mkdir -p "$STAGING_DIR/updater" "$CACHE_DIR/go-build" "$CACHE_DIR/go-mod"
+  detect_current_updater_arch
+fi
+if builds_component server; then mkdir -p "$CACHE_DIR/m2"; fi
 detect_dependency_region
 prepare_dependency_mirrors
-prepare_exact_jdk
-detect_current_updater_arch
+if builds_component server || builds_component deployment; then prepare_exact_jdk; fi
 if [ "$USE_DOCKER" = yes ]; then
   prepare_build_images
-  prepare_runtime_images
+  if builds_component deployment; then prepare_runtime_images; fi
   build_with_docker
 else
   build_with_host

@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import com.aid.model.definition.ModelManagementQueryService;
 import org.springframework.web.bind.annotation.RestController;
 import com.aid.common.annotation.Log;
 import com.aid.common.core.controller.BaseController;
@@ -42,6 +44,27 @@ public class AidAiModelController extends BaseController
 {
     @Autowired
     private IAidAiModelService aidAiModelService;
+
+    @Autowired
+    private ModelManagementQueryService modelManagement;
+
+    @PreAuthorize("@ss.hasPermi('aid:aidmodel:list')")
+    @GetMapping("/management-page")
+    public AjaxResult managementPage(@RequestParam Long providerId, @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int pageSize, @RequestParam(required = false) String modelType,
+            @RequestParam(required = false) String generateMode, @RequestParam(required = false) String inputRequirement,
+            @RequestParam(required = false) String poolId, @RequestParam(required = false) String keyword)
+    {
+        return success(modelManagement.page(providerId, page, pageSize, modelType, generateMode,
+                inputRequirement, poolId, keyword));
+    }
+
+    @PreAuthorize("@ss.hasPermi('aid:aidmodel:list')")
+    @GetMapping("/management-pools")
+    public AjaxResult managementPools(@RequestParam(required = false) List<Long> modelIds)
+    {
+        return success(modelManagement.pools(modelIds));
+    }
 
     @Autowired
     private com.aid.aid.service.support.ModelReferenceGuard modelReferenceGuard;

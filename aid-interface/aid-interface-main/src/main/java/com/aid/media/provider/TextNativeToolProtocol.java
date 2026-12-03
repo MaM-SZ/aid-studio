@@ -20,6 +20,9 @@ public final class TextNativeToolProtocol
     private static final ProtocolContract TOKENDANCE_OPENAI_RESPONSES = new ProtocolContract(
             TokenDanceProtocols.OPENAI_RESPONSES, Shape.OPENAI_RESPONSES,
             TokenDanceProtocols.OPENAI_RESPONSES, ParallelControl.TOP_LEVEL_FALSE);
+    private static final ProtocolContract OPENAI_RESPONSES = new ProtocolContract(
+            OpenAiResponsesProtocol.NAME, Shape.OPENAI_RESPONSES,
+            TokenDanceProtocols.OPENAI_RESPONSES, ParallelControl.TOP_LEVEL_FALSE);
     private static final ProtocolContract TOKENDANCE_ANTHROPIC = new ProtocolContract(
             TokenDanceProtocols.ANTHROPIC_MESSAGES, Shape.ANTHROPIC,
             TokenDanceProtocols.ANTHROPIC_MESSAGES, ParallelControl.TOOL_CHOICE_DISABLE);
@@ -53,6 +56,7 @@ public final class TextNativeToolProtocol
         if (TokenDanceProtocols.OPENAI_CHAT_COMPLETIONS.equals(protocol)) return TOKENDANCE_OPENAI_CHAT;
         if (DEEPSEEK_CHAT_COMPLETIONS.equals(protocol)) return DEEPSEEK_OPENAI_CHAT;
         if (OpenAiCompatibleConstants.PROTOCOL_TEXT.equalsIgnoreCase(protocol)) return GENERIC_OPENAI_CHAT;
+        if (OpenAiResponsesProtocol.NAME.equalsIgnoreCase(protocol)) return OPENAI_RESPONSES;
         if (TokenDanceProtocols.OPENAI_RESPONSES.equals(protocol)) return TOKENDANCE_OPENAI_RESPONSES;
         if (TokenDanceProtocols.ANTHROPIC_MESSAGES.equals(protocol)) return TOKENDANCE_ANTHROPIC;
         return null;

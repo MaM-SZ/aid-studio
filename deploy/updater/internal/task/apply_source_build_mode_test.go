@@ -217,8 +217,8 @@ func TestInstallDockerSourceBuildToolsFallsBackToDomesticMirror(t *testing.T) {
 	var calls [][]string
 	sourceBuildRun = func(ctx context.Context, name string, args ...string) error {
 		deadline, ok := ctx.Deadline()
-		if !ok || time.Until(deadline) < 14*time.Minute {
-			t.Fatalf("installer attempt deadline = %v, want approximately 15 minutes", deadline)
+		if !ok || time.Until(deadline) < 85*time.Second || time.Until(deadline) > 90*time.Second {
+			t.Fatalf("installer attempt deadline = %v, want approximately 90 seconds", deadline)
 		}
 		call := append([]string{name}, args...)
 		calls = append(calls, call)
@@ -237,7 +237,7 @@ func TestInstallDockerSourceBuildToolsFallsBackToDomesticMirror(t *testing.T) {
 	}
 	second := strings.Join(calls[1], " ")
 	for _, expected := range []string{
-		"/sbin/apk add --no-cache",
+		"/sbin/apk add --no-cache --repositories-file /dev/null",
 		"https://mirrors.aliyun.com/alpine/v3.21/main",
 		"https://mirrors.aliyun.com/alpine/v3.21/community",
 	} {

@@ -1,6 +1,7 @@
 package com.aid.web.controller.system;
 
 import java.util.List;
+import java.util.Objects;
 import org.apache.commons.lang3.ArrayUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -76,6 +77,10 @@ public class SysDeptController extends BaseController
     @PostMapping
     public AjaxResult add(@Validated @RequestBody SysDept dept)
     {
+        if (dept.getParentId() != null && dept.getParentId() > 0L)
+        {
+            deptService.checkDeptDataScope(dept.getParentId());
+        }
         if (!deptService.checkDeptNameUnique(dept))
         {
             return error("新增部门'" + dept.getDeptName() + "'失败，部门名称已存在");
@@ -93,12 +98,20 @@ public class SysDeptController extends BaseController
     public AjaxResult edit(@Validated @RequestBody SysDept dept)
     {
         Long deptId = dept.getDeptId();
+        if (deptId == null)
+        {
+            return error("部门不存在");
+        }
         deptService.checkDeptDataScope(deptId);
+        if (dept.getParentId() != null && dept.getParentId() > 0L)
+        {
+            deptService.checkDeptDataScope(dept.getParentId());
+        }
         if (!deptService.checkDeptNameUnique(dept))
         {
             return error("修改部门'" + dept.getDeptName() + "'失败，部门名称已存在");
         }
-        else if (dept.getParentId().equals(deptId))
+        else if (Objects.equals(dept.getParentId(), deptId))
         {
             return error("修改部门'" + dept.getDeptName() + "'失败，上级部门不能是自己");
         }

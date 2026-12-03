@@ -3,9 +3,11 @@ package com.aid.system.service.impl;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.aid.common.annotation.DataScope;
 import com.aid.common.constant.UserConstants;
 import com.aid.common.core.domain.TreeSelect;
@@ -173,7 +175,7 @@ public class SysDeptServiceImpl implements ISysDeptService
     public boolean checkDeptNameUnique(SysDept dept)
     {
         Long deptId = StringUtils.isNull(dept.getDeptId()) ? -1L : dept.getDeptId();
-        SysDept info = deptMapper.checkDeptNameUnique(dept.getDeptName(), dept.getParentId());
+        SysDept info = deptMapper.checkDeptNameUnique(dept.getDeptName(), Objects.requireNonNullElse(dept.getParentId(), 0L));
         if (StringUtils.isNotNull(info) && info.getDeptId().longValue() != deptId.longValue())
         {
             return UserConstants.NOT_UNIQUE;
@@ -208,15 +210,24 @@ public class SysDeptServiceImpl implements ISysDeptService
      * @return 结果
      */
     @Override
+    @Transactional
     public int insertDept(SysDept dept)
     {
-        SysDept info = deptMapper.selectDeptById(dept.getParentId());
-        // 如果父节点不为正常状态,则不允许新增子节点
-        if (!UserConstants.DEPT_NORMAL.equals(info.getStatus()))
+        long parentId = Objects.requireNonNullElse(dept.getParentId(), 0L);
+        dept.setParentId(parentId);
+        if (parentId == 0L)
         {
-            throw new ServiceException("部门停用，不允许新增");
+            dept.setAncestors("0");
         }
-        dept.setAncestors(info.getAncestors() + "," + dept.getParentId());
+        else
+        {
+            SysDept parent = requireParent(deptMapper.selectForHierarchyUpdate(parentId, parentId), parentId);
+            if (!UserConstants.DEPT_NORMAL.equals(parent.getStatus()))
+            {
+                throw new ServiceException("部门停用，不允许新增");
+            }
+            dept.setAncestors(parent.getAncestors() + "," + parentId);
+        }
         return deptMapper.insertDept(dept);
     }
 
@@ -227,16 +238,42 @@ public class SysDeptServiceImpl implements ISysDeptService
      * @return 结果
      */
     @Override
+    @Transactional
     public int updateDept(SysDept dept)
     {
-        SysDept newParentDept = deptMapper.selectDeptById(dept.getParentId());
-        SysDept oldDept = deptMapper.selectDeptById(dept.getDeptId());
-        if (StringUtils.isNotNull(newParentDept) && StringUtils.isNotNull(oldDept))
+        Long deptId = dept.getDeptId();
+        long parentId = Objects.requireNonNullElse(dept.getParentId(), 0L);
+        if (deptId == null)
         {
-            String newAncestors = newParentDept.getAncestors() + "," + newParentDept.getDeptId();
-            String oldAncestors = oldDept.getAncestors();
-            dept.setAncestors(newAncestors);
-            updateDeptChildren(dept.getDeptId(), newAncestors, oldAncestors);
+            throw new ServiceException("部门不存在");
+        }
+        if (parentId == deptId)
+        {
+            throw new ServiceException("上级部门不能是自己");
+        }
+        List<SysDept> locked = deptMapper.selectForHierarchyUpdate(deptId, parentId);
+        SysDept oldDept = locked.stream().filter(row -> deptId.equals(row.getDeptId()))
+                .findFirst().orElseThrow(() -> new ServiceException("部门不存在"));
+        String newAncestors = "0";
+        if (parentId != 0L)
+        {
+            SysDept parent = requireParent(locked, parentId);
+            if (List.of(parent.getAncestors().split(",")).contains(deptId.toString()))
+            {
+                throw new ServiceException("上级部门不能是当前部门的子部门");
+            }
+            if (!Objects.equals(oldDept.getParentId(), parentId)
+                    && !UserConstants.DEPT_NORMAL.equals(parent.getStatus()))
+            {
+                throw new ServiceException("上级部门已停用，不允许移动");
+            }
+            newAncestors = parent.getAncestors() + "," + parentId;
+        }
+        dept.setParentId(parentId);
+        dept.setAncestors(newAncestors);
+        if (!Objects.equals(newAncestors, oldDept.getAncestors()))
+        {
+            updateDeptChildren(deptId, newAncestors, oldDept.getAncestors());
         }
         int result = deptMapper.updateDept(dept);
         if (UserConstants.DEPT_NORMAL.equals(dept.getStatus()) && StringUtils.isNotEmpty(dept.getAncestors())
@@ -246,6 +283,12 @@ public class SysDeptServiceImpl implements ISysDeptService
             updateParentDeptStatusNormal(dept);
         }
         return result;
+    }
+
+    private SysDept requireParent(List<SysDept> departments, long parentId)
+    {
+        return departments.stream().filter(row -> Objects.equals(row.getDeptId(), parentId))
+                .findFirst().orElseThrow(() -> new ServiceException("上级部门不存在"));
     }
 
     /**
@@ -270,9 +313,18 @@ public class SysDeptServiceImpl implements ISysDeptService
     public void updateDeptChildren(Long deptId, String newAncestors, String oldAncestors)
     {
         List<SysDept> children = deptMapper.selectChildrenDeptById(deptId);
+        String previousPath = oldAncestors + "," + deptId;
         for (SysDept child : children)
         {
-            child.setAncestors(child.getAncestors().replaceFirst(oldAncestors, newAncestors));
+            String currentPath = child.getAncestors();
+            if (currentPath.equals(previousPath) || currentPath.startsWith(previousPath + ","))
+            {
+                child.setAncestors(newAncestors + "," + deptId + currentPath.substring(previousPath.length()));
+            }
+            else
+            {
+                throw new ServiceException("部门层级数据不一致，请核对后重试");
+            }
         }
         if (children.size() > 0)
         {

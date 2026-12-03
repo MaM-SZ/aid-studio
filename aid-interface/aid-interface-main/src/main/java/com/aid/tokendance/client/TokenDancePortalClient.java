@@ -24,6 +24,7 @@ import java.util.regex.Pattern;
 @Component
 @RequiredArgsConstructor
 public class TokenDancePortalClient {
+    public static final String BALANCE_PATH = "/portal/api/v1/user/balance";
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final int MAX_RESPONSE_LENGTH = 64 * 1024;
     private static final Pattern STATUS_PATH = Pattern.compile(
@@ -48,7 +49,7 @@ public class TokenDancePortalClient {
     }
 
     public TokenDancePortalModels.Balance queryBalance(String apiKey) {
-        JsonNode root = get(endpoint("/portal/api/v1/user/balance"), apiKey, "BALANCE_QUERY");
+        JsonNode root = get(endpoint(BALANCE_PATH), apiKey, "BALANCE_QUERY");
         JsonNode balance = root.path("balance");
         if (!balance.isObject()) {
             log.error("TokenDance 余额响应缺少 balance 对象");

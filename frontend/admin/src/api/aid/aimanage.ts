@@ -345,6 +345,41 @@ export function repairTokenDanceEmptyPricing(providerId: number, modelId: string
 
 // ==================== 模型接口 ====================
 
+
+/** 模型管理页摘要，仅包含导航、列表与过滤所需字段。 */
+export interface ManagementModelQuery {
+  modelType?: string | null;
+  generateMode?: string | null;
+  inputRequirement?: string | null;
+  poolId?: number | 'unbound' | null;
+  keyword: string;
+}
+
+export interface ManagementPoolListing {
+  pools: Array<{ id: number; funcName: string; status: string }>;
+  modelPools: Record<string, number[]>;
+}
+
+export function listManagementProviders() {
+  return request<Array<import('@/views/aid/aimanage/types').Provider & { modelCount: number }>>({
+    url: '/aid/aidprovider/management-summary', method: 'get', errorFeedback: 'caller'
+  });
+}
+
+export function listManagementModels(providerId: number, page: number, query: ManagementModelQuery) {
+  return request<{ rows: import('@/views/aid/aimanage/types').Model[]; total: number }>({
+    url: '/aid/aidmodel/management-page', method: 'get', errorFeedback: 'caller',
+    params: { ...query, providerId, page, pageSize: 20 }
+  });
+}
+
+export function listManagementPools(modelIds: number[]) {
+  return request<ManagementPoolListing>({
+    url: '/aid/aidmodel/management-pools', method: 'get', errorFeedback: 'caller',
+    params: modelIds.length ? { modelIds: modelIds.join(',') } : undefined
+  });
+}
+
 export function listModel(query) {
   return request({ url: '/aid/aidmodel/list', method: 'get', params: query })
 }
@@ -358,6 +393,7 @@ export interface ModelPoolBindingPool {
   status: string;
   configurationValid: boolean;
   staleModelCount: number;
+  modelCount?: number;
   modelIds: number[];
 }
 
@@ -423,7 +459,7 @@ export function getModelPoolBindings(modelIds: number[] = []) {
   const normalized = normalizeRequestIds(modelIds);
   const key = `query:${normalized.join(',') || 'all'}`;
   return mergePoolBindingRequest(key, () => request<ModelPoolBindingSnapshot>({
-    url: '/aid/aidmodel/pool-bindings/query', method: 'post', data: { modelIds: normalized }
+    url: '/aid/aidmodel/pool-bindings/query', method: 'post', data: { modelIds: normalized, summary: normalized.length > 0 }
   }));
 }
 

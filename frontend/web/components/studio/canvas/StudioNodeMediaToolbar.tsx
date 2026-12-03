@@ -1,5 +1,7 @@
 'use client'
 
+import { revealStudioCanvasChrome } from './studioCanvasChromeMotion'
+
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { StudioChromeIcon } from '@/components/studio/theme/StudioChromeIcon'
 import { studioDeleteReason } from '@/utils/studio/studioDeletePolicy'
@@ -121,6 +123,7 @@ export const StudioNodeMediaToolbar = memo(forwardRef<StudioNodeMediaToolbarHand
         height: Math.max(element.offsetHeight, 36)
       }
       const position = placeStudioNodeMediaToolbar(selectionRect, viewportRect, size)
+      const entering = element.dataset.anchorNodeId !== nodeId
       // Write geometry before revealing. data-anchor-node-id lifts the CSS hide rule.
       element.style.left = `${position.left}px`
       element.style.top = `${position.top}px`
@@ -128,9 +131,10 @@ export const StudioNodeMediaToolbar = memo(forwardRef<StudioNodeMediaToolbarHand
       element.dataset.placement = position.placement
       element.style.visibility = 'visible'
       element.style.pointerEvents = 'auto'
+      if (entering && studioMode === 'free') revealStudioCanvasChrome(element, position.placement)
       onBoundsChange?.(nodeId, { ...position, width: size.width, height: size.height,
         right: position.left + size.width, bottom: position.top + size.height })
-    }, [onBoundsChange])
+    }, [onBoundsChange, studioMode])
 
     useImperativeHandle(ref, () => ({
       reposition(nodeId, selectionRect, viewportRect) {

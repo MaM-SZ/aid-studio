@@ -31,7 +31,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,19 +82,30 @@ public class ProviderBalanceController extends BaseController {
         return success();
     }
 
+    @PreAuthorize("@ss.hasPermi('aid:providerbalance:edit')")
+    @Log(title = "供应商余额通知设置", businessType = BusinessType.UPDATE)
+    @PutMapping("/providers/{providerId}/notifications")
+    public AjaxResult setProviderNotifications(@PathVariable Long providerId, @RequestBody NotificationsRequest request) {
+        if (request == null || request.enabled() == null) throw new ServiceException("请指定通知开关状态");
+        balanceService.setProviderNotifications(providerId, request.enabled(), getUsername());
+        return success();
+    }
+
+    public record NotificationsRequest(Boolean enabled) { }
+
+    @PreAuthorize("@ss.hasPermi('aid:providerbalance:edit')")
+    @Log(title = "恢复供应商官方余额查询", businessType = BusinessType.UPDATE)
+    @PutMapping("/providers/{providerId}/resume-official")
+    public AjaxResult resumeOfficial(@PathVariable Long providerId) {
+        balanceService.resumeOfficialCheck(providerId, getUsername());
+        return success();
+    }
+
     @PreAuthorize("@ss.hasPermi('aid:providerbalance:query')")
     @PostMapping("/providers/{providerId}/check")
     @Operation(summary = "立即检查一个已选择供应商")
     public AjaxResult checkProvider(@PathVariable Long providerId) {
         return success(balanceService.checkProvider(providerId));
-    }
-
-    @PreAuthorize("@ss.hasPermi('aid:providerbalance:edit')")
-    @Log(title = "供应商模拟余额调整", businessType = BusinessType.INSERT)
-    @PostMapping("/providers/{providerId}/adjustments")
-    public AjaxResult adjustment(@PathVariable Long providerId, @RequestBody AdjustmentRequest request) {
-        balanceService.addAdjustment(providerId, request.getAmount(), request.getType(), request.getRemark(), getUsername());
-        return success();
     }
 
     @PreAuthorize("@ss.hasPermi('aid:providerbalance:list')")
@@ -268,12 +278,6 @@ public class ProviderBalanceController extends BaseController {
         private List<Long> providerIds;
     }
 
-    @Data
-    public static class AdjustmentRequest {
-        private BigDecimal amount;
-        private String type;
-        private String remark;
-    }
 
     @Data
     public static class AcknowledgeRequest {

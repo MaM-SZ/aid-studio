@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+
+	"aid-updater/internal/manifest"
 )
 
 var taskIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
@@ -56,10 +58,11 @@ type Task struct {
 	// BackupRequired 是否强制备份（ROLLBACK 附带）
 	BackupRequired bool `json:"backupRequired,omitempty"`
 	// KeepBackups 备份保留份数（后台「升级源配置」下发，0 表示沿用升级器本地配置）
-	KeepBackups  int    `json:"keepBackups,omitempty"`
-	BackupDir    string `json:"backupDir,omitempty"`
-	BackupID     string `json:"backupId,omitempty"`
-	localPackage string
+	KeepBackups    int    `json:"keepBackups,omitempty"`
+	BackupDir      string `json:"backupDir,omitempty"`
+	BackupID       string `json:"backupId,omitempty"`
+	localPackage   string
+	signedManifest *manifest.Manifest
 
 	// ConfigPath 为空时沿用当前部署配置路径；自定义路径只能位于升级器配置的白名单目录。
 	ConfigPath string `json:"configPath,omitempty"`

@@ -73,7 +73,8 @@ public class DashscopeVideoProviderClient implements VideoProviderClient {
         VideoDialect dialect = resolveDialect(effectiveModel);
         String submitUrl = buildApiUrl(modelConfig.getBaseUrl(), modelConfig.getApiSuffix());
         Map<String, Object> body = dialect.buildSubmitBody(effectiveModel, request, modelConfig);
-        String raw = doPost(submitUrl, modelConfig.getApiKey(), JSONUtil.toJsonStr(com.aid.model.definition.ModelConfiguredRequestBody.apply(modelConfig, body, request)));
+        Map<String, Object> configured = com.aid.model.definition.ModelConfiguredRequestBody.apply(modelConfig, body, request);
+        String raw = doPost(submitUrl, modelConfig.getApiKey(), JSONUtil.toJsonStr(configured));
         JsonNode root = ProviderResponseHelper.readTree(raw);
         String taskId = ProviderResponseHelper.readText(root, "output.task_id", "task_id", "data.task_id");
         String directUrl = ProviderResponseHelper.readText(root,

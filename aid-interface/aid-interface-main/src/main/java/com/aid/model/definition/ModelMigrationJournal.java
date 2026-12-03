@@ -103,7 +103,14 @@ public class ModelMigrationJournal {
         Snapshot before = JSON.parseObject(entry.getBeforeJson(), Snapshot.class);
         Snapshot after = JSON.parseObject(entry.getAfterJson(), Snapshot.class);
         models.selectList(Wrappers.<AidAiModel>lambdaQuery().in(AidAiModel::getId, before.getModelIds()).orderByAsc(AidAiModel::getId).last("FOR UPDATE"));
-        if (!Objects.equals(JSON.parse(entry.getAfterJson()), JSON.parse(capture(before.getModelIds()))))
+        var expected = JSON.parseObject(entry.getAfterJson());
+        var actual = JSON.parseObject(capture(before.getModelIds()));
+        var knownReferences = expected.getJSONObject("references");
+        var currentReferences = actual.getJSONObject("references");
+        if (knownReferences != null && currentReferences != null) {
+            currentReferences.keySet().retainAll(knownReferences.keySet());
+        }
+        if (!Objects.equals(expected, actual))
             throw new ServiceException("迁移后配置已有变化，请先核对差异，不能直接回滚");
         for (AidAiModel original : before.getModels()) {
             long currentVersion = after.getModels().stream().filter(row -> Objects.equals(row.getId(), original.getId()))
@@ -122,7 +129,7 @@ public class ModelMigrationJournal {
         before.getBusinesses().forEach(businesses::insert);
         for (var function : before.getFunctions()) restore(functions, function, AidAiModelFuncConfig.class);
         for (var voice : before.getVoices()) restore(voices, voice, AidAiVoiceLibrary.class);
-        references.restore(before.getReferences());
+        references.restore(before.getReferences(), before.getModelIds());
         entry.setStatus("ROLLED_BACK");
         entry.setUpdateBy(actor); entry.setUpdateTime(DateUtils.getNowDate()); journal.updateById(entry);
         return entry.getAffectedModels();

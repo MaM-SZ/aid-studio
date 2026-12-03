@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
@@ -15,9 +16,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Pattern;
 
@@ -97,9 +98,12 @@ public class OfficialAssetsServiceImpl implements IOfficialAssetsService {
             Files.createDirectories(stagedAssets);
 
             ExtractionStats stats = extractAndVerify(file, stagedAssets);
-            deployAtomically(stagedAssets, resolveTargetDirectory());
-            log.info("官方资源包初始化成功: fileCount={}, totalBytes={}", stats.fileCount(), stats.totalBytes());
-            return buildStatus(resolveTargetDirectory(), stats.fileCount(), stats.totalBytes(), "官方资源初始化成功");
+            Path targetDirectory = resolveTargetDirectory();
+            installMissingAssets(stagedAssets, targetDirectory);
+            DirectoryStats installed = readDirectoryStats(targetDirectory);
+            log.info("官方资源包导入成功: archiveFiles={}, localFiles={}", stats.fileCount(), installed.fileCount());
+            return buildStatus(targetDirectory, installed.fileCount(), installed.totalBytes(),
+                    "官方资源导入成功，已保留原有文件");
         } catch (ServiceException e) {
             throw e;
         } catch (Exception e) {
@@ -311,28 +315,33 @@ public class OfficialAssetsServiceImpl implements IOfficialAssetsService {
         return copied;
     }
 
-    /** 原子替换资源目录，失败时恢复旧目录。 */
-    private void deployAtomically(Path stagedAssets, Path targetDirectory) throws IOException {
-        if (Files.isSymbolicLink(targetDirectory)) {
-            throw invalidArchive("目标目录非法");
-        }
-        Path backupDirectory = targetDirectory.resolveSibling(".aid-backup-" + UUID.randomUUID());
-        boolean oldMoved = false;
-        try {
-            if (Files.exists(targetDirectory)) {
-                moveDirectory(targetDirectory, backupDirectory);
-                oldMoved = true;
-            }
+    /** 已验签的包只补齐不存在的文件。新装时一次移动完整目录。 */
+    private void installMissingAssets(Path stagedAssets, Path targetDirectory) throws IOException {
+        if (Files.notExists(targetDirectory, LinkOption.NOFOLLOW_LINKS)) {
             moveDirectory(stagedAssets, targetDirectory);
-            deleteRecursivelyQuietly(backupDirectory);
-        } catch (IOException | RuntimeException e) {
-            if (oldMoved) {
-                deleteRecursivelyQuietly(targetDirectory);
+            return;
+        }
+
+        List<Path> stagedEntries;
+        try (var entries = Files.walk(stagedAssets)) {
+            stagedEntries = entries.toList();
+        }
+        for (Path entry : stagedEntries) {
+            Path destination = targetDirectory.resolve(stagedAssets.relativize(entry));
+            if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
+                    && (Files.isDirectory(entry)
+                        ? !Files.isDirectory(destination, LinkOption.NOFOLLOW_LINKS)
+                        : !Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS))) {
+                throw new ServiceException("官方资源路径与已有文件冲突，请检查资源目录");
             }
-            if (oldMoved && Files.exists(backupDirectory)) {
-                moveDirectory(backupDirectory, targetDirectory);
+        }
+        for (Path entry : stagedEntries) {
+            Path destination = targetDirectory.resolve(stagedAssets.relativize(entry));
+            if (Files.isDirectory(entry)) {
+                Files.createDirectories(destination);
+            } else if (Files.notExists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                Files.createLink(destination, entry);
             }
-            throw e;
         }
     }
 
@@ -384,11 +393,9 @@ public class OfficialAssetsServiceImpl implements IOfficialAssetsService {
         return status;
     }
 
-    /** 返回默认 Linux 部署的手工兜底命令。 */
+    /** 返回 Linux 受管部署的资源补齐命令。 */
     private String buildManualCommand() {
-        return "sudo mkdir -p /data/aid/uploadPath && "
-                + "sudo tar -xf /data/aid/aid-official-assets_1.0.0-beta.2.tar.gz "
-                + "-C /data/aid/uploadPath --strip-components=2 --wildcards '*/files/aid/*'";
+        return "sudo aid import-official-assets";
     }
 
     private Path resolveProfileDirectory() {

@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentInfoVO, UserModelListItem } from '@/types/business-api'
 import type { StudioMediaKind } from '@/types/studio'
 import type { UserSkillDefinition } from '@/types/user-skill'
@@ -14,6 +14,10 @@ type CatalogState<T> = { data: T[]; loading: boolean; error: string; defaultMode
 const modelCache = new Map<string, UserModelListItem[]>()
 const funcDefaults = new Map<string, string | undefined>()
 const modelInflight = new Map<string, Promise<UserModelListItem[]>>()
+const modelDirectories = new Map<string, CatalogState<UserModelListItem>>()
+const modelDirectoryListeners = new Set<() => void>()
+const idleDirectory: CatalogState<UserModelListItem> = { data: [], loading: false, error: '' }
+const pendingDirectory: CatalogState<UserModelListItem> = { ...idleDirectory, loading: true }
 let modelSessionToken: string | null | undefined
 let modelCanvasIdentity: string | undefined
 let modelSessionGeneration = 0
@@ -32,26 +36,43 @@ function modelCatalogKey(mediaKind: StudioMediaKind, generateMode?: string, canv
     modelCache.clear()
     funcDefaults.clear()
     modelInflight.clear()
+    modelDirectories.clear()
   }
   return `${modelSessionGeneration}:${canvas ? canvasIdentity : 'main'}:${mediaKind}:${generateMode ?? ''}`
 }
 
-function loadModels(mediaKind: StudioMediaKind, generateMode?: string, canvas = false): Promise<UserModelListItem[]> {
-  if (process.env.NODE_ENV === 'test') return Promise.resolve([])
+function publishModelDirectory(key: string, state: CatalogState<UserModelListItem>) {
+  modelDirectories.set(key, state)
+  modelDirectoryListeners.forEach(listener => listener())
+}
+
+function subscribeModelDirectory(listener: () => void) {
+  modelDirectoryListeners.add(listener)
+  return () => { modelDirectoryListeners.delete(listener) }
+}
+
+function requestModelDirectory(mediaKind: StudioMediaKind, generateMode?: string, canvas = false, force = false) {
   const key = modelCatalogKey(mediaKind, generateMode, canvas)
-  const cached = modelCache.get(key)
-  if (cached) return Promise.resolve(cached)
-  const running = modelInflight.get(key)
-  if (running) return running
-  const source = (canvas ? canvasUserModelList : userModelList)({ modelType: mediaKind, ...(generateMode ? { generateMode } : {}) })
-  const request = source
-    .then((items) => {
-      if (!canvas || key === modelCatalogKey(mediaKind, generateMode, true)) modelCache.set(key, items)
+  if (modelInflight.has(key) || (!force && modelDirectories.has(key))) return
+  const previous = modelDirectories.get(key)
+  const body = { modelType: mediaKind, ...(generateMode ? { generateMode } : {}) }
+  const request = Promise.resolve().then(() => {
+    if (process.env.NODE_ENV === 'test') return []
+    return canvas ? canvasUserModelList(body, force) : userModelList(body)
+  }).then((items) => {
+      if (key === modelCatalogKey(mediaKind, generateMode, canvas)) {
+        publishModelDirectory(key, { data: items, loading: false, error: '' })
+      }
       return items
+    }, () => {
+      if (key === modelCatalogKey(mediaKind, generateMode, canvas)) {
+        publishModelDirectory(key, { data: previous?.data ?? [], loading: false, error: '模型目录读取失败' })
+      }
+      return []
     })
     .finally(() => { if (modelInflight.get(key) === request) modelInflight.delete(key) })
   modelInflight.set(key, request)
-  return request
+  publishModelDirectory(key, { data: previous?.data ?? [], loading: true, error: '' })
 }
 
 function canvasFuncCatalogKey(funcCode: string, projectId: string): string {
@@ -138,21 +159,57 @@ function useCatalog<T>(
   return state.key === key ? state : { data: initial, loading: enabled, error: '' }
 }
 
+function useModelDirectory(mediaKind: StudioMediaKind, generateMode: string | undefined, canvas: boolean, enabled: boolean) {
+  const key = enabled ? modelCatalogKey(mediaKind, generateMode, canvas) : ''
+  const read = () => key ? modelDirectories.get(key) ?? pendingDirectory : idleDirectory
+  const state = useSyncExternalStore(subscribeModelDirectory, read, () => idleDirectory)
+  useEffect(() => {
+    if (key) requestModelDirectory(mediaKind, generateMode, canvas)
+  }, [key, mediaKind, generateMode, canvas])
+  const reload = useCallback(() => {
+    if (key) requestModelDirectory(mediaKind, generateMode, canvas, true)
+  }, [key, mediaKind, generateMode, canvas])
+  return { state, reload }
+}
+
 export function useStudioModels(
   mediaKind: StudioMediaKind = 'image',
   options?: { enabled?: boolean; generateMode?: string; canvas?: boolean }
-): CatalogState<UserModelListItem> {
+) {
   const generateMode = options?.generateMode
   const canvas = options?.canvas ?? false
   const { connected } = useCanvasGatewayIdentity()
-  const loader = useCallback(() => loadModels(mediaKind, generateMode, canvas), [mediaKind, generateMode, canvas])
-  const key = modelCatalogKey(mediaKind, generateMode, canvas)
   const enabled = options?.enabled !== false && (!canvas || connected)
-  // 连接完成的首个render也须保持loading，不能把尚未请求的空目录投影成下架。
-  const catalog = useCatalog(loader, modelCache.get(key) ?? [], enabled, canvas ? `${key}:${enabled}` : undefined)
-  return canvas && options?.enabled !== false && !connected
-    ? { data: [], loading: true, error: '' }
-    : { ...catalog, defaultModelCode: canvas && enabled ? catalog.data[0]?.modelCode : undefined }
+  const includesBothImagePools = canvas && mediaKind === 'image' && !generateMode
+  const first = useModelDirectory(mediaKind, includesBothImagePools ? 'text_to_image' : generateMode, canvas, enabled)
+  const second = useModelDirectory('image', 'image_to_image', canvas, enabled && includesBothImagePools)
+  const data = useMemo(() => {
+    if (!includesBothImagePools || !second.state.data.length) return first.state.data
+    const codes = new Set(first.state.data.map(model => model.modelCode))
+    return [...first.state.data, ...second.state.data.filter(model => !codes.has(model.modelCode))]
+  }, [first.state.data, includesBothImagePools, second.state.data])
+  const reload = useCallback(() => {
+    first.reload()
+    second.reload()
+  }, [first.reload, second.reload])
+  return {
+    data,
+    loading: canvas && options?.enabled !== false && !connected || first.state.loading || second.state.loading,
+    error: first.state.error || second.state.error,
+    defaultModelCode: canvas && enabled ? data[0]?.modelCode : undefined,
+    reload
+  }
+}
+
+/** Warm the same image/video pools used by the node and assistant menus. */
+export function useStudioCanvasModelPreload(enabled: boolean) {
+  const { connected, identity } = useCanvasGatewayIdentity()
+  useEffect(() => {
+    if (!enabled || !connected) return
+    requestModelDirectory('image', 'text_to_image', true)
+    requestModelDirectory('image', 'image_to_image', true)
+    requestModelDirectory('video', undefined, true)
+  }, [enabled, connected, identity])
 }
 
 /** Canvas business model pool from POST /api/user/model/listByFunc. */

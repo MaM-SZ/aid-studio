@@ -10,5 +10,10 @@ public interface ProviderUpstreamAccountOperationsExtension {
 
     Map<String, Object> capabilities(AidAiProvider provider);
 
+    /** 余额监控目录需要的静态能力，不查询上游或读取凭证状态。 */
+    default Map<String, Object> balanceCapabilities(AidAiProvider provider) {
+        return capabilities(provider);
+    }
+
     Map<String, Object> balance(AidAiProvider provider, Long startTime, Long endTime, String resourcePackName);
 }

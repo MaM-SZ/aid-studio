@@ -688,10 +688,7 @@ export function EditStoryboardImageModal(props: EditStoryboardImageModalProps) {
                               <GenerateModelConfigBlock
                                 aspectRatio={ctx.generationSettings.value.aspectRatio}
                                 onAspectRatioChange={(v) =>
-                                  ctx.generationSettings.set({
-                                    ...ctx.generationSettings.get(),
-                                    aspectRatio: v
-                                  })
+                                  ctx.updateImageDimensions({ aspectRatio: v })
                                 }
                                 count={ctx.generationSettings.value.count}
                                 onCountChange={(v) =>
@@ -702,10 +699,7 @@ export function EditStoryboardImageModal(props: EditStoryboardImageModalProps) {
                                 }
                                 quality={ctx.generationSettings.value.quality}
                                 onQualityChange={(v) =>
-                                  ctx.generationSettings.set({
-                                    ...ctx.generationSettings.get(),
-                                    quality: v
-                                  })
+                                  ctx.updateImageDimensions({ quality: v })
                                 }
                                 aspectRatioOptions={ctx.aspectRatioSelectOptions}
                                 countOptions={ctx.countSelectOptions}
@@ -752,13 +746,13 @@ export function EditStoryboardImageModal(props: EditStoryboardImageModalProps) {
                             onModelExpandedChange={(v) => ctx.dialogueModelDropdownExpanded.set(v)}
                             onSelectModel={ctx.handleSelectDialogueModel}
                             onAspectRatioChange={(v) =>
-                              ctx.dialogueSettings.set({ ...ctx.dialogueSettings.get(), aspectRatio: v })
+                              ctx.updateDialogueDimensions({ aspectRatio: v })
                             }
                             onCountChange={(v) =>
                               ctx.dialogueSettings.set({ ...ctx.dialogueSettings.get(), count: v })
                             }
                             onQualityChange={(v) =>
-                              ctx.dialogueSettings.set({ ...ctx.dialogueSettings.get(), quality: v })
+                              ctx.updateDialogueDimensions({ quality: v })
                             }
                           />
                         )}

@@ -66,6 +66,7 @@ function StudioSimpleTextComposer({ node: original }: { node: StudioCanvasNode }
             options={canGenerateText ? textModels.data : undefined}
             optionsLoading={canGenerateText && textModels.loading}
             optionsError={canGenerateText ? textModels.error : undefined}
+            optionsReload={canGenerateText && !describingImage ? ordinaryModels.reload : undefined}
             syncDefaults={!canvasRuntime}
             preserveInvalidSelection={Boolean(canvasRuntime)}
             selectedModelMeta={{ modelName: node.data.modelName, isFree: node.data.modelIsFree, costCredits: node.data.modelCostCredits }}

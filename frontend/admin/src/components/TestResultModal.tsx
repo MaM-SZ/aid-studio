@@ -7,6 +7,7 @@ interface Props {
   open: boolean;
   /** 测试结果；为 null 时不渲染内容 */
   result: ConfigTestResult | null;
+  storageTest?: boolean;
   onClose: () => void;
 }
 
@@ -15,16 +16,22 @@ interface Props {
  * 成功/失败图标 + message + 折叠区(details + elapsedMs + provider)。
  * details 为空则不显示折叠区。
  */
-export default function TestResultModal({ open, result, onClose }: Props) {
+export default function TestResultModal({ open, result, storageTest = false, onClose }: Props) {
   const success = !!result?.success;
   const running = result?.mediaStatus === 'running';
   const isGeneration = Boolean(result?.mediaStatus || result?.mediaType || result?.outputText);
   const hasDetails = !!(result?.details && String(result.details).trim());
+  const cloudStoragePassed = storageTest && success && result?.provider !== 'local';
+  const title = storageTest ? '文件存储测试结果' : isGeneration ? '模型生成测试' : '连通性测试结果';
+  const outcome = running ? '正在生成'
+    : storageTest ? (success ? '测试通过' : '测试未通过')
+    : isGeneration ? (success ? '生成成功' : '生成失败')
+    : success ? '连接成功' : '连接失败';
 
   return (
     <Modal
       open={open}
-      title={isGeneration ? '模型生成测试' : '连通性测试结果'}
+      title={title}
       onCancel={onClose}
       onOk={onClose}
       footer={null}
@@ -41,9 +48,12 @@ export default function TestResultModal({ open, result, onClose }: Props) {
             )}
             <div>
               <div style={{ fontSize: 16, fontWeight: 600 }}>
-                {running ? '正在生成' : isGeneration ? (success ? '生成成功' : '生成失败') : success ? '连接成功' : '连接失败'}
+                {outcome}
               </div>
               <div style={{ color: '#64748b', marginTop: 2 }}>{result.message}</div>
+              {cloudStoragePassed && (
+                <div style={{ color: '#64748b', marginTop: 4 }}>资源访问地址格式正确，浏览器访问需另行验证。</div>
+              )}
             </div>
           </div>
 

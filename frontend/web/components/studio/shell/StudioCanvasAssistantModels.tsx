@@ -9,6 +9,7 @@ import { useCanvasAssistantModels } from '@/hooks/studio/useCanvasAssistantModel
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { STUDIO_CANVAS_DROPDOWN_POPOVER_CLASS } from '@/components/studio/canvas/StudioCanvasDropdownMenu'
 import { StudioModelMenuOption } from '@/components/studio/composer/StudioModelMenuOption'
+import { StudioModelMenuState } from '@/components/studio/composer/StudioModelMenuState'
 import { StudioComposerChip } from '@/components/studio/composer/StudioComposerChip'
 import { getStudioComposerPopupContainer } from '@/utils/studio/studioComposerPopupContainer'
 
@@ -35,10 +36,8 @@ export function StudioCanvasAssistantModels({ selected, disabled, onChange }: {
         <input aria-label="搜索模型或供应商" placeholder="搜索模型或供应商" value={search} onChange={event => setSearch(event.target.value)} />
         <button type="button" disabled={catalog.loading} onClick={catalog.reload}>重新读取</button>
       </div>
+      <StudioModelMenuState loading={catalog.loading} error={catalog.error} hasModels={Boolean(catalog.data.length)} hasMatches={Boolean(options.length)} />
       <div className="studio-model-menu__list studio-canvas-popover-scroll" role="listbox" aria-busy={catalog.loading} aria-label={kind === 'image' ? '图片模型' : '视频模型'}>
-        {catalog.loading && !catalog.data.length ? <p className="studio-model-menu__state" role="status">正在读取可用模型…</p> : null}
-        {catalog.error ? <p className="studio-model-menu__state is-error" role="alert">{catalog.error}</p> : null}
-        {!catalog.loading && !catalog.error && !options.length ? <p className="studio-model-menu__state">没有匹配的可用模型</p> : null}
         {options.map(item => <StudioModelMenuOption key={item.modelCode} item={item} selected={active === item.modelCode} onSelect={() => {
           onChange([...selected.filter(model => model.modelType !== kind), { modelType: kind, modelCode: item.modelCode, modelName: item.modelName, providerName: item.providerName || undefined }])
           setOpen(false)

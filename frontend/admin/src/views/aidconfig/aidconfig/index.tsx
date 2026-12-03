@@ -141,6 +141,10 @@ const REQUIRED_STORAGE_FIELDS = [
   { id: -426, configName: 'modelSignedUrlExpireHours', configDict: '模型临时链接有效期(小时)', configValue: '72', orderNum: 4 }
 ];
 
+const STORAGE_CREDENTIAL_FIELDS = new Set([
+  'accessKeyId', 'accessKeySecret', 'cosSecretId', 'cosSecretKey', 'qiniuAccessKey', 'qiniuSecretKey'
+]);
+
 /** 数据库缺失时注入的账号注销后再次注册限制配置。 */
 const REQUIRED_ACCOUNT_SECURITY_FIELDS = [
   {
@@ -520,6 +524,9 @@ export default function AidconfigPage() {
     const remap = CONFIG_TEST_FIELD_REMAP[activeCategory] || {};
     const payload: Record<string, any> = {};
     filteredItems.forEach((it) => {
+      if (activeCategory === 'oss' && STORAGE_CREDENTIAL_FIELDS.has(it.configName) && !it._modified) {
+        return;
+      }
       const key = remap[it.configName] || it.configName;
       payload[key] = it.configValue;
     });
@@ -1002,6 +1009,8 @@ export default function AidconfigPage() {
                         onChange={(v) => handleChange(item.id, v)}
                         models={models}
                         category={item.category}
+                        savedSecret={item.category === 'oss' && STORAGE_CREDENTIAL_FIELDS.has(item.configName)
+                          && !item._modified && Boolean(item.configValue)}
                       />
                     </div>
                     {current !== undefined && !isUploadTypeLimits && (

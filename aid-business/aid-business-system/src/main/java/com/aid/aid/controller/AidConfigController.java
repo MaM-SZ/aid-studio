@@ -1,5 +1,7 @@
 package com.aid.aid.controller;
 
+import com.aid.config.ConfigSecretMask;
+
 import java.util.List;
 import java.util.Objects;
 import jakarta.servlet.http.HttpServletResponse;
@@ -174,26 +176,9 @@ public class AidConfigController extends BaseController
         return false;
     }
 
-    private static final String MASKED_SECRET = "********";
-
-    private String maskSecretValue(String value)
-    {
-        return StrUtil.isBlank(value) ? value : MASKED_SECRET;
-    }
-
     private boolean isMaskedSecretSubmission(String submitted, String stored)
     {
-        if (Objects.equals(submitted, maskSecretValue(stored))) {
-            return true;
-        }
-        if (StrUtil.isBlank(stored)) {
-            return false;
-        }
-        // Older edit pages may still submit the display value they loaded before the upgrade.
-        String legacyMask = stored.length() > 8
-                ? stored.substring(0, 4) + "****" + stored.substring(stored.length() - 4)
-                : "****";
-        return Objects.equals(submitted, legacyMask);
+        return Objects.equals(submitted, ConfigSecretMask.display(stored)) || ConfigSecretMask.matches(submitted, stored);
     }
 
     /**
@@ -204,7 +189,7 @@ public class AidConfigController extends BaseController
     private void maskSecretInPlace(AidConfig item)
     {
         if (item != null && isSecretConfig(item.getConfigName())) {
-            item.setConfigValue(maskSecretValue(item.getConfigValue()));
+            item.setConfigValue(ConfigSecretMask.display(item.getConfigValue()));
         }
     }
 }

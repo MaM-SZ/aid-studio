@@ -10,8 +10,14 @@ import java.util.List;
 public final class ModelMigrationDefinitions {
     private ModelMigrationDefinitions() { }
     public static List<ModelCapabilityDefinition> source(AidAiModel model, List<ModelCapabilityDefinition> configured) {
-        return configured.isEmpty() ? LegacyModelDefinitionConverter.convert(model)
-                : JSON.parseArray(JSON.toJSONString(configured), ModelCapabilityDefinition.class);
+        if (configured.isEmpty()) return LegacyModelDefinitionConverter.convert(model);
+        var result = JSON.parseArray(JSON.toJSONString(configured), ModelCapabilityDefinition.class);
+        for (var definition : result) {
+            for (var route : definition.getBindings()) {
+                if (route.getBillingMode() == null) route.setBillingMode(model.getBillingMode());
+            }
+        }
+        return result;
     }
     public static String routeCode(Long modelId, String original, boolean merge) {
         return merge ? "model_" + modelId + "_" + SecureUtil.sha256(original).substring(0, 16) : original;

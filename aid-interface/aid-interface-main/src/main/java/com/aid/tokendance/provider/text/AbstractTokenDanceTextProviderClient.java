@@ -5,6 +5,8 @@ import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.dto.MediaTextGenerateRequest;
 import com.aid.media.provider.BoundedResponseBody;
 import com.aid.media.provider.ProviderSubmitResult;
+import com.aid.media.provider.OpenAiResponsesProtocol;
+import com.aid.media.provider.TextNativeToolProtocol;
 import com.aid.media.provider.ProviderTaskResult;
 import com.aid.media.provider.ReasoningContentSanitizer;
 import com.aid.media.provider.TextOutputLimitResolver;
@@ -45,25 +47,25 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
     }
 
     @Override
-    public final String protocol()
+    public String protocol()
     {
         return protocol;
     }
 
     @Override
-    public final boolean supportsModel(String modelName)
+    public boolean supportsModel(String modelName)
     {
         return false;
     }
 
     @Override
-    public final boolean supportsNativeToolCalling()
+    public boolean supportsNativeToolCalling()
     {
         return true;
     }
 
     @Override
-    public final void validateRequest(AiModelConfigVo modelConfig, MediaTextGenerateRequest request)
+    public void validateRequest(AiModelConfigVo modelConfig, MediaTextGenerateRequest request)
     {
         requireRequest(modelConfig, request);
         com.aid.model.definition.ModelConfiguredRequestBody.applyJsonAfterRuntimeNormalization(
@@ -71,7 +73,7 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
     }
 
     @Override
-    public final void validateProviderConfiguration(AiModelConfigVo modelConfig,
+    public void validateProviderConfiguration(AiModelConfigVo modelConfig,
             MediaTextGenerateRequest request)
     {
         try
@@ -88,7 +90,7 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
     }
 
     @Override
-    public final void streamChat(AiModelConfigVo modelConfig, MediaTextGenerateRequest request,
+    public void streamChat(AiModelConfigVo modelConfig, MediaTextGenerateRequest request,
             TextStreamCallbacks callbacks) throws IOException
     {
         validateProviderConfiguration(modelConfig, request);
@@ -177,7 +179,7 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
     }
 
     @Override
-    public final ProviderSubmitResult chatSync(AiModelConfigVo modelConfig,
+    public ProviderSubmitResult chatSync(AiModelConfigVo modelConfig,
             MediaTextGenerateRequest request)
     {
         validateProviderConfiguration(modelConfig, request);
@@ -228,7 +230,7 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
     }
 
     @Override
-    public final ProviderTaskResult query(AiModelConfigVo modelConfig, String providerTaskId)
+    public ProviderTaskResult query(AiModelConfigVo modelConfig, String providerTaskId)
     {
         return ProviderTaskResult.builder()
                 .status("PROCESSING")
@@ -241,9 +243,9 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
     protected abstract String buildBody(AiModelConfigVo modelConfig,
             MediaTextGenerateRequest request, boolean stream);
 
-    private com.aid.media.provider.TextReasoningOptionsResolver.RuntimeNormalization runtimeNormalization()
+    protected final com.aid.media.provider.TextReasoningOptionsResolver.RuntimeNormalization runtimeNormalization()
     {
-        if (TokenDanceProtocols.OPENAI_RESPONSES.equals(protocol))
+        if (TextNativeToolProtocol.resolve(protocol) == TextNativeToolProtocol.Shape.OPENAI_RESPONSES)
             return com.aid.media.provider.TextReasoningOptionsResolver.RuntimeNormalization.OPENAI_RESPONSES;
         if (TokenDanceProtocols.ANTHROPIC_MESSAGES.equals(protocol))
             return com.aid.media.provider.TextReasoningOptionsResolver.RuntimeNormalization.ANTHROPIC_MESSAGES;
@@ -261,7 +263,8 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
 
     private void requireRequest(AiModelConfigVo modelConfig, MediaTextGenerateRequest request)
     {
-        if (modelConfig == null || !TokenDanceProtocols.isTokenDance(modelConfig.getProviderCode())
+        if (modelConfig == null || (!TokenDanceProtocols.isTokenDance(modelConfig.getProviderCode())
+                && !OpenAiResponsesProtocol.isOfficialRoute(modelConfig))
                 || !TokenDanceProtocols.matches(protocol, modelConfig.getProtocol()))
         {
             throw new ServiceException("模型配置错误");
@@ -283,7 +286,7 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
         private StreamState(TextStreamCallbacks callbacks, boolean toolTurn) {
             this.callbacks = callbacks;
             this.toolTurn = toolTurn;
-            this.tools = toolTurn ? new TokenDanceToolMessages.Accumulator(protocol) : null;
+            this.tools = toolTurn ? new TokenDanceToolMessages.Accumulator(TextNativeToolProtocol.canonicalProtocol(protocol)) : null;
         }
         private boolean accept(String data, String recoveryAction, int httpStatus) {
             callbacks.onSseDataLine(ReasoningContentSanitizer.sanitizeJson(data));
@@ -339,7 +342,7 @@ abstract class AbstractTokenDanceTextProviderClient implements TextProviderClien
             if (tools != null) tools.accept(event);
             incomplete |= incompleteOutput(event);
             String type = event.path("type").asText();
-            if ("response.completed".equals(type) && com.aid.tokendance.provider.common.TokenDanceProtocols.OPENAI_RESPONSES.equals(protocol)
+            if ("response.completed".equals(type) && TextNativeToolProtocol.resolve(protocol) == TextNativeToolProtocol.Shape.OPENAI_RESPONSES
                     || "message_stop".equals(type) && com.aid.tokendance.provider.common.TokenDanceProtocols.ANTHROPIC_MESSAGES.equals(protocol)) {
                 completed = true;
                 return true;

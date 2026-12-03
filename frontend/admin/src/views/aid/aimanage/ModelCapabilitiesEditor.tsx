@@ -149,7 +149,7 @@ export default function ModelCapabilitiesEditor({ value, modelType, upstreamMode
     {definition && <>
       <Space wrap>
         <label>能力可用 <Switch aria-label="能力可用" checkedChildren="启用" unCheckedChildren="停用" checked={definition.enabled} onChange={(enabled) => update({ enabled })} /></label>
-        <Radio checked={definition.defaultCapability} onChange={() => onChange(value.map((d, i) => ({ ...d, defaultCapability: i === index })))}>默认能力</Radio>
+        <Radio disabled={!definition.enabled} checked={definition.enabled && definition.defaultCapability} onClick={() => onChange(value.map((d, i) => ({ ...d, defaultCapability: i === index })))}>默认能力</Radio>
       </Space>
       <Collapse items={[{ key: 'identity', label: '能力名称、编码与核验资料', children:
       <Row gutter={12}>
@@ -193,7 +193,7 @@ export default function ModelCapabilitiesEditor({ value, modelType, upstreamMode
               <Col span={12}><Form.Item label="提交接口路径"><Input value={route.apiSuffix} onChange={(e) => routeUpdate(ri, { apiSuffix: e.target.value })} placeholder="如 /v1/chat/completions" /></Form.Item></Col>
               <Col span={12}><Form.Item label="查询接口路径"><Input value={route.taskQuerySuffix} onChange={(e) => routeUpdate(ri, { taskQuerySuffix: e.target.value })} /></Form.Item></Col>
               <Col span={6}><Form.Item label="协议可用"><Switch checked={route.enabled} onChange={(enabled) => routeUpdate(ri, { enabled })} /></Form.Item></Col>
-              <Col span={6}><Form.Item label="默认协议"><Radio checked={route.defaultBinding} onChange={() => update({ bindings: definition.bindings.map((r, i) => ({ ...r, defaultBinding: i === ri })) })}>设为默认</Radio></Form.Item></Col>
+              <Col span={6}><Form.Item label="默认协议"><Radio disabled={!route.enabled} checked={route.enabled && route.defaultBinding} onClick={() => update({ bindings: definition.bindings.map((r, i) => ({ ...r, defaultBinding: i === ri })) })}>设为默认</Radio></Form.Item></Col>
             </Row>
             <Tabs items={[
               { key: 'fixed', label: '固定参数', children: <StructuredValueEditor fixedType="object" value={route.fixedParameters || {}} onChange={(next) => routeUpdate(ri, { fixedParameters: next as Record<string, ConfigValue> })} /> },

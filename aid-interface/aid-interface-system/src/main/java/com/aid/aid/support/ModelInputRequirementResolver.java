@@ -38,6 +38,8 @@ public final class ModelInputRequirementResolver {
     public static final String IMAGE_REQUIRED = "image_required";
     /** 视频必传（输入必须含视频） */
     public static final String VIDEO_REQUIRED = "video_required";
+    /** 启用的生成场景要求不同，素材要求随所选能力变化。 */
+    public static final String BY_CAPABILITY = "by_capability";
 
     /** 模型大类：文本 */
     private static final String TYPE_TEXT = "text";
@@ -127,18 +129,21 @@ public final class ModelInputRequirementResolver {
         return StrUtil.isBlank(generateMode) ? IMAGE_OPTIONAL : IMAGE_REQUIRED;
     }
 
-    /** 视频模型推导：videoToVideo 优先级最高，其次 sceneRules 组合，缺失时按 generateMode 兜底。 */
+    /** 模型级摘要按启用场景推导，单个业务仍使用所选能力的输入约束。 */
     private static String resolveVideo(String generateMode, CapabilitySignal signal) {
-        // 视频生视频（对口型/视频编辑）：输入必须含视频
-        if (signal.scenes.contains("videoToVideo") || StrUtil.equals(MODE_VIDEO_TO_VIDEO, generateMode)) {
-            return VIDEO_REQUIRED;
-        }
+        boolean hasVideoScene = signal.scenes.contains("videoToVideo");
         boolean hasTextScene = signal.scenes.contains("textToVideo");
         // 需要输入图的场景：图生 / 首尾帧 / 参考图 / 多帧
         boolean hasImageScene = signal.scenes.contains("imageToVideo")
                 || signal.scenes.contains("startEndToVideo")
                 || signal.scenes.contains("referenceToVideo")
                 || signal.scenes.contains("multiFrame");
+        if (hasVideoScene && (hasTextScene || hasImageScene)) {
+            return BY_CAPABILITY;
+        }
+        if (hasVideoScene || (signal.scenes.isEmpty() && StrUtil.equals(MODE_VIDEO_TO_VIDEO, generateMode))) {
+            return VIDEO_REQUIRED;
+        }
         // 显式声明最少参考图张数 >=1 → 图片必传
         if (signal.minRef != null && signal.minRef >= 1) {
             return IMAGE_REQUIRED;

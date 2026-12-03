@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import type { AssistantComposerDraftStore } from '@/components/assistant/AssistantSessionPanel'
 
-/** Panel-lifetime drafts isolated by canvas, account, assistant mode and session. */
+/** Drafts retained by the workspace conversation, isolated by account, mode and session. */
 export function useCanvasAssistantComposerDraft(binding: string) {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const key = (sessionId: string) => JSON.stringify([binding, sessionId])

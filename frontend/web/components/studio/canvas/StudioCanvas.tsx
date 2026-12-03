@@ -41,7 +41,8 @@ import {
   type SelectionDragHandler,
   type Viewport,
   type XYPosition,
-  useReactFlow
+  useReactFlow,
+  useStoreApi
 } from '@xyflow/react'
 import { STUDIO_NODE_META, STUDIO_TEMPLATES } from '@/config/studioMeta'
 import { resolveStudioCanvasTemplate, type StudioCanvasEmptyShortcutAction } from '@/config/studioCanvasEmptyGuide'
@@ -57,9 +58,15 @@ import { StudioCanvasEmptyGuide } from './StudioCanvasEmptyGuide'
 import { StudioCanvasToolbar } from './StudioCanvasToolbar'
 import { StudioGroupCard } from './StudioGroupCard'
 import { StudioEnergyConnectionLine, StudioEnergyEdge } from './StudioEnergyEdge'
+import { StudioEdgeAnimationProvider } from './StudioEdgeAnimationLayer'
 import { StudioPendingConnectionLine } from './StudioPendingConnectionLine'
 import { StudioSelectionConnection, type StudioSelectionConnectionHandle } from './StudioSelectionConnection'
-import { STUDIO_CONNECTION_RADIUS_PX } from '@/utils/studio/studioConnectionHandle'
+import {
+  STUDIO_CONNECTION_HANDLE_OUTSET_PX,
+  STUDIO_CONNECTION_HANDLE_SIZE_PX,
+  STUDIO_CONNECTION_HANDLE_ZONE_PX,
+  STUDIO_CONNECTION_RADIUS_PX
+} from '@/utils/studio/studioConnectionHandle'
 import { StudioNodeAgentDock, type StudioNodeAgentDockHandle } from './StudioNodeAgentDock'
 import { useStudioAudioEditor } from '@/stores/studioAudioEditor'
 import { StudioNodeCard } from './StudioNodeCard'
@@ -241,6 +248,22 @@ function StudioCanvasInner({
   const moveGroup = useStudioUiStore((state) => state.moveGroup)
   const { screenToFlowPosition, getViewport, getInternalNode, fitBounds, zoomIn, zoomOut } = useReactFlow()
   const canvasRef = useRef<HTMLDivElement>(null)
+  // Update screen-space controls once per viewport change, independent of node renders.
+  const flowStore = useStoreApi()
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    canvas.style.setProperty('--studio-connection-handle-size', `${STUDIO_CONNECTION_HANDLE_SIZE_PX}px`)
+    canvas.style.setProperty('--studio-connection-handle-outset', `${STUDIO_CONNECTION_HANDLE_OUTSET_PX}px`)
+    canvas.style.setProperty('--studio-connection-handle-zone', `${STUDIO_CONNECTION_HANDLE_ZONE_PX}px`)
+    function applyZoom(zoom: number) {
+      canvas?.style.setProperty('--studio-connection-inverse-zoom', String(1 / zoom))
+    }
+    applyZoom(flowStore.getState().transform[2])
+    return flowStore.subscribe((state, prev) => {
+      if (state.transform[2] !== prev.transform[2]) applyZoom(state.transform[2])
+    })
+  }, [flowStore, studioMode])
   const connectionMotionRef = useRef<ReturnType<typeof createStudioConnectionTargetMotion> | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const uploadFlowRef = useRef<XYPosition>({ x: 80, y: 80 })
@@ -323,7 +346,7 @@ function StudioCanvasInner({
 
   const cullFreeCanvas = studioMode === 'free' && nodes.length > STUDIO_FREE_CANVAS_CULLING_THRESHOLD
   const projectFlowNodes = useMemo(() => createStudioFlowNodeProjector(cullFreeCanvas), [cullFreeCanvas])
-  const preparedNodes = useMemo(
+  const { nodes: preparedNodes, visibleNodeIds } = useMemo(
     () => projectFlowNodes(
       flowVisibleNodes,
       groups,
@@ -335,25 +358,30 @@ function StudioCanvasInner({
     [flowVisibleNodes, groups, highlightRefNodeId, nodeFilter, projectFlowNodes, reactLod, selectedNodeIds]
   )
   const [visibleNodes, setVisibleNodes] = useState<StudioFlowNode[]>(preparedNodes)
+  const previousProjectionRef = useRef(preparedNodes)
   // Per-node flags override React Flow's global defaults, including group dragging.
   const accessSafeNodes = useMemo(() => readOnly ? visibleNodes.map((node) => ({
     ...node, draggable: false, connectable: false, deletable: false,
   })) : visibleNodes, [readOnly, visibleNodes])
 
   useEffect(() => {
-    if (!draggingRef.current && !boxSelectingRef.current && !resizingRef.current) {
-      setVisibleNodes(current => {
-        if (!cullFreeCanvas) return preparedNodes
-        const previous = new Map(current.map(node => [node.id, node]))
-        return preparedNodes.map(node => {
-          const measured = previous.get(node.id)
-          return measured?.measured && measured.data === node.data
-            ? { ...node, measured: measured.measured, handles: measured.handles }
-            : node
-        })
+    if (draggingRef.current || boxSelectingRef.current || resizingRef.current) return
+    const previousProjection = new Map(previousProjectionRef.current.map(node => [node.id, node]))
+    previousProjectionRef.current = preparedNodes
+    setVisibleNodes(current => {
+      if (studioMode !== 'free') return preparedNodes
+      const previous = new Map(current.map(node => [node.id, node]))
+      return preparedNodes.map(node => {
+        const live = previous.get(node.id)
+        if (!live?.measured || live.type !== node.type) return node
+        if (previousProjection.get(node.id) === node && live.selected === node.selected
+          && live.position.x === node.position.x && live.position.y === node.position.y) return live
+        // Keep the last DOM measurements through data edits. React Flow's ResizeObserver
+        // updates real geometry when the rendered node size changes.
+        return { ...node, measured: live.measured, handles: live.handles ?? node.handles }
       })
-    }
-  }, [cullFreeCanvas, preparedNodes])
+    })
+  }, [preparedNodes, studioMode])
 
   useEffect(() => {
     const onGroupResize = (event: Event) => {
@@ -400,12 +428,6 @@ function StudioCanvasInner({
     updateCanvasOverview(liveViewportRef.current.zoom, true)
   }, [updateCanvasOverview])
 
-  // Node positions change on every pointer frame while dragging. Edge visibility only
-  // depends on the semantic/filter result, so keep this set stable across those frames.
-  const visibleNodeIds = useMemo(
-    () => new Set(preparedNodes.filter((node) => node.type === 'studioNode').map((node) => node.id)),
-    [preparedNodes]
-  )
   const visibleEdges = useMemo(() => {
     const focusedIds = highlightRefNodeId
       ? [...new Set([...selectedNodeIds, highlightRefNodeId])]
@@ -2192,7 +2214,9 @@ export function StudioCanvas({
 }) {
   return (
     <ReactFlowProvider>
-      <StudioCanvasInner onSave={onSave} readOnly={readOnly} />
+      <StudioEdgeAnimationProvider>
+        <StudioCanvasInner onSave={onSave} readOnly={readOnly} />
+      </StudioEdgeAnimationProvider>
       {!readOnly ? <StudioCanvasLayerSplitRecovery /> : null}
     </ReactFlowProvider>
   )

@@ -89,14 +89,14 @@
   display: grid;
   place-items: center;
   border-radius: 16px;
-  background: var(--studio-ui-surface, rgba(28, 30, 34, 0.72));
+  background: var(--composer-send-spinner-surface, var(--studio-ui-surface, rgba(28, 30, 34, 0.72)));
 }
 
 .composer-send-button__spinner::after {
   width: 16px;
   height: 16px;
-  border: 2px solid var(--studio-ui-border, rgba(142, 151, 165, 0.28));
-  border-top-color: var(--studio-ui-border-strong, #4ae7fd);
+  border: 2px solid var(--composer-send-spinner-track, var(--studio-ui-border, rgba(142, 151, 165, 0.28)));
+  border-top-color: var(--composer-send-spinner-ink, var(--studio-ui-border-strong, #4ae7fd));
   border-radius: 50%;
   animation: composer-send-spin 0.75s linear infinite;
   content: '';

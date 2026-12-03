@@ -1,22 +1,20 @@
 package com.aid.config.test;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.springframework.stereotype.Component;
 
 import com.aid.aid.service.IAidConfigService;
+import com.aid.config.ConfigSecretMask;
 
 import cn.hutool.core.util.StrUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 测试 payload 密钥脱敏回写解析器。
- * 后台「配置中心」列表对密钥/令牌类字段做了脱敏展示（{@code 前4+****+后4}，见 AidConfigController），
- * 因此页面再点「测试连接」时回传的就是脱敏串（如 {@code AKID****1Lez}），各 Tester 若直接拿去鉴权会失败。
- * 本解析器在分发给 Tester 前，把 payload 中「与已保存值的脱敏形态完全一致」（或为空）的密钥字段，
- * 还原为数据库里的真实值；用户重新输入的新值不等于脱敏串、不会被覆盖。统一收口，所有 Tester 受益。
+ * 解析连接测试使用的已保存密钥和本次填写的密钥。
  */
 @Slf4j
 @Component
@@ -25,11 +23,10 @@ public class TestPayloadSecretResolver {
 
     private final IAidConfigService aidConfigService;
 
-    /** testKey → aid_config 分类（与前端 CONFIG_TEST_KEY 反向一致；无密钥的 ai-model/ai-provider 不在内）。 */
+    /** testKey → aid_config 分类（与前端 CONFIG_TEST_KEY 反向一致；无密钥的 ai-model 不在内）。 */
     private static final Map<String, String> TESTKEY_TO_CATEGORY = Map.of(
             "alipay", "alipay",
             "smtp", "mail",
-            "oss", "oss",
             "sms", "sms",
             "wxpay", "wxpay",
             "image-moderation", "image_moderation");
@@ -46,12 +43,16 @@ public class TestPayloadSecretResolver {
      * @param payload 临时配置（页面回传，可能含脱敏密钥）
      */
     public void restoreMaskedSecrets(String testKey, Map<String, Object> payload) {
-        if (StrUtil.isBlank(testKey) || payload == null || payload.isEmpty()) {
+        if (StrUtil.isBlank(testKey) || payload == null) {
+            return;
+        }
+        if ("oss".equals(testKey)) {
+            resolveStorageCredentials(payload);
             return;
         }
         String category = TESTKEY_TO_CATEGORY.get(testKey);
         if (category == null) {
-            // 无密钥语义的测试（ai-model/ai-provider 等）无需处理
+            // 无密钥语义的测试（ai-model 等）无需处理
             return;
         }
         for (Map.Entry<String, Object> entry : payload.entrySet()) {
@@ -67,16 +68,60 @@ public class TestPayloadSecretResolver {
                 stored = aidConfigService.getConfigValue(category, configName);
             } catch (Exception e) {
                 // 读取失败不阻断：保持原值，由 Tester 凭证校验兜底
-                log.warn("还原测试密钥读取配置失败, category={}, configName={}, err={}", category, configName, e.getMessage());
+                log.warn("读取测试密钥配置失败, category={}, exception={}", category, e.getClass().getSimpleName());
                 continue;
             }
             if (StrUtil.isBlank(stored)) {
                 continue;
             }
             // 提交值为空，或与已保存值的脱敏形态完全一致 → 视为未修改，还原真实值；新输入值不会命中
-            if (StrUtil.isBlank(submitted) || submitted.equals(maskSecretValue(stored))) {
+            if (StrUtil.isBlank(submitted) || ConfigSecretMask.matches(submitted, stored)) {
                 entry.setValue(stored);
             }
+        }
+    }
+
+    private void resolveStorageCredentials(Map<String, Object> payload) {
+        Object mode = payload.get("uploadMode");
+        String provider = mode instanceof String value ? StrUtil.blankToDefault(value.trim(), "oss") : "oss";
+        switch (provider.toLowerCase(Locale.ROOT)) {
+            case "oss" -> {
+                resolveStorageSecret(payload, "accessKeyId");
+                resolveStorageSecret(payload, "accessKeySecret");
+            }
+            case "cos" -> {
+                resolveStorageSecret(payload, "cosSecretId");
+                resolveStorageSecret(payload, "cosSecretKey");
+            }
+            case "qiniu" -> {
+                resolveStorageSecret(payload, "qiniuAccessKey");
+                resolveStorageSecret(payload, "qiniuSecretKey");
+            }
+            default -> { }
+        }
+    }
+
+    private void resolveStorageSecret(Map<String, Object> payload, String field) {
+        Object value = payload.get(field);
+        if (value != null && !(value instanceof String)) {
+            payload.remove(field);
+            return;
+        }
+        String submitted = StrUtil.trim((String) value);
+        if (StrUtil.isNotBlank(submitted) && !ConfigSecretMask.isPlaceholder(submitted)) {
+            return;
+        }
+
+        // 凭证省略或留空时读取已保存值，旧后台也可提交有效的显示占位符。
+        payload.remove(field);
+        try {
+            String stored = aidConfigService.getConfigValue("oss", field);
+            if (StrUtil.isNotBlank(stored) && !ConfigSecretMask.isPlaceholder(stored)
+                    && (StrUtil.isBlank(submitted) || ConfigSecretMask.matches(submitted, stored))) {
+                payload.put(field, stored);
+            }
+        } catch (Exception e) {
+            log.warn("读取对象存储测试凭证失败, field={}, exception={}", field, e.getClass().getSimpleName());
         }
     }
 
@@ -94,14 +139,4 @@ public class TestPayloadSecretResolver {
         return false;
     }
 
-    /** 与 AidConfigController.maskSecretValue 完全一致的脱敏算法，用于精确比对「是否未修改」。 */
-    private String maskSecretValue(String value) {
-        if (StrUtil.isBlank(value)) {
-            return value;
-        }
-        if (value.length() > 8) {
-            return value.substring(0, 4) + "****" + value.substring(value.length() - 4);
-        }
-        return "****";
-    }
 }

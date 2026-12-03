@@ -531,7 +531,7 @@ export function AccountCancelSection({ security, codes, onAuthInvalidated }: Sec
 
   return (
     <section>
-      <SectionIntro title="注销账号" description="注销会永久删除账号并清理全部登录会话，此操作不可恢复。" />
+      <SectionIntro title="注销账号" description="注销会永久删除账号并清理全部登录会话，此操作不可恢复。账号还有可用积分或冻结积分时，请先联系官方客服结清。" />
       <div className="account-settings__form-card account-settings__danger-card">
         {security.reRegistrationRestrictionEnabled && (
           <div className="account-settings__danger-notice">注销后，原绑定身份在 {security.reRegistrationRestrictionDays} 天内无法重新注册。</div>

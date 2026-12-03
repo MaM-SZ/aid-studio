@@ -88,10 +88,7 @@ function canvasCatalogPools({ modelType, generateMode }: UserModelListRequest): 
   const mode = generateMode?.trim().toLowerCase().replaceAll('-', '_')
   if (modelType === 'text' && (!mode || mode === 'text')) return ['canvas.text.generate']
   if (modelType === 'video') return ['canvas.video.generate']
-  if (modelType !== 'image') return []
-  if (!mode) return ['canvas.image.text_to_image', 'canvas.image.image_to_image']
-  if (mode === 'text_to_image' || mode === 'image_to_image') return [`canvas.image.${mode}`]
-  if (mode === 'image_upscale') return ['canvas.image.upscale']
+  // Generic image generation and upscaling use the model directory by capability.
   return []
 }
 

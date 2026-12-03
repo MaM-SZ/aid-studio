@@ -40,9 +40,14 @@ export interface StudioAgentDockPosition {
 const VIEWPORT_MARGIN = 16
 
 /** Screen-space canvas viewport, independent of the selected node and zoom. */
-export function placeCenteredStudioNodeComposer(viewport: StudioAgentDockRect): StudioAgentDockPosition {
-  const width = Math.min(920, Math.max(1, viewport.width - 48))
-  const height = Math.min(760, Math.max(1, viewport.height - 48))
+export function placeCenteredStudioNodeComposer(
+  viewport: StudioAgentDockRect,
+  size: { width: number; height: number } = { width: 920, height: 760 }
+): StudioAgentDockPosition {
+  const maxWidth = Math.max(1, viewport.width - VIEWPORT_MARGIN * 2)
+  const maxHeight = Math.max(1, viewport.height - VIEWPORT_MARGIN * 2)
+  const width = clamp(size.width, Math.min(440, maxWidth), maxWidth)
+  const height = clamp(size.height, Math.min(270, maxHeight), maxHeight)
   return {
     left: viewport.left + (viewport.width - width) / 2,
     top: viewport.top + (viewport.height - height) / 2,
@@ -106,31 +111,39 @@ export function placeStudioNodeAgentDock(
   return { left, top, width, height, placement: 'bottom' }
 }
 
-/** Free-canvas creation panels follow the node bottom, including expanded and offscreen states.
- * Limit the dock to the real space below the node. If only its recovery entry fits,
- * keep that entry inside the viewport without moving the canvas or selected node.
- * Editing popovers retain their separate viewport collision policy.
+/** Favor the bottom of the node, with a reachable dock when either edge clips it.
+ * Keep the toolbar out of the upper placement and use the same viewport for
+ * positioning and the composer's scroll limit.
  */
 export function placeStudioNodeCreationDock(
   selection: StudioAgentDockRect,
   viewport: StudioAgentDockRect,
   size: { width: number; height: number },
-  options: { expanded?: boolean; constrainAvailableHeight?: boolean; keepRecoveryEntryVisible?: boolean } = {}
+  options: { expanded?: boolean; constrainAvailableHeight?: boolean; keepRecoveryEntryVisible?: boolean; reservedAbove?: StudioAgentDockRect | null } = {}
 ): StudioNodeAgentExpandedPosition {
   const expanded = Boolean(options.expanded)
   const height = expanded ? Math.max(size.height, 430) : Math.max(1, size.height)
   const position = placeStudioNodeAgentDock(selection, viewport, { ...size, height })
-  const minimumRecoveryTop = Math.max(
-    viewport.top + VIEWPORT_MARGIN,
-    viewport.bottom - VIEWPORT_MARGIN - STUDIO_NODE_AGENT_DOCK_RECOVERY_HEIGHT_PX
-  )
-  const top = options.keepRecoveryEntryVisible ? Math.min(position.top, minimumRecoveryTop) : position.top
-  const availableBelow = Math.max(1, viewport.bottom - top - VIEWPORT_MARGIN)
-  return {
-    ...position,
-    top,
-    availableHeight: options.constrainAvailableHeight ? availableBelow : Math.max(height, availableBelow)
+  const margin = Math.min(VIEWPORT_MARGIN, Math.max(0, (viewport.height - 1) / 2))
+  const topLimit = viewport.top + margin
+  const bottomLimit = viewport.bottom - margin
+  const belowTop = clamp(position.top, topLimit, bottomLimit)
+  const below = bottomLimit - belowTop
+  if (!options.keepRecoveryEntryVisible) {
+    return { ...position, availableHeight: options.constrainAvailableHeight ? Math.max(1, below) : Math.max(height, below) }
   }
+  const aboveBottom = clamp(
+    Math.min(selection.top, options.reservedAbove?.top ?? Infinity) - STUDIO_NODE_AGENT_DOCK_GAP_PX,
+    topLimit, bottomLimit
+  )
+  const above = aboveBottom - topLimit
+  if (below >= height) return { ...position, top: belowTop, availableHeight: below }
+  if (above >= height || above > below && above >= STUDIO_NODE_AGENT_DOCK_EXPAND_ONLY_THRESHOLD_PX) {
+    return { ...position, top: aboveBottom - Math.min(height, above), placement: 'top', availableHeight: above }
+  }
+  if (below >= STUDIO_NODE_AGENT_DOCK_EXPAND_ONLY_THRESHOLD_PX) return { ...position, top: belowTop, availableHeight: below }
+  const availableHeight = Math.max(1, Math.min(height, bottomLimit - topLimit))
+  return { ...position, top: clamp(position.top, topLimit, bottomLimit - availableHeight), availableHeight }
 }
 
 /** Expanded editors prefer the side that can keep the fixed action bar in view. */

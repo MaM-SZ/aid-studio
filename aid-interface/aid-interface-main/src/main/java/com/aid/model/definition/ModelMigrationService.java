@@ -47,11 +47,13 @@ public class ModelMigrationService {
     private final IAidMediaTaskService tasks;
     private final ModelMigrationJournal journal;
     private final ModelMigrationReferences references;
+    private final com.aid.aid.service.IAidAiProviderService providers;
 
     @Data
     public static class Group {
         private Long providerId;
         private String upstreamIdentity;
+        private String targetModelCode;
         private List<AidAiModel> models;
         private List<String> conflicts;
         private List<ModelCapabilityDefinition> capabilities;
@@ -76,6 +78,7 @@ public class ModelMigrationService {
         private Long canonicalModelId;
         private Long operationalModelId;
         private String modelName;
+        private String targetModelCode;
         private Boolean identityVerified;
         private List<ModelCapabilityDefinition> capabilities;
         private List<AidAiBusinessModelBinding> businessBindings;
@@ -85,6 +88,11 @@ public class ModelMigrationService {
 
     public List<Group> preview() {
         List<AidAiModel> all = models.list(Wrappers.<AidAiModel>lambdaQuery().eq(AidAiModel::getDelFlag, "0").orderByAsc(AidAiModel::getId));
+        Set<Long> official = providers.list(Wrappers.<com.aid.aid.domain.AidAiProvider>lambdaQuery()
+                .select(com.aid.aid.domain.AidAiProvider::getId)
+                .eq(com.aid.aid.domain.AidAiProvider::getProviderCategory, "OFFICIAL")
+                .eq(com.aid.aid.domain.AidAiProvider::getDelFlag, "0")).stream()
+                .map(com.aid.aid.domain.AidAiProvider::getId).collect(java.util.stream.Collectors.toSet());
         Map<String, List<AidAiModel>> grouped = new LinkedHashMap<>();
         for (AidAiModel model : all) {
             String identity = model.getRealModelCode() == null || model.getRealModelCode().isBlank() ? model.getModelCode() : model.getRealModelCode();
@@ -97,6 +105,10 @@ public class ModelMigrationService {
             Group group = new Group();
             group.setProviderId(members.get(0).getProviderId());
             group.setUpstreamIdentity(members.get(0).getRealModelCode());
+            if (official.contains(group.getProviderId())) {
+                group.setTargetModelCode("lip_sync".equals(LegacyModelDefinitionConverter.primaryCode(members.get(0)))
+                        && "viduq3".equals(group.getUpstreamIdentity()) ? "lip-sync" : group.getUpstreamIdentity());
+            }
             group.setIdentityNote("lip_sync".equals(LegacyModelDefinitionConverter.primaryCode(members.get(0)))
                     ? "独立对口型服务：当前文档未证明与所填视频模型相同，请核实服务标识，不与视频生成模型自动合并。"
                     : "仅按现有真实模型标识提出候选；请核对原厂模型、实际版本与渠道路由后确认。" );
@@ -135,8 +147,7 @@ public class ModelMigrationService {
             group.setCapabilities(new ArrayList<>(combined.values()));
             Map<String, AidAiBusinessModelBinding> business = new LinkedHashMap<>();
             for (AidAiModel member : members) {
-                List<AidAiBusinessModelBinding> configured = businessBindings.forModel(member.getId());
-                if (configured.isEmpty()) configured = businessBindings.legacyBindings(member);
+                List<AidAiBusinessModelBinding> configured = sourceBusinessBindings(member, members.size() > 1);
                 group.getBusinessBindingSources().put(member.getId(), JSON.parseArray(JSON.toJSONString(configured), AidAiBusinessModelBinding.class));
                 for (var row : configured) {
                     String key = row.getFuncCode() + "/" + row.getCapabilityCode();
@@ -193,6 +204,29 @@ public class ModelMigrationService {
                     || "lip_sync".equals(LegacyModelDefinitionConverter.primaryCode(model)))) fail("模型身份不一致，请单独核验");
             if (!Objects.equals(model.getConfigVersion() == null ? 0L : model.getConfigVersion(), decision.getExpectedVersions().get(model.getId()))) fail("配置已变请重新预检");
         }
+        AidAiModel oldCanonical = BeanUtil.copyProperties(canonical, AidAiModel.class);
+        var owner = providers.getById(canonical.getProviderId());
+        boolean official = owner != null && "OFFICIAL".equals(owner.getProviderCategory());
+        String targetCode = decision.getTargetModelCode();
+        if (official && targetCode == null) targetCode = canonical.getRealModelCode();
+        if (official && (targetCode == null || targetCode.isBlank())) fail("请填写已核验的官方型号");
+        if (!official && targetCode != null && !targetCode.equals(canonical.getModelCode())) fail("此供应商不支持调整模型代码");
+        if (official && members.size() > 1 && !Objects.equals(targetCode, canonical.getRealModelCode()))
+            fail("合并目标须为该组的真实型号");
+        if (official && !targetCode.equals(canonical.getModelCode())) {
+            var occupied = models.getOne(Wrappers.<AidAiModel>lambdaQuery().select(AidAiModel::getId, AidAiModel::getModelCode)
+                    .eq(AidAiModel::getModelCode, targetCode).last("LIMIT 1"), false);
+            var alias = aliases.selectOne(Wrappers.<AidAiModelAlias>lambdaQuery().eq(AidAiModelAlias::getLegacyModelCode, targetCode));
+            boolean occupiedByAnotherModel = occupied != null && !Objects.equals(occupied.getId(), canonical.getId());
+            boolean aliasOfAnotherModel = alias != null && !Objects.equals(alias.getModelId(), canonical.getId());
+            if (occupiedByAnotherModel || aliasOfAnotherModel)
+                fail("目标型号已被其他记录或历史编码占用");
+        }
+        if (members.size() > 1 && members.stream().anyMatch(model -> !Objects.equals(model.getId(), canonical.getId())
+                && Boolean.TRUE.equals(model.getDedicatedConnectionEnabled()))) {
+            fail("待合并的旧模型仍使用专属连接，请先核验调用凭证");
+        }
+
         // 先阻止仍无快照的在途任务迁移，避免用合并后的协议查询原任务；完成后可原样重试。
         long running = tasks.count(Wrappers.<AidMediaTask>lambdaQuery()
                 .in(AidMediaTask::getModelName, members.stream().map(AidAiModel::getModelCode).toList())
@@ -222,10 +256,33 @@ public class ModelMigrationService {
         if (decision.getBusinessBindings() == null) fail("请确认迁移后的业务绑定");
         // 功能池中的旧 ID 在下面一起替换，再写入能力绑定。
         canonical.setBusinessBindings(null);
-        definitions.save(canonical, false);
+        List<AidAiBusinessModelBinding> nextBindings = decision.getBusinessBindings();
+        Set<String> retained = new LinkedHashSet<>();
+        for (var binding : nextBindings) retained.add(binding.getFuncCode() + "/" + binding.getCapabilityCode());
+        for (AidAiModel member : members) {
+            for (var binding : sourceBusinessBindings(member, members.size() > 1)) {
+                if (!retained.contains(binding.getFuncCode() + "/" + binding.getCapabilityCode()))
+                    fail("原业务能力未保留：" + binding.getFuncCode() + "/" + binding.getCapabilityCode());
+            }
+        }
+        if (official) {
+            canonical.setModelCode(targetCode);
+            canonical.setRealModelCode(targetCode);
+            for (var capability : decision.getCapabilities()) for (var route : capability.getBindings()) {
+                if (Objects.equals(route.getUpstreamModel(), oldCanonical.getRealModelCode()))
+                    route.setUpstreamModel(targetCode);
+            }
+        }
+        for (AidAiModel member : members) {
+            if (Objects.equals(member.getId(), canonical.getId())) continue;
+            models.update(Wrappers.<AidAiModel>lambdaUpdate().eq(AidAiModel::getId, member.getId())
+                    .set(AidAiModel::getDelFlag, "1").set(AidAiModel::getStatus, "1")
+                    .set(AidAiModel::getUpdateBy, actor).set(AidAiModel::getUpdateTime, DateUtils.getNowDate()));
+        }
+        if (definitions.saveMigration(canonical) != 1) fail("主模型保存失败");
+        references.migrate(oldCanonical, canonical);
 
         List<AidAiModelFuncConfig> pools = functions.list(Wrappers.<AidAiModelFuncConfig>lambdaQuery().eq(AidAiModelFuncConfig::getDelFlag, "0"));
-        List<AidAiBusinessModelBinding> nextBindings = decision.getBusinessBindings();
         for (AidAiModelFuncConfig pool : pools) {
             List<Long> ids = pool.getModelIds() == null ? List.of() : JSON.parseArray(pool.getModelIds(), Long.class);
             List<Long> matched = ids.stream().filter(decision.getModelIds()::contains).toList();
@@ -239,25 +296,64 @@ public class ModelMigrationService {
             var original = originalDefinitions.get(member.getId());
             var defaultCapability = original.stream().filter(cap -> Boolean.TRUE.equals(cap.getDefaultCapability())).findFirst().orElseThrow();
             var defaultRoute = defaultCapability.getBindings().stream().filter(route -> Boolean.TRUE.equals(route.getDefaultBinding())).findFirst().orElseThrow();
-            AidAiModelAlias alias = definitions.alias(member.getId());
-            if (alias == null) alias = new AidAiModelAlias();
-            boolean insert = alias.getId() == null;
-            alias.setLegacyModelId(member.getId()); alias.setLegacyModelCode(member.getModelCode()); alias.setModelId(canonical.getId());
-            if (insert) {
-                alias.setCapabilityCode(defaultCapability.getCode());
-                alias.setBindingCode(ModelMigrationDefinitions.routeCode(member.getId(), defaultRoute.getCode(), members.size() > 1));
-                alias.setCreateBy(actor); alias.setCreateTime(DateUtils.getNowDate()); aliases.insert(alias);
+            boolean isCanonical = Objects.equals(member.getId(), canonical.getId());
+            AidAiModel oldIdentity = isCanonical ? oldCanonical : member;
+            String previousCode = oldIdentity.getModelCode();
+            AidAiModelAlias idAlias = definitions.alias(member.getId());
+            if (!Objects.equals(previousCode, canonical.getModelCode()) || !isCanonical) {
+                AidAiModelAlias codeAlias = aliases.selectOne(Wrappers.<AidAiModelAlias>lambdaQuery()
+                        .eq(AidAiModelAlias::getLegacyModelCode, previousCode));
+                if (codeAlias == null) {
+                    codeAlias = new AidAiModelAlias();
+                    if (idAlias == null && !isCanonical) codeAlias.setLegacyModelId(member.getId());
+                    codeAlias.setLegacyModelCode(previousCode);
+                    codeAlias.setModelId(canonical.getId());
+                    codeAlias.setCapabilityCode(defaultCapability.getCode());
+                    codeAlias.setBindingCode(ModelMigrationDefinitions.routeCode(member.getId(), defaultRoute.getCode(), members.size() > 1));
+                    codeAlias.setCreateBy(actor);
+                    codeAlias.setCreateTime(DateUtils.getNowDate());
+                    aliases.insert(codeAlias);
+                } else {
+                    if (!Objects.equals(codeAlias.getModelId(), canonical.getId())
+                            || !Objects.equals(codeAlias.getLegacyModelCode(), previousCode)) {
+                        fail("旧编码已由其他模型的历史映射使用：" + previousCode);
+                    }
+                    if (!isCanonical && idAlias == null) {
+                        if (codeAlias.getLegacyModelId() != null) fail("旧编码已关联其他历史模型 ID：" + previousCode);
+                        codeAlias.setLegacyModelId(member.getId());
+                        aliases.updateById(codeAlias);
+                    }
+                }
             }
             if (Objects.equals(member.getId(), canonical.getId())) continue;
             references.migrate(member, canonical);
+            businessBindings.removeMigratedModelBindings(member.getId());
             voices.update(Wrappers.<AidAiVoiceLibrary>lambdaUpdate().eq(AidAiVoiceLibrary::getModelId, member.getId())
                     .set(AidAiVoiceLibrary::getModelId, canonical.getId()).set(AidAiVoiceLibrary::getUpdateBy, actor)
                     .set(AidAiVoiceLibrary::getUpdateTime, DateUtils.getNowDate()));
-            models.update(Wrappers.<AidAiModel>lambdaUpdate().eq(AidAiModel::getId, member.getId())
-                    .set(AidAiModel::getDelFlag, "1").set(AidAiModel::getStatus, "1")
-                    .set(AidAiModel::getUpdateBy, actor).set(AidAiModel::getUpdateTime, DateUtils.getNowDate()));
         }
         return members.size();
+    }
+
+    private List<AidAiBusinessModelBinding> sourceBusinessBindings(AidAiModel model, boolean merge) {
+        List<AidAiBusinessModelBinding> configured = new ArrayList<>(businessBindings.forModel(model.getId()));
+        Set<String> explicit = configured.stream().map(AidAiBusinessModelBinding::getFuncCode)
+                .collect(java.util.stream.Collectors.toSet());
+        for (var binding : businessBindings.legacyBindings(model)) {
+            if (!explicit.contains(binding.getFuncCode())) configured.add(binding);
+        }
+        if (merge) {
+            var source = ModelMigrationDefinitions.source(model, definitions.definitions(model.getId()));
+            for (var row : configured) {
+                String route = ModelBusinessBindingService.protocolBinding(row.getDefaultsJson());
+                if (route == null) route = source.stream().filter(cap -> row.getCapabilityCode().equals(cap.getCode()))
+                        .flatMap(cap -> cap.getBindings().stream()).filter(binding -> Boolean.TRUE.equals(binding.getDefaultBinding()))
+                        .map(ModelProtocolBinding::getCode).findFirst().orElse(null);
+                if (route != null) row.setDefaultsJson(ModelBusinessBindingService.withProtocolBinding(row.getDefaultsJson(),
+                        ModelMigrationDefinitions.routeCode(model.getId(), route, true)));
+            }
+        }
+        return configured;
     }
 
     private void validateConflictDecisions(Decision decision, List<AidAiModel> members, Map<Long, List<ModelCapabilityDefinition>> original) {
@@ -271,8 +367,7 @@ public class ModelMigrationService {
         }
         Map<String, Set<String>> alternatives = new LinkedHashMap<>(); Map<String, Set<Long>> sources = new LinkedHashMap<>();
         for (var member : members) {
-            var rows = businessBindings.forModel(member.getId());
-            if (rows.isEmpty()) rows = businessBindings.legacyBindings(member);
+            var rows = sourceBusinessBindings(member, members.size() > 1);
             for (var row : rows) {
                 String key = row.getFuncCode() + "/" + row.getCapabilityCode();
                 alternatives.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(row.getDefaultsJson());

@@ -36,6 +36,8 @@ public interface SysDeptMapper
      */
     public SysDept selectDeptById(Long deptId);
 
+    List<SysDept> selectForHierarchyUpdate(@Param("deptId") Long deptId, @Param("parentId") Long parentId);
+
     /**
      * 根据ID查询所有子部门
      *

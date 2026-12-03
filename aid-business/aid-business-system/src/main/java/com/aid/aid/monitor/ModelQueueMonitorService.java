@@ -7,6 +7,8 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.springframework.stereotype.Service;
@@ -27,6 +29,7 @@ import com.aid.aid.service.IAidMediaTaskService;
 import com.aid.media.enums.MediaTaskStatus;
 import com.aid.media.service.MediaConcurrencyLimiter;
 import com.aid.modelhealth.service.ModelHealthQueryService;
+import com.aid.relay.OfficialRelayService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,6 +63,7 @@ public class ModelQueueMonitorService
     private final MediaConcurrencyLimiter concurrencyLimiter;
     /** 模型健康总览（并入快照返回，内部带30秒Redis缓存） */
     private final ModelHealthQueryService modelHealthQueryService;
+    private final OfficialRelayService officialRelay;
     private volatile ModelQueueSnapshotVo cachedSnapshot;
     private volatile long snapshotCacheTime = 0L;
     private final AtomicBoolean refreshing = new AtomicBoolean(false);
@@ -135,28 +139,32 @@ public class ModelQueueMonitorService
                 Wrappers.<AidAiModel>lambdaQuery()
                         .select(AidAiModel::getId, AidAiModel::getProviderId, AidAiModel::getModelCode,
                                 AidAiModel::getRealModelCode, AidAiModel::getModelName, AidAiModel::getModelType,
-                                AidAiModel::getGenerateMode, AidAiModel::getStatus,
-                                AidAiModel::getScheduleStrategyJson));
+                                AidAiModel::getGenerateMode, AidAiModel::getStatus, AidAiModel::getDelFlag,
+                                AidAiModel::getProtocol, AidAiModel::getApiSuffix, AidAiModel::getScheduleStrategyJson)
+                        .eq(AidAiModel::getDelFlag, "0"));
 
         List<AidAiProvider> providers = aidAiProviderService.list(
                 Wrappers.<AidAiProvider>lambdaQuery()
-                        .select(AidAiProvider::getId, AidAiProvider::getProviderName,
-                                AidAiProvider::getStatus, AidAiProvider::getScheduleStrategyJson));
+                        .select(AidAiProvider::getId, AidAiProvider::getProviderName, AidAiProvider::getProviderCode,
+                                AidAiProvider::getProviderCategory, AidAiProvider::getDelFlag, AidAiProvider::getBaseUrl,
+                                AidAiProvider::getStatus, AidAiProvider::getScheduleStrategyJson)
+                        .eq(AidAiProvider::getDelFlag, "0"));
         Map<Long, AidAiProvider> providerMap = new HashMap<>();
+        AidAiProvider relay = null;
         for (AidAiProvider p : providers)
         {
             providerMap.put(p.getId(), p);
+            if (OfficialRelayService.CODE.equals(p.getProviderCode())) relay = p;
         }
+        Long relayId = relay == null ? null : relay.getId();
+        Set<Long> relayModels = officialRelay.activeMonitorModelIds(relay, models, providerMap);
 
         // 排队条数：媒体层可精确统计（QUEUED 的 aid_media_task），无扫描窗口截断
-        Map<String, Integer> waitingByModel = countQueuedMediaTaskByModel();
+        var queuedCounts = countQueuedMediaTaskByModel(relayId != null);
+        Map<String, Integer> waitingByModel = queuedCounts.total();
         Map<Long, Integer> waitingByProvider = new HashMap<>();
-        // 总排队取原始聚合之和，覆盖不在 aid_ai_model 的 model_name（如 COMPOSE 合成任务）
-        long totalWaiting = 0L;
-        for (Integer c : waitingByModel.values())
-        {
-            totalWaiting += (c == null ? 0 : c);
-        }
+        // 总排队覆盖不在 aid_ai_model 的 model_name（如 COMPOSE 合成任务）。
+        long totalWaiting = waitingByModel.values().stream().mapToLong(Integer::longValue).sum();
         // 在册模型承接的排队数，用于反推「未归属」部分
         long assignedWaiting = 0L;
 
@@ -187,6 +195,8 @@ public class ModelQueueMonitorService
             row.setModelType(m.getModelType());
             row.setGenerateMode(m.getGenerateMode());
             row.setProviderId(m.getProviderId());
+            boolean relayActive = relayModels.contains(m.getId());
+            row.setOfficialRelayActive(relayActive);
             row.setStatus(m.getStatus());
             AidAiProvider p = m.getProviderId() == null ? null : providerMap.get(m.getProviderId());
             row.setProviderName(p != null ? p.getProviderName() : null);
@@ -210,11 +220,15 @@ public class ModelQueueMonitorService
 
             modelRows.add(row);
             assignedWaiting += waiting;
-            if (m.getProviderId() != null)
-            {
+            if (relayActive) {
+                providerModelCount.merge(relayId, 1, Integer::sum);
+            } else if (m.getProviderId() != null && !Objects.equals(relayId, m.getProviderId())) {
                 providerModelCount.merge(m.getProviderId(), 1, Integer::sum);
-                // 供应商排队数 = 其下所有模型排队数之和（模型→供应商唯一归属，不会重复计）
-                waitingByProvider.merge(m.getProviderId(), (int) waiting, Integer::sum);
+            }
+            int relayWaiting = queuedCounts.relay().getOrDefault(m.getModelCode(), 0);
+            if (relayWaiting > 0) waitingByProvider.merge(relayId, relayWaiting, Integer::sum);
+            if (m.getProviderId() != null) {
+                waitingByProvider.merge(m.getProviderId(), (int) waiting - relayWaiting, Integer::sum);
             }
         }
         // 排序：先饱和的、再按排队多、再按运行多
@@ -229,6 +243,7 @@ public class ModelQueueMonitorService
             ProviderQueueStatVo row = new ProviderQueueStatVo();
             row.setProviderId(p.getId());
             row.setProviderName(p.getProviderName());
+            row.setProviderCode(p.getProviderCode());
             row.setStatus(p.getStatus());
             int limit = MediaConcurrencyLimiter.parseProviderConcurrency(p.getScheduleStrategyJson());
             boolean limited = limit != MediaConcurrencyLimiter.UNLIMITED;
@@ -279,23 +294,30 @@ public class ModelQueueMonitorService
      * 统计当前在媒体层排队（QUEUED）的任务数，按模型编码分组。
      * QUEUED 表示已落库但因某一维并发已满尚未提交上游，正是「等待上游名额」的真实口径。
      *
-     * @return modelName -&gt; 排队条数；查询异常时返回空 Map（监控降级，不阻断快照）
+     * 供应商排队数沿用任务提交时的路由快照。
      */
-    private Map<String, Integer> countQueuedMediaTaskByModel()
+    private QueuedModelCounts countQueuedMediaTaskByModel(boolean hasRelay)
     {
         Map<String, Integer> result = new HashMap<>();
+        Map<String, Integer> relay = new HashMap<>();
         try
         {
             // 特别标注：只做一次分组聚合 count(*) by model_name，不取明细行
             QueryWrapper<AidMediaTask> qw = new QueryWrapper<>();
-            qw.select("model_name as modelName", "count(*) as cnt");
+            String relayCount = """
+                    SUM(CASE WHEN JSON_VALID(provider_route_snapshot_json) THEN
+                         CASE WHEN JSON_TYPE(JSON_EXTRACT(provider_route_snapshot_json, '$.officialRelayCredentialId'))
+                                   IN ('INTEGER','STRING') THEN 1 ELSE 0 END
+                         ELSE 0 END) AS relayCnt
+                    """;
+            qw.select("model_name as modelName", "count(*) as cnt", hasRelay ? relayCount : "0 AS relayCnt");
             qw.eq("status", MediaTaskStatus.QUEUED.name());
             qw.isNotNull("model_name");
             qw.groupBy("model_name");
             List<Map<String, Object>> rows = mediaTaskService.getBaseMapper().selectMaps(qw);
             if (rows == null)
             {
-                return result;
+                return new QueuedModelCounts(result, relay);
             }
             for (Map<String, Object> r : rows)
             {
@@ -305,15 +327,21 @@ public class ModelQueueMonitorService
                 {
                     continue;
                 }
-                result.put(String.valueOf(name), cnt == null ? 0 : Integer.parseInt(String.valueOf(cnt)));
+                String modelCode = String.valueOf(name);
+                result.put(modelCode, cnt instanceof Number count ? count.intValue() : 0);
+                if (r.get("relayCnt") instanceof Number count && count.intValue() > 0) {
+                    relay.put(modelCode, count.intValue());
+                }
             }
         }
         catch (Exception e)
         {
             log.warn("统计媒体任务排队数失败(监控降级，按空处理): {}", e.getMessage());
         }
-        return result;
+        return new QueuedModelCounts(result, relay);
     }
+
+    private record QueuedModelCounts(Map<String, Integer> total, Map<String, Integer> relay) { }
 
     /**
      * 获取「近窗口期模型使用次数」映射（长缓存 + 单飞 + 失败容忍）。

@@ -9,6 +9,7 @@ import { useStudioUiStore } from '@/stores/studioUi'
 import { StudioCanvas } from './canvas/StudioCanvas'
 import { StudioLeftPanel } from './shell/StudioLeftPanel'
 import { StudioRightPanel } from './shell/StudioRightPanel'
+import { useStudioCanvasModelPreload } from '@/hooks/studio/useStudioCatalog'
 import { StudioTopbar } from './shell/StudioTopbar'
 import { StudioRechargeHost } from './shell/StudioRechargeHost'
 import type { StudioMode } from '@/types/studio'
@@ -80,6 +81,7 @@ function StudioWorkspaceContent({
     publication
   })
   const effectiveReadOnly = readOnly || Boolean(publication) || Boolean(canvasRuntime && !canvasRuntime.canEdit)
+  useStudioCanvasModelPreload(studioMode === 'free' && Boolean(canvasRuntime) && !effectiveReadOnly)
   useStudioRemoteTaskRecovery(!effectiveReadOnly)
   const { rendered: rightPanelRendered } = useStudioPanelPresence(!rightCollapsed)
   const rightOverlayOpen = studioMode === 'flow' && rightPanelRendered

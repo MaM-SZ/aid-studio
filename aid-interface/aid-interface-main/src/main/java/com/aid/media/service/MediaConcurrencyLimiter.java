@@ -14,6 +14,9 @@ import com.aid.aid.service.IAidAiProviderService;
 import com.aid.aid.service.IAidConfigService;
 import com.aid.media.enums.MediaTaskStatus;
 import com.aid.compose.config.MpsConfigManager;
+import com.aid.relay.OfficialRelayService;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -119,12 +122,44 @@ public class MediaConcurrencyLimiter {
 
     /** Reserve a durable identity before creating or dispatching a media task. */
     public String reserve(Long taskId, Long userId, String modelCode) {
+        return reserve(taskId, userId, modelCode, null);
+    }
+
+    public String reserve(AidMediaTask task) {
+        return reserve(task.getId(), task.getUserId(), task.getModelName(), getRelayProviderId(task));
+    }
+
+    public String reserve(Long taskId, Long userId, String modelCode, Long relayProviderId) {
         int globalLimit = refreshConfig();
         ModelMeta meta = resolveModelMeta(modelCode);
+        Long providerId = relayProviderId == null ? meta.providerId : relayProviderId;
         return executionPermits.reserve(taskId, userId, resolveUserKey(userId),
-                StrUtil.blankToDefault(modelCode, NONE_BUCKET), meta.providerId,
+                StrUtil.blankToDefault(modelCode, NONE_BUCKET), providerId,
                 new MediaExecutionPermitService.Limits(globalLimit, getUserLimitValue(userId),
-                        meta.modelLimit, resolveProviderLimit(meta.providerId), cachedReconciliationAllowance));
+                        meta.modelLimit, resolveProviderLimit(providerId), cachedReconciliationAllowance));
+    }
+
+    private volatile Long legacyRelayProviderId;
+
+    /** 排队任务沿用提交时的中转供应商，旧快照使用保留的 Relay 供应商。 */
+    public Long getRelayProviderId(AidMediaTask task) {
+        String snapshot = task.getProviderRouteSnapshotJson();
+        if (snapshot == null || !snapshot.contains("\"officialRelayCredentialId\"")) return null;
+        try {
+            var route = JSON.parseObject(snapshot);
+            if (route == null || route.getLong("officialRelayCredentialId") == null) return null;
+            Long providerId = route.getLong("officialRelayProviderId");
+            if (providerId != null) return providerId;
+            if (legacyRelayProviderId == null) {
+                var relay = aidAiProviderService.getOne(Wrappers.<AidAiProvider>lambdaQuery()
+                        .select(AidAiProvider::getId).eq(AidAiProvider::getProviderCode, OfficialRelayService.CODE)
+                        .eq(AidAiProvider::getDelFlag, "0"), false);
+                if (relay != null) legacyRelayProviderId = relay.getId();
+            }
+            return legacyRelayProviderId;
+        } catch (JSONException invalid) {
+            return null;
+        }
     }
 
     /** A read-only reason; it never reserves or releases an admission. */
@@ -152,20 +187,24 @@ public class MediaConcurrencyLimiter {
                 || !java.util.Objects.equals(t.getModelName(), first.getModelName())))
             throw new IllegalArgumentException("MEDIA_WAIT_GROUP_IDENTITY_INVALID");
         ModelMeta meta = resolveModelMeta(first.getModelName());
+        Long relayProviderId = getRelayProviderId(first);
+        Long providerId = relayProviderId == null ? meta.providerId : relayProviderId;
         return executionPermits.queueWaitReason(candidates.stream().map(AidMediaTask::getId).toList(),
                 resolveUserKey(first.getUserId()), StrUtil.blankToDefault(first.getModelName(), NONE_BUCKET),
-                meta.providerId, new MediaExecutionPermitService.Limits(refreshConfig(),
-                        getUserLimitValue(first.getUserId()), meta.modelLimit, resolveProviderLimit(meta.providerId),
+                providerId, new MediaExecutionPermitService.Limits(refreshConfig(),
+                        getUserLimitValue(first.getUserId()), meta.modelLimit, resolveProviderLimit(providerId),
                         cachedReconciliationAllowance));
     }
 
     public String getCapacityWaitReason(AidMediaTask task) {
         if (task == null || task.getId() == null || !"QUEUED".equals(task.getStatus())) return null;
         ModelMeta meta = resolveModelMeta(task.getModelName());
+        Long relayProviderId = getRelayProviderId(task);
+        Long providerId = relayProviderId == null ? meta.providerId : relayProviderId;
         return executionPermits.capacityWaitReason(task.getId(), resolveUserKey(task.getUserId()),
-                StrUtil.blankToDefault(task.getModelName(), NONE_BUCKET), meta.providerId,
+                StrUtil.blankToDefault(task.getModelName(), NONE_BUCKET), providerId,
                 new MediaExecutionPermitService.Limits(refreshConfig(), getUserLimitValue(task.getUserId()),
-                        meta.modelLimit, resolveProviderLimit(meta.providerId), cachedReconciliationAllowance));
+                        meta.modelLimit, resolveProviderLimit(providerId), cachedReconciliationAllowance));
     }
 
     public void activate(AidMediaTask task, Runnable closeTransport) {
@@ -327,13 +366,17 @@ public class MediaConcurrencyLimiter {
      * 无限维度不参与取最小值；返回值至少为 1。
      */
     public int getEffectiveConcurrencyLimit(Long userId, String modelCode) {
+        return getEffectiveConcurrencyLimit(userId, modelCode, null);
+    }
+
+    public int getEffectiveConcurrencyLimit(Long userId, String modelCode, Long relayProviderId) {
         refreshConfig();
         ModelMeta meta = resolveModelMeta(modelCode);
         int effective = Math.min(cachedGlobalLimit, getUserLimitValue(userId));
         if (meta.modelLimit != UNLIMITED) {
             effective = Math.min(effective, meta.modelLimit);
         }
-        int providerLimit = resolveProviderLimit(meta.providerId);
+        int providerLimit = resolveProviderLimit(relayProviderId == null ? meta.providerId : relayProviderId);
         if (providerLimit != UNLIMITED) {
             effective = Math.min(effective, providerLimit);
         }

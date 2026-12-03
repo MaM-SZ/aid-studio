@@ -44,6 +44,7 @@ export type StudioAutoLinkApplyInput = {
 
 export type StudioAutoLinkApplyResult = {
   prompt: string
+  insertions?: Array<{ start: number; end: number; offset: number; growth: number; nodeId: string }>
   refs: Array<{
     id: string
     kind: 'node'
@@ -149,6 +150,11 @@ export function applyStudioAutoLink(
 ): StudioAutoLinkApplyResult {
   const unique = resolveUniqueCandidates(input.candidates, input.targetCenter)
   const protectedRanges = findStudioAutoLinkProtectedRanges(input.prompt)
+  for (const range of protectedRanges) {
+    for (const { title } of input.candidates) {
+      if (input.prompt.startsWith(title, range.start + 1)) range.end = Math.max(range.end, range.start + 1 + title.length)
+    }
+  }
   const titles = [...unique].sort((a, b) => b.title.length - a.title.length)
   const taken: HitRange[] = []
 
@@ -177,13 +183,16 @@ export function applyStudioAutoLink(
   }
 
   taken.sort((a, b) => a.start - b.start)
+  const insertions: NonNullable<StudioAutoLinkApplyResult['insertions']> = []
   let cursor = 0
   let out = ''
   for (const hit of taken) {
     out += input.prompt.slice(cursor, hit.start)
     const afterChar = input.prompt[hit.end]
     const token = `@${hit.title}`
-    out += afterChar && !/\s/.test(afterChar) ? `${token} ` : token
+    const replacement = afterChar && !/\s/.test(afterChar) ? `${token} ` : token
+    insertions.push({ start: hit.start, end: hit.end, offset: out.length, growth: replacement.length - hit.title.length, nodeId: hit.nodeId })
+    out += replacement
     cursor = hit.end
   }
   out += input.prompt.slice(cursor)
@@ -211,7 +220,7 @@ export function applyStudioAutoLink(
     return { prompt: out, refs: missing, changed: missing.length > 0 }
   }
 
-  return { prompt: out, refs, changed: true }
+  return { prompt: out, refs, changed: true, insertions }
 }
 
 function asImageOrVideoMediaKind(kind: StudioMediaKind): 'image' | 'video' {

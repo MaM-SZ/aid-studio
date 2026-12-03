@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, message } from 'antd'
 import {
   SkinOutlined,
@@ -31,6 +31,7 @@ import { useStudioFlowBatchActions } from '@/hooks/studio/useStudioFlowBatchActi
 import { useStudioPanelPresence, useStudioExitingPanelRef } from '@/hooks/studio/useStudioPanelPresence'
 import { StudioFreeAgentPanel } from './StudioFreeAgentPanel'
 import { StudioCanvasAssistantPanel } from './StudioCanvasAssistantPanel'
+import { StudioOverlayActiveContext } from '@/hooks/studio/useStudioEscapeLayer'
 
 export function StudioRightPanel({ readOnly = false, canvasProjectId }: { readOnly?: boolean; canvasProjectId?: string | null }) {
   const collapsed = useStudioUiStore((state) => state.rightCollapsed)
@@ -38,24 +39,47 @@ export function StudioRightPanel({ readOnly = false, canvasProjectId }: { readOn
   const studioMode = useStudioUiStore((state) => state.studioMode)
   const { rendered, exiting } = useStudioPanelPresence(!collapsed)
   const panelRef = useStudioExitingPanelRef(exiting)
+  const scopeKey = useStudioUiStore((state) => state.scopeKey)
+  const [openedScope, setOpenedScope] = useState<string>()
+  const restoreOrbFocus = useRef(false)
+  useEffect(() => {
+    if (!collapsed && studioMode === 'free') setOpenedScope(scopeKey)
+  }, [collapsed, scopeKey, studioMode])
+  useLayoutEffect(() => {
+    if (rendered || !restoreOrbFocus.current) return
+    restoreOrbFocus.current = false
+    const frame = requestAnimationFrame(() => {
+      if (document.activeElement === document.body) {
+        document.querySelector<HTMLButtonElement>('[data-studio-guide="liquid-orb"]:not([hidden])')?.focus({ preventScroll: true })
+      }
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [rendered])
 
-  if (!rendered) return null
   if (studioMode === 'free') {
-    if (readOnly) return null
+    if (readOnly || (!rendered && openedScope !== scopeKey)) return null
     return (
-      <StudioFreeAgentPanel exiting={exiting}>
-        {(panelProps) => (
-          <StudioCanvasAssistantPanel
-            {...panelProps}
-            key={canvasProjectId}
-            canvasProjectId={canvasProjectId}
-            onClose={() => setCollapsed(true)}
-          />
-        )}
-      </StudioFreeAgentPanel>
+      <StudioOverlayActiveContext.Provider value={!collapsed}>
+        <Activity key={scopeKey} mode={rendered ? 'visible' : 'hidden'}>
+          <StudioFreeAgentPanel exiting={exiting}>
+            {(panelProps) => (
+              <StudioCanvasAssistantPanel
+                {...panelProps}
+                key={canvasProjectId}
+                canvasProjectId={canvasProjectId}
+                onClose={() => {
+                  restoreOrbFocus.current = true
+                  setCollapsed(true)
+                }}
+              />
+            )}
+          </StudioFreeAgentPanel>
+        </Activity>
+      </StudioOverlayActiveContext.Provider>
     )
   }
 
+  if (!rendered) return null
   return (
     <aside
       ref={panelRef}

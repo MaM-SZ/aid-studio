@@ -16,6 +16,7 @@ import com.aid.media.provider.ProviderTaskResult;
 import com.volcengine.ark.runtime.model.images.generation.GenerateImagesRequest;
 import com.volcengine.ark.runtime.model.images.generation.ImagesResponse;
 import com.volcengine.ark.runtime.model.images.generation.ResponseFormat;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -47,12 +48,21 @@ public class VolcengineImageProviderClient implements ImageProviderClient {
     public boolean usesSynchronousExecution(AiModelConfigVo modelConfig) { return true; }
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+            .addMixIn(GenerateImagesRequest.SequentialImageGenerationOptions.class, SequentialOptionsJson.class);
+
+    private abstract static class SequentialOptionsJson {
+        @JsonProperty(VolcengineConstants.JSON_MAX_IMAGES)
+        abstract Integer getMaxImages();
+    }
 
     /** Seedream 5.0 Pro 官方默认参考图上限 10；Lite/4.x 为 14。运营可在 capability_json.maxReferenceImages 覆盖。 */
     private static final int DEFAULT_MAX_REFERENCE_IMAGES = 10;
     private static final String LAYER_CAPABILITY = "image_layer_decomposition";
     private static final String LAYER_MODEL = "doubao-seedream-5-0-pro-260628";
+    private static final java.util.regex.Pattern SINGLE_OUTPUT_MODEL = java.util.regex.Pattern.compile(
+            "^(?:doubao-)?seedream[-.](?:5[-.]0[-.](?:pro|flash)|5[-.]5)(?:$|[-.])",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** Seedream 5.0 Pro 官方 1K/2K 推荐尺寸，用于把平台“档位 + 比例”转换为单一 size 字段。 */
     private static final Map<String, String> SEEDREAM_1K_SIZES = createSeedream1KSizes();
@@ -122,7 +132,8 @@ public class VolcengineImageProviderClient implements ImageProviderClient {
         // 图层能力绑定可信目录型号，实际请求沿用服务端配置的上游编码。
         String effectiveModel = resolveEffectiveModel(modelConfig, isLayerRequest(request) ? null : request);
         validateRequest(modelConfig, request);
-        GenerateImagesRequest generateRequest = buildRequest(effectiveModel, request, modelConfig);
+        boolean singleOutput = isSingleOutputModel(effectiveModel) || isSingleOutputModel(modelConfig.getModelCode());
+        GenerateImagesRequest generateRequest = buildRequest(effectiveModel, request, modelConfig, singleOutput);
 
         log.info("Volcengine 图片生成提交(Seedream), model={}, promptLen={}", effectiveModel,
                 StringUtils.length(request.getPrompt()));
@@ -145,6 +156,12 @@ public class VolcengineImageProviderClient implements ImageProviderClient {
                 layerBody.put("output_format", "png");
                 if (StringUtils.isBlank(request.getPrompt())) layerBody.remove("prompt");
                 body = OBJECT_MAPPER.writeValueAsString(layerBody);
+            } else if (singleOutput) {
+                // The capability mapping may still contain defaults from older Seedream models.
+                ObjectNode imageBody = (ObjectNode) OBJECT_MAPPER.readTree(body);
+                imageBody.remove(List.of(VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION,
+                        VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION_OPTIONS));
+                body = OBJECT_MAPPER.writeValueAsString(imageBody);
             }
             HttpResult httpResponse = doPost(buildSubmitUrl(modelConfig), modelConfig.getApiKey(), body, timeoutSeconds);
             raw = httpResponse.body();
@@ -261,7 +278,7 @@ public class VolcengineImageProviderClient implements ImageProviderClient {
      * 组装方舟 Seedream 请求：支持文生图、单图参考、多图融合（image 为 URL 列表）。
      */
     private GenerateImagesRequest buildRequest(String model, MediaImageGenerateRequest request,
-                                               AiModelConfigVo modelConfig) {
+                                               AiModelConfigVo modelConfig, boolean singleOutput) {
         // 业务含义：按约定合并「直连 images」「分镜 referenceImages」「单字段 referenceImageUrl」三处来源，保证分镜多资产参考能落到方舟多图接口。
         List<String> imageInputs = resolveSeedreamImageInputs(request, modelConfig);
         // Base64 传图开关：官方 image 支持 data URI（data:image/<格式>;base64,...），启用时下载转内联下发
@@ -291,17 +308,20 @@ public class VolcengineImageProviderClient implements ImageProviderClient {
             }
         }
 
-        // 业务含义：厂商扩展字段（尺寸覆盖、水印、组图策略等）仍从 options 透传；image 列表已在上方一次性写入，避免与 applyOptions 重复冲突。
-        applyOptions(builder, request.getOptions());
-
-        // 业务含义：多图融合场景官方示例将 sequential_image_generation 设为 disabled，避免误走组图/连续出图；若调用方已在 options 中显式配置组图策略，则尊重调用方，不覆盖。
         Map<String, Object> options = request.getOptions();
-        if (imageInputs.size() > 1
+        applyOptions(builder, options, singleOutput);
+
+        // Older models use one output by default even when multiple images are supplied as input.
+        if (!singleOutput && imageInputs.size() > 1
                 && (options == null || !options.containsKey(VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION))) {
             builder.sequentialImageGeneration("disabled");
         }
 
         return builder.build();
+    }
+
+    private static boolean isSingleOutputModel(String model) {
+        return model != null && SINGLE_OUTPUT_MODEL.matcher(model.trim()).find();
     }
 
     /**
@@ -352,15 +372,16 @@ public class VolcengineImageProviderClient implements ImageProviderClient {
     /**
      * 将 options 中除「参考图列表」外的 Seedream 字段应用到 Builder（参考图仅在 buildRequest 中统一设置）。
      */
-    private void applyOptions(GenerateImagesRequest.Builder builder, Map<String, Object> options) {
+    private void applyOptions(GenerateImagesRequest.Builder builder, Map<String, Object> options, boolean singleOutput) {
         if (options == null || options.isEmpty()) {
             return;
         }
 
-        if (options.containsKey(VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION)) {
+        if (!singleOutput && options.containsKey(VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION)) {
             builder.sequentialImageGeneration(String.valueOf(options.get(VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION)));
         }
-        if (options.get(VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION_OPTIONS) instanceof Map<?, ?> seqOpts) {
+        if (!singleOutput
+                && options.get(VolcengineConstants.JSON_SEQUENTIAL_IMAGE_GENERATION_OPTIONS) instanceof Map<?, ?> seqOpts) {
             GenerateImagesRequest.SequentialImageGenerationOptions opts =
                     new GenerateImagesRequest.SequentialImageGenerationOptions();
             Object maxImages = seqOpts.get(VolcengineConstants.JSON_MAX_IMAGES);

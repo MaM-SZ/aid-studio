@@ -37,12 +37,12 @@ export function canvasWsBackendHeaders(incoming = {}, targetOrigin) {
 export function createCanvasWsDevProxy({
   listenPort = DEFAULT_PORT,
   target = process.env.NEXT_PROXY_TARGET || 'http://127.0.0.1:8080',
-  directorTarget,
+  canvasTarget,
   directorOrigin
 } = {}) {
   const targetUrl = new URL(target)
-  // A separately configured canvas HTTP API must also own virtual camera tickets and signaling.
-  const directorUrl = /^https?:\/\//i.test(directorTarget?.trim() || '') ? new URL(directorTarget) : targetUrl
+  // Realtime tickets and their sockets must use the same canvas gateway.
+  const canvasUrl = /^https?:\/\//i.test(canvasTarget?.trim() || '') ? new URL(canvasTarget) : targetUrl
   const directorOriginUrl = directorOrigin ? new URL(directorOrigin) : null
   if (directorOriginUrl && (directorOriginUrl.protocol !== 'https:' || directorOriginUrl.href !== directorOriginUrl.origin + '/'))
     throw new Error('AID_DEV_DIRECTOR_ORIGIN 必须是 HTTPS 站点来源')
@@ -64,7 +64,7 @@ export function createCanvasWsDevProxy({
       return
     }
 
-    const upstream = director ? directorUrl : targetUrl
+    const upstream = canvasUrl
     const client = upstream.protocol === 'https:' ? https : http
     const headers = canvasWsBackendHeaders(req.headers, upstream.origin)
     if (director && directorOriginUrl) {
@@ -134,7 +134,7 @@ export function createCanvasWsDevProxy({
     server.once('error', reject)
     server.listen(listenPort, () => {
       const port = server.address()?.port
-      console.info(`[aid-pc] canvas websocket proxy ws://127.0.0.1:${port} -> ${targetUrl.origin}`)
+      console.info(`[aid-pc] canvas websocket proxy ws://127.0.0.1:${port} -> ${canvasUrl.origin}`)
       resolve(server)
     })
   })

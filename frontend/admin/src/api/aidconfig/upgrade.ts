@@ -152,6 +152,7 @@ export interface UpgradeStatus {
   minimumVersion?: string;
   /** 当前版本低于最低直升版本时为 true，需先升级中间版本 */
   belowMinimumVersion?: boolean;
+  updateComponents?: string[];
   releaseNotes?: string;
   giteeReleaseUrl?: string;
   githubReleaseUrl?: string;

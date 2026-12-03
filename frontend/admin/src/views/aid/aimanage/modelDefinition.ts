@@ -62,6 +62,7 @@ export interface ModelProtocolBinding {
   costCredits?: number;
 }
 export interface ModelCapabilityDefinition {
+  inputDescriptions?: string[];
   code: string;
   label: string;
   generateMode: string;
@@ -94,7 +95,9 @@ export const parameterPaths = (fields: ModelParameter[], prefix = ''): string[] 
 export function definitionErrors(definitions: ModelCapabilityDefinition[]): string[] {
   const errors: string[] = [];
   if (!definitions.length) errors.push('请添加模型能力');
-  if (definitions.filter((d) => d.enabled && d.defaultCapability).length !== 1) errors.push('请选择一个默认能力');
+  const defaultCount = definitions.filter((d) => d.enabled && d.defaultCapability).length;
+  if (defaultCount === 0) errors.push('请选择一个启用的默认能力');
+  if (defaultCount > 1) errors.push(`已选 ${defaultCount} 个默认能力，请只保留一个`);
   const codes = new Set<string>();
   const checkFields = (fields: ModelParameter[], prefix: string) => {
     const names = new Set<string>();
@@ -112,7 +115,11 @@ export function definitionErrors(definitions: ModelCapabilityDefinition[]): stri
     if (!/^[a-z][a-z0-9_-]{0,95}$/.test(definition.code) || codes.has(definition.code)) errors.push('能力编码无效或重复');
     codes.add(definition.code);
     if (!definition.label || !definition.generateMode) errors.push('请填写能力名称并选择能力类型');
-    if (definition.enabled && definition.bindings.filter((r) => r.enabled && r.defaultBinding).length !== 1) errors.push(`${definition.label}：请选择一个默认协议`);
+    if (definition.enabled) {
+      const defaultCount = definition.bindings.filter((route) => route.enabled && route.defaultBinding).length;
+      if (defaultCount === 0) errors.push(`${definition.label}：请选择一个默认协议`);
+      if (defaultCount > 1) errors.push(`${definition.label}：已选 ${defaultCount} 个默认协议，请保留一个`);
+    }
     if (definition.bindings.some((r) => !r.protocol || !/^[a-z][a-z0-9_-]{0,95}$/.test(r.code))) errors.push(`${definition.label}：调用协议配置不完整`);
     checkFields(definition.parameters, `${definition.label} / `);
     const paths = [...parameterPaths(definition.parameters), ...MATERIAL_STATISTICS.map((item) => item.value)];

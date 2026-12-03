@@ -92,7 +92,8 @@ export function StudioAudioComposer({ node: original }: { node: StudioCanvasNode
     if (!runtime || !contract || !selected || !capability) throw new Error('请先选择音频能力')
     const rule = audioFieldContract(contract, path)
     if (!rule) throw new Error('当前参数不支持附件')
-    if (!runtime.canMutate || !runtime.canUseFeature('canvas.generate') || runtime.isNodeBusy(node.id)) throw new Error('当前音频节点不可编辑')
+    if (runtime.attachmentUploadDisabledReason) throw new Error(runtime.attachmentUploadDisabledReason)
+    if (!runtime.canUseFeature('canvas.generate') || runtime.isNodeBusy(node.id)) throw new Error('当前音频节点不可编辑')
     if (rule.mediaType === 'AUDIO' || rule.mediaType === 'IMAGE' || rule.mediaType === 'VIDEO') validateStudioAudioAttachment(file, rule)
     uploadInFlight.current = true
     setUploading(true)
@@ -116,16 +117,20 @@ export function StudioAudioComposer({ node: original }: { node: StudioCanvasNode
         canvasResourceIds: [...new Set([...(latest.data.canvasResourceIds ?? []).filter(id => !(latest.data.generationOptions?.audioResourceIds ?? []).includes(id)), ...files.map(item => item.resourceId)])],
         generationOptions: { ...latest.data.generationOptions, audioCapability: capability.code, audioFiles: files,
           audioResourceIds: [...new Set(files.map(item => item.resourceId))] } })
+      try { await runtime.saveNow() }
+      catch (error) { throw new Error(`附件已上传，画布保存失败：${error instanceof Error ? error.message : '请重试保存'}`) }
     } finally {
       uploadInFlight.current = false
       setUploading(false)
     }
   }
   const controlsReason = !runtime?.canMutate ? '当前音频节点不可编辑' : runtime.isNodeBusy(node.id) ? '该节点正在生成中' : ''
+  const attachmentReason = !runtime ? '请进入已保存的画布项目'
+    : runtime.attachmentUploadDisabledReason || (runtime.isNodeBusy(node.id) ? '该节点正在生成中' : '')
   const targets = contract ? studioAudioUploadTargets(contract, parameters) : []
   return <StudioComposerFrame node={node} pricingModel={pricingModel} pricingLoading={models.loading}
     headerTools={<StudioAudioAttachmentButton key={`${node.id}:${node.data.model}:${selectedCode}`} contract={contract} value={parameters} uploading={uploading}
-      disabledReason={controlsReason} onUpload={upload} onError={setUploadError} />}
+      disabledReason={attachmentReason} onUpload={upload} onError={setUploadError} />}
     showCredits attachmentControl={null} allowEmptySubmit={!!contract && !contract.promptPath}
     placeholder={contract?.promptPath.includes('text') ? '输入要合成的配音文本' : contract?.promptPath ? '描述当前能力要生成的内容' : '在音频设置中填写歌词或编辑内容'}
     promptTrailing={<>

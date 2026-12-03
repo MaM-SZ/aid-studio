@@ -231,15 +231,15 @@ public class BusinessGroupService {
                 item.put("memberName", skill == null ? null : skill.getName());
                 item.put("memberCode", skill == null ? null : skill.getSkillCode());
                 item.put("memberStatus", skill == null ? "MISSING" : skill.getStatus());
-                item.put("currentVersionCode", skill == null ? null
-                        : skillVersionCodes.get(skill.getCurrentVersionId()));
+                Long currentVersionId = skill == null ? null : skill.getCurrentVersionId();
+                item.put("currentVersionCode", currentVersionId == null ? null : skillVersionCodes.get(currentVersionId));
             } else {
                 AidRuntimeAgent agent = agents.get(row.getMemberId());
                 item.put("memberName", agent == null ? null : agent.getName());
                 item.put("memberCode", agent == null ? null : agent.getAgentCode());
                 item.put("memberStatus", agent == null ? "MISSING" : agent.getStatus());
-                item.put("currentVersionCode", agent == null ? null
-                        : agentVersionCodes.get(agent.getCurrentVersionId()));
+                Long currentVersionId = agent == null ? null : agent.getCurrentVersionId();
+                item.put("currentVersionCode", currentVersionId == null ? null : agentVersionCodes.get(currentVersionId));
             }
             return item;
         }).toList());

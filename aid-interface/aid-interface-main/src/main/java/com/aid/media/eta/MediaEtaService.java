@@ -76,7 +76,7 @@ public class MediaEtaService {
         MediaEtaProfileResolver.Profile profile = summary ? profileResolver.resolveSummary(task) : profileResolver.resolve(task);
         ResolvedStats processing = resolveStats(profile, MediaEtaRecorder.PHASE_PROCESSING, cfg);
         ResolvedStats queue = resolveStats(profile, MediaEtaRecorder.PHASE_QUEUE, cfg);
-        int concurrency = concurrencyLimiter.getEffectiveConcurrencyLimit(task.getUserId(), task.getModelName());
+        int concurrency = concurrencyLimiter.getEffectiveConcurrencyLimit(task.getUserId(), task.getModelName(), concurrencyLimiter.getRelayProviderId(task));
         String status = upper(task.getStatus());
 
         if (MediaTaskStatus.QUEUED.name().equals(status)) {
@@ -127,7 +127,7 @@ public class MediaEtaService {
 
         List<AidMediaTask> children = loadChildren(parent.getId());
         String inferredMedia = inferMediaType(parent.getTaskType());
-        Map<String, GroupEstimate> groups = new HashMap<>();
+        Map<EstimateGroupKey, GroupEstimate> groups = new HashMap<>();
         int completed = 0;
         int running = 0;
         int queued = 0;
@@ -141,8 +141,9 @@ public class MediaEtaService {
             }
             MediaEtaProfileResolver.Profile profile = profileResolver.resolveSummary(child);
             ResolvedStats processing = resolveStats(profile, MediaEtaRecorder.PHASE_PROCESSING, cfg);
-            GroupEstimate group = groups.computeIfAbsent(profile.profileKey(), ignored ->
-                new GroupEstimate(child.getUserId(), child.getModelName(), processing));
+            Long relayProviderId = concurrencyLimiter.getRelayProviderId(child);
+            GroupEstimate group = groups.computeIfAbsent(new EstimateGroupKey(profile.profileKey(), relayProviderId), ignored ->
+                new GroupEstimate(child.getUserId(), child.getModelName(), relayProviderId, processing));
             strongestSampleCount = Math.max(strongestSampleCount, processing.sampleCount);
             if (child.getUpstreamAcceptTime() != null && !MediaTaskStatus.QUEUED.name().equals(child.getStatus())) {
                 running++;
@@ -170,8 +171,8 @@ public class MediaEtaService {
         if (missing > 0) {
             MediaEtaProfileResolver.Profile fallbackProfile = profileResolver.defaults(inferredMedia, parent.getModelCode());
             ResolvedStats fallback = resolveStats(fallbackProfile, MediaEtaRecorder.PHASE_PROCESSING, cfg);
-            GroupEstimate group = groups.computeIfAbsent(fallbackProfile.profileKey(), ignored ->
-                new GroupEstimate(parent.getUserId(), parent.getModelCode(), fallback));
+            GroupEstimate group = groups.computeIfAbsent(new EstimateGroupKey(fallbackProfile.profileKey(), null), ignored ->
+                new GroupEstimate(parent.getUserId(), parent.getModelCode(), null, fallback));
             group.queuedCount += missing;
             queued += missing;
             strongestSampleCount = Math.max(strongestSampleCount, fallback.sampleCount);
@@ -180,7 +181,7 @@ public class MediaEtaService {
         Map<QueueGroupKey, List<AidMediaTask>> waitingGroups = children.stream()
                 .filter(child -> "QUEUED".equals(child.getStatus()) || "PENDING".equals(child.getStatus()))
                 .collect(java.util.stream.Collectors.groupingBy(
-                        child -> new QueueGroupKey(child.getUserId(), child.getModelName())));
+                        child -> new QueueGroupKey(child.getUserId(), child.getModelName(), concurrencyLimiter.getRelayProviderId(child))));
         for (List<AidMediaTask> waitingGroup : waitingGroups.values()) {
             String waitReason = concurrencyLimiter.getQueueWaitReason(waitingGroup);
             if (waitReason != null) return indeterminate(now, "CHILD_RECONCILIATION_PENDING",
@@ -191,7 +192,7 @@ public class MediaEtaService {
         long remainingP90 = 0L;
         boolean delayed = false;
         for (GroupEstimate group : groups.values()) {
-            int concurrency = concurrencyLimiter.getEffectiveConcurrencyLimit(group.userId, group.modelCode);
+            int concurrency = concurrencyLimiter.getEffectiveConcurrencyLimit(group.userId, group.modelCode, group.relayProviderId);
             long groupP50 = MediaEtaCalculator.batchFinishSeconds(group.runningP50,
                 group.queuedCount, concurrency, group.stats.duration.p50Seconds());
             long groupP90 = MediaEtaCalculator.batchFinishSeconds(group.runningP90,
@@ -236,7 +237,9 @@ public class MediaEtaService {
             expectedTotal, Math.min(completed, expectedTotal), running, queued, delayed);
     }
 
-    private record QueueGroupKey(Long userId, String modelCode) { }
+    private record QueueGroupKey(Long userId, String modelCode, Long relayProviderId) { }
+
+    private record EstimateGroupKey(String profileKey, Long relayProviderId) { }
 
     private TaskEtaVO indeterminate(long now, String reason, int total, int completed,
                                     int running, int queued) {
@@ -488,6 +491,7 @@ public class MediaEtaService {
     private static final class GroupEstimate {
         private final Long userId;
         private final String modelCode;
+        private final Long relayProviderId;
         private final ResolvedStats stats;
         private int runningCount;
         private int queuedCount;
@@ -495,9 +499,10 @@ public class MediaEtaService {
         private final List<Long> runningP90 = new ArrayList<>();
         private boolean delayed;
 
-        private GroupEstimate(Long userId, String modelCode, ResolvedStats stats) {
+        private GroupEstimate(Long userId, String modelCode, Long relayProviderId, ResolvedStats stats) {
             this.userId = userId;
             this.modelCode = modelCode;
+            this.relayProviderId = relayProviderId;
             this.stats = Objects.requireNonNull(stats);
         }
     }

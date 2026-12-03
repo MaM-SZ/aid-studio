@@ -1084,7 +1084,18 @@ public class AuthService {
         } else {
             throw new ServiceException("验证方式错误");
         }
-        // 使用 cancel 场景独立 cache key
+        // 与积分变更争用同一行锁，防止读取零余额后、逻辑删除前出现新的余额或冻结额。
+        AidUserProfile profile = userProfileMapper.selectOne(new LambdaQueryWrapper<AidUserProfile>()
+                .select(AidUserProfile::getId, AidUserProfile::getBalance, AidUserProfile::getFrozenBalance)
+                .eq(AidUserProfile::getUserId, userId)
+                .eq(AidUserProfile::getDelFlag, "0")
+                .last("FOR UPDATE"));
+        if (profile != null && ((profile.getBalance() != null && profile.getBalance().signum() != 0)
+                || (profile.getFrozenBalance() != null && profile.getFrozenBalance().signum() != 0))) {
+            throw new ServiceException("账号仍有可用积分或冻结积分，请联系官方客服结清后再注销");
+        }
+
+        // 使用 cancel 场景独立 cache key。积分检查未通过时不消耗验证码。
         validateCode(AuthConstants.SCENE_CANCEL, target, verifyType, code);
 
         // 注销前记录全部可用于再次注册的身份哈希，第三方绑定随后才允许删除。
@@ -1125,10 +1136,6 @@ public class AuthService {
         userService.updateUserProfile(updateUser);
 
         // 逻辑删除用户扩展信息
-        LambdaQueryWrapper<AidUserProfile> profileWrapper = new LambdaQueryWrapper<>();
-        profileWrapper.eq(AidUserProfile::getUserId, userId)
-                .eq(AidUserProfile::getDelFlag, "0");
-        AidUserProfile profile = userProfileMapper.selectOne(profileWrapper);
         if (Objects.nonNull(profile)) {
             AidUserProfile updateProfile = new AidUserProfile();
             updateProfile.setId(profile.getId());

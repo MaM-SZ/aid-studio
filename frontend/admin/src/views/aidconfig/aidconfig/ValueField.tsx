@@ -28,12 +28,13 @@ interface Props {
   onChange: (v: string) => void;
   models?: any[];
   category?: string;
+  savedSecret?: boolean;
 }
 
 /**
  * 根据配置项名称 / 值智能选择合适的编辑控件
  */
-export default function ValueField({ name, value, onChange, models, category }: Props) {
+export default function ValueField({ name, value, onChange, models, category, savedSecret }: Props) {
   const [showSecret, setShowSecret] = useState(false);
 
   if (category === 'realtime' && name === 'allowed_origins') {
@@ -339,10 +340,10 @@ export default function ValueField({ name, value, onChange, models, category }: 
   if (isSensitive(name)) {
     return (
       <Input
-        value={value}
+        value={savedSecret ? '' : value}
         onChange={(e) => onChange(e.target.value)}
         type={showSecret ? 'text' : 'password'}
-        placeholder="请输入配置值"
+        placeholder={savedSecret ? '已配置，填写新值可替换' : '请输入配置值'}
         suffix={
           <span
             style={{ cursor: 'pointer', color: '#94a3b8' }}

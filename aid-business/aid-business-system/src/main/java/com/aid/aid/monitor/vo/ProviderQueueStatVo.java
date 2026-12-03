@@ -16,6 +16,9 @@ public class ProviderQueueStatVo
     /** 服务商展示名 */
     private String providerName;
 
+    /** 服务商编码 */
+    private String providerCode;
+
     /** 服务商状态：0正常 1停用 */
     private String status;
 

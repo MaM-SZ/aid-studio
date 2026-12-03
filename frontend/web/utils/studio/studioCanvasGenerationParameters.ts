@@ -1,24 +1,29 @@
 import type { UserModelListItem } from '@/types/business-api'
 import type { StudioCanvasNode } from '@/types/studio'
 import type { ModelParameter } from '@/types/modelParameters'
-import { resolveCapabilityRecord } from '@/utils/modelCapability'
+import { parseModelCapability, resolveCapabilityRecord, resolveFixedImageSizeSelection } from '@/utils/modelCapability'
 import { studioCameraMarkParameters, studioPromptForModel } from './studioCameraMark'
 
 function optionalText(value: string | undefined): string | undefined {
   return value?.trim() || undefined
 }
 
-/** 只统一表示方式，不把非法显式参数夹到另一个收费规格；由同一服务端校验拒绝。 */
+/** 固定像素模型的历史选择在报价与提交时使用同一对比例和尺寸。 */
 export function studioCanvasImageParameters(node: StudioCanvasNode, model?: UserModelListItem | null) {
   const options = node.data.generationOptions ?? {}
   const supportsSizePreset = model?.supportsSizePreset ?? resolveCapabilityRecord(model).supportsSizePreset
-  const quality = optionalText(options.quality)
+  const selectedQuality = optionalText(options.quality)
+  const fixed = model && supportsSizePreset !== false
+    && (!selectedQuality || /^(?:auto|\d+[kp]|\d+\s*[x×*]\s*\d+)$/i.test(selectedQuality))
+    ? resolveFixedImageSizeSelection(parseModelCapability(model), options)
+    : undefined
+  const quality = fixed?.quality ?? selectedQuality
   const size = supportsSizePreset === false ? undefined
     : quality && /^\d+k$/i.test(quality) ? quality.toUpperCase() : quality
   return {
     size,
     expectedImageCount: options.count ?? 1,
-    aspectRatio: optionalText(options.aspectRatio),
+    aspectRatio: fixed?.aspectRatio ?? optionalText(options.aspectRatio),
     styleId: optionalText(options.styleId)
   }
 }

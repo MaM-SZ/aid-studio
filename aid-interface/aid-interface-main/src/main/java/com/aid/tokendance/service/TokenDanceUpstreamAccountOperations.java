@@ -4,6 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import com.aid.aid.domain.AidAiProvider;
 import com.aid.aid.service.spi.ProviderUpstreamAccountOperationsExtension;
 import com.aid.common.exception.ServiceException;
+import com.aid.tokendance.client.TokenDancePortalClient;
 import com.aid.tokendance.model.TokenDanceAccountModels;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,17 +31,18 @@ public class TokenDanceUpstreamAccountOperations implements ProviderUpstreamAcco
     @Override
     public Map<String, Object> capabilities(AidAiProvider provider) {
         TokenDanceAccountModels.CredentialView credential = accountService.credentialStatus(provider.getId());
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("balance", true);
-        result.put("upstreamTasks", false);
-        result.put("balanceUnit", "CNY");
-        result.put("balanceSourceUnit", "microCNY");
-        result.put("supportsTimeRange", false);
+        Map<String, Object> result = new LinkedHashMap<>(balanceCapabilities(provider));
         result.put("credentialBound", credential.isBound());
         result.put("credentialReady", credential.isBound());
         result.put("credentialVersion", credential.getCredentialVersion());
-        result.put("balanceDelayNotice", "余额来自 TokenDance 官方账户接口");
         return Collections.unmodifiableMap(result);
+    }
+
+    @Override
+    public Map<String, Object> balanceCapabilities(AidAiProvider provider) {
+        return Map.of("balance", true, "upstreamTasks", false, "balanceUnit", "CNY",
+                "balancePath", TokenDancePortalClient.BALANCE_PATH, "balanceSourceUnit", "microCNY", "supportsTimeRange", false,
+                "balanceDelayNotice", "余额来自 TokenDance 官方账户接口");
     }
 
     @Override

@@ -8,6 +8,7 @@ import type {
   UserModelListItem
 } from '@/types/business-api'
 import type { StudioCanvasNode } from '@/types/studio'
+import { studioCanvasImageParameters } from './studioCanvasGenerationParameters'
 import { parseModelCapability } from '@/utils/modelCapability'
 import {
   readRecommendedDurationSeconds,
@@ -35,12 +36,13 @@ export function buildStudioStoryboardImageSubmission(input: {
   billingRequest: BillingQuoteRequest
 } {
   const options = input.node.data.generationOptions ?? {}
+  const settings = studioCanvasImageParameters(input.node, input.model)
   const body: StoryboardGenerateImageRequest = {
     storyboardIds: [input.storyboardId],
     imagePrompt: input.prompt,
     modelName: input.model.modelCode,
-    aspectRatio: options.aspectRatio || input.model.defaultAspectRatio || undefined,
-    size: options.quality || input.model.defaultSizeCode || undefined,
+    aspectRatio: settings.aspectRatio || input.model.defaultAspectRatio || undefined,
+    size: settings.size || input.model.defaultSizeCode || undefined,
     count: positiveInteger(options.count, 1, 8),
     negativePrompt: input.node.data.negativePrompt
   }
@@ -72,13 +74,14 @@ export function buildStudioStoryboardEditImageSubmission(input: {
   const referenceImage = String(input.referenceImage || input.node.data.mediaUrl || '').trim()
   if (!referenceImage) return null
   const options = input.node.data.generationOptions ?? {}
+  const settings = studioCanvasImageParameters(input.node, input.model)
   const body = {
     storyboardId: input.storyboardId,
     referenceImage,
     prompt: input.prompt,
     modelCode: input.model.modelCode,
-    aspectRatio: options.aspectRatio || input.model.defaultAspectRatio || '1:1',
-    size: options.quality || input.model.defaultSizeCode || '2K',
+    aspectRatio: settings.aspectRatio || input.model.defaultAspectRatio || '1:1',
+    size: settings.size || input.model.defaultSizeCode || '2K',
     imageCount: positiveInteger(options.count, 1, 4)
   }
   return {
@@ -98,14 +101,15 @@ export function buildStudioRpsImageSubmission(input: {
 } {
   const referenceImages = input.node.data.mediaUrl ? [input.node.data.mediaUrl] : undefined
   const options = input.node.data.generationOptions ?? {}
+  const settings = studioCanvasImageParameters(input.node, input.model)
   const body: UserAssetExtractFormGenerateCreationImageRequest = {
     formId: input.formId,
     genMode: referenceImages?.length ? 'edit' : 'chat',
     ...(referenceImages?.length ? { referenceImages } : {}),
     prompt: input.prompt,
     modelCode: input.model.modelCode,
-    aspectRatio: options.aspectRatio || input.model.defaultAspectRatio || '1:1',
-    size: options.quality || input.model.defaultSizeCode || '2K',
+    aspectRatio: settings.aspectRatio || input.model.defaultAspectRatio || '1:1',
+    size: settings.size || input.model.defaultSizeCode || '2K',
     imageCount: positiveInteger(options.count, 1, 4)
   }
   return {

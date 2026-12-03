@@ -2,23 +2,30 @@ import { providerCategoryLabel } from './providerCategory';
 import React from 'react';
 import ModelMigrationModal from './ModelMigrationModal';
 import ModelMigrationHistory from './ModelMigrationHistory';
-import { Alert, Avatar, Button, Descriptions, Input, Modal, Select, Space, Switch, Table, Tag, Tooltip, message } from 'antd';
+import { Alert, Avatar, Button, Input, Pagination, Select, Space, Switch, Table, Tag, Tooltip, message } from 'antd';
 import { DeleteOutlined, DisconnectOutlined, EditOutlined, GlobalOutlined, LinkOutlined, PlusOutlined, ExperimentOutlined, SearchOutlined } from '@ant-design/icons';
-import type { ModelPoolBindingSnapshot } from '@/api/aid/aimanage';
+import type { ManagementModelQuery, ManagementPoolListing } from '@/api/aid/aimanage';
 import type { Model, Provider } from './types';
 import { MODEL_TYPE_OPTIONS, GENERATE_MODE_OPTIONS, INPUT_REQUIREMENT_OPTIONS, getLabelByValue, getAntdTagColor } from '@/utils/enums';
-import { runConfigTest, type ConfigTestResult } from '@/api/system/configTest';
-import TestResultModal from '@/components/TestResultModal';
+import { useModelGenerationTest } from './useModelGenerationTest';
 import { useAuth } from '@/hooks/useAuth';
 import { ModelBillingOverview } from './BillingOverview';
+import ModelInputOverview from './ModelInputOverview';
 import { resolveProviderLogo } from '@/utils/builtinImages';
 
 interface Props {
   provider: Provider | null;
   list: Model[];
   loading: boolean;
-  query: { modelType: string | null; generateMode: string | null; inputRequirement: string | null; poolId: number | 'unbound' | null; keyword: string };
-  onQueryChange: (q: any) => void;
+  failed: boolean;
+  onRetry: () => void;
+  page: number;
+  total: number;
+  pageSize: number;
+  onPageChange: (page: number) => void;
+  query: ManagementModelQuery;
+  onQueryChange: (query: ManagementModelQuery) => void;
+  onKeywordChange: (keyword: string) => void;
   onAdd: () => void;
   onEdit: (row: Model) => void;
   onDelete: (row: Model) => void;
@@ -26,111 +33,31 @@ interface Props {
   onToggleStatus: (row: Model, enabled: boolean) => Promise<void>;
   /** 打开真实模型总览抽屉 */
   onOpenOverview?: () => void;
-  poolSnapshot: ModelPoolBindingSnapshot;
-  poolSnapshotReady: boolean;
+  poolListing?: ManagementPoolListing;
+  poolFailed: boolean;
+  onOpenPoolOptions: () => void;
+  onRetryPool: () => void;
+  poolBindingLoading: boolean;
+  onMigrationComplete: () => void;
   selectedModelIds: number[];
   onSelectionChange: (ids: number[]) => void;
   onOpenPoolBinding: (mode: 'bind' | 'unbind') => void;
 }
 
-export default function ModelTable({ provider, list, loading, query, onQueryChange, onAdd, onEdit, onDelete, onToggleStatus, onOpenOverview, poolSnapshot, poolSnapshotReady, selectedModelIds, onSelectionChange, onOpenPoolBinding }: Props) {
+export default function ModelTable({ provider, list, loading, failed, onRetry, page, total, pageSize, onPageChange,
+  query, onQueryChange, onKeywordChange, onAdd, onEdit, onDelete, onToggleStatus, onOpenOverview,
+  poolListing, poolFailed, onOpenPoolOptions, onRetryPool, poolBindingLoading, selectedModelIds,
+  onSelectionChange, onOpenPoolBinding, onMigrationComplete }: Props) {
   const [migrationOpen, setMigrationOpen] = React.useState(false);
   const [migrationHistoryOpen, setMigrationHistoryOpen] = React.useState(false);
-  const [testingId, setTestingId] = React.useState<number | null>(null);
+  const { handleTestModel, testingId, dialogs } = useModelGenerationTest();
   const [togglingId, setTogglingId] = React.useState<number | null>(null);
-  const [testOpen, setTestOpen] = React.useState(false);
-  const [testResult, setTestResult] = React.useState<ConfigTestResult | null>(null);
-  const [testQuote, setTestQuote] = React.useState<{ model: Model; quote: ConfigTestResult } | null>(null);
-  const [confirmingTest, setConfirmingTest] = React.useState(false);
-  const [pendingTest, setPendingTest] = React.useState<{ modelId: number; runId: string } | null>(null);
   const [scrollContainer, setScrollContainer] = React.useState<HTMLDivElement | null>(null);
-  const testing = React.useRef(false);
   const toggling = React.useRef(false);
   const { hasPermi } = useAuth();
   const canEditPools = hasPermi('aid:funcconfig:edit');
-  const poolActionDisabledReason = !poolSnapshotReady ? '模型池关系加载失败，请刷新后重试'
-    : loading ? '模型列表刷新中，请稍候' : undefined;
-  const poolMap = React.useMemo(() => new Map(poolSnapshot.pools.map((pool) => [pool.id, pool])), [poolSnapshot.pools]);
-  const modelPoolMap = React.useMemo(() => new Map(poolSnapshot.models.map((model) => [model.id, model.poolIds])), [poolSnapshot.models]);
-
-  React.useEffect(() => {
-    if (!pendingTest) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    let failures = 0;
-    const deadline = Date.now() + 13 * 60_000;
-    const finish = (result: ConfigTestResult) => {
-      if (!active) return;
-      setTestResult(result);
-      setPendingTest(null);
-      setTestingId(null);
-    };
-    const poll = async () => {
-      if (Date.now() >= deadline) {
-        finish({ success: false, message: '等待测试结果超时，请查看上游任务状态。', elapsedMs: 0, mediaStatus: 'failed' });
-        return;
-      }
-      try {
-        const { data } = await runConfigTest('ai-model', { modelId: pendingTest.modelId, testRunId: pendingTest.runId });
-        if (!active) return;
-        if (data.mediaStatus !== 'running') { finish(data); return; }
-        failures = 0;
-      } catch {
-        if (!active) return;
-        if (++failures >= 3) {
-          finish({ success: false, message: '暂时无法获取上游任务状态。', elapsedMs: 0, mediaStatus: 'failed' });
-          return;
-        }
-      }
-      timer = setTimeout(poll, 5000);
-    };
-    timer = setTimeout(poll, 5000);
-    return () => { active = false; clearTimeout(timer); };
-  }, [pendingTest]);
-
-  const handleTestModel = async (row: Model) => {
-    if (testing.current || pendingTest || testQuote) return;
-    testing.current = true;
-    setTestingId(row.id ?? null);
-    try {
-      const res = await runConfigTest('ai-model', { modelId: row.id });
-      if (res.data.mediaStatus === 'confirmation' && res.data.confirmationToken) {
-        setTestQuote({ model: row, quote: res.data });
-        return;
-      }
-      setTestResult(res.data);
-      setTestOpen(true);
-    } catch (e: any) {
-      message.error(e?.message || '测试请求失败');
-    } finally {
-      testing.current = false;
-      setTestingId(null);
-    }
-  };
-
-  const confirmMediaTest = async () => {
-    if (testing.current || !testQuote || testQuote.model.id == null) return;
-    const { model, quote } = testQuote;
-    const modelId = model.id!;
-    testing.current = true;
-    setConfirmingTest(true);
-    setTestingId(modelId);
-    try {
-      const { data } = await runConfigTest('ai-model', { modelId, confirmationToken: quote.confirmationToken });
-      setTestQuote(null);
-      setTestResult(data);
-      setTestOpen(true);
-      if (data.mediaStatus === 'running' && data.testRunId) setPendingTest({ modelId, runId: data.testRunId });
-      else setTestingId(null);
-    } catch (error) {
-      setTestQuote(null);
-      setTestingId(null);
-      message.error(error instanceof Error ? error.message : '测试请求失败');
-    } finally {
-      testing.current = false;
-      setConfirmingTest(false);
-    }
-  };
+  const poolActionDisabledReason = loading ? '模型列表加载中，请稍候' : undefined;
+  const poolMap = React.useMemo(() => new Map(poolListing?.pools.map(pool => [String(pool.id), pool]) ?? []), [poolListing]);
 
   const handleToggleStatus = async (row: Model, enabled: boolean) => {
     if (toggling.current || row.id == null) return;
@@ -155,7 +82,10 @@ export default function ModelTable({ provider, list, loading, query, onQueryChan
       title: '模型名称', dataIndex: 'modelName', width: 210,
       render: (name: string, row: Model) => <div className="model-table__model">
         <Avatar shape="square" size={34} src={row.logoUrl || resolveProviderLogo(provider.providerCode, provider.logoUrl)}>{(name || 'M').slice(0, 1)}</Avatar>
-        <Tooltip title={name}><span>{name || '未命名模型'}</span></Tooltip>
+        <div className="model-table__model-label">
+          <Tooltip title={name}><span>{name || '未命名模型'}</span></Tooltip>
+          {row.relayed && <span className="model-table__relay-badge">通过 Relay 调用</span>}
+        </div>
       </div>
     },
     {
@@ -166,11 +96,12 @@ export default function ModelTable({ provider, list, loading, query, onQueryChan
     { title: '真实模型名', dataIndex: 'realModelCode', width: 150, ellipsis: true, render: (v: string) => v || '--' },
     { title: '分类', dataIndex: 'modelType', width: 80, render: (v: string) => <Tag color={getAntdTagColor(MODEL_TYPE_OPTIONS, v)}>{getLabelByValue(MODEL_TYPE_OPTIONS, v)}</Tag> },
     { title: '模型能力', dataIndex: 'capabilities', width: 180, render: (_: unknown, row: Model) => row.capabilities?.length ? <Space size={[0, 4]} wrap>{row.capabilities.map((capability) => <Tag key={capability.code} color={capability.enabled ? 'blue' : undefined}>{capability.label}</Tag>)}</Space> : row.generateMode ? <Tag>{getLabelByValue(GENERATE_MODE_OPTIONS, row.generateMode)}</Tag> : '--' },
-    { title: '输入要求', dataIndex: 'inputRequirement', width: 95, render: (v: string) => v ? <Tag color={getAntdTagColor(INPUT_REQUIREMENT_OPTIONS, v)}>{getLabelByValue(INPUT_REQUIREMENT_OPTIONS, v)}</Tag> : '--' },
+    { title: '输入要求', dataIndex: 'inputRequirement', width: 165, render: (_: unknown, row: Model) => <ModelInputOverview model={row} /> },
     {
       title: '模型池', key: 'pools', width: 190, render: (_: any, r: Model) => {
-        if (!poolSnapshotReady) return <span style={{ color: '#94a3b8' }}>加载失败</span>;
-        const pools = (modelPoolMap.get(r.id!) || []).map((id) => poolMap.get(id)).filter(Boolean);
+        if (!poolListing) return poolFailed ? <Button type="link" size="small" onClick={onRetryPool}>重试</Button>
+          : <span style={{ color: '#94a3b8' }}>加载中</span>;
+        const pools = (poolListing.modelPools[String(r.id)] || []).map((id) => poolMap.get(String(id))).filter(Boolean);
         if (pools.length === 0) return <Tag color="default">未绑定</Tag>;
         const visible = pools.slice(0, 2);
         return <Space size={4} wrap>
@@ -188,7 +119,7 @@ export default function ModelTable({ provider, list, loading, query, onQueryChan
         const enabled = r.status === '0';
         return (
           <Space size={0}>
-            {hasPermi('aid:aidmodel:edit') && <Tooltip title={enabled ? '点击停用' : '点击启用'}>
+            {hasPermi('aid:aidmodel:edit') && <Tooltip title={r.relayed ? '当前通过 Relay 调用，停用将关闭该模型' : enabled ? '点击停用' : '点击启用'}>
               <Switch
                 size="small"
                 checked={enabled}
@@ -220,7 +151,7 @@ export default function ModelTable({ provider, list, loading, query, onQueryChan
           <Tag>{provider.providerCode}</Tag>
           {provider.status === '1' && <Tag color="red">已停用</Tag>}
           </div>
-          <span className="model-table__subtitle">模型配置 <span>·</span> {loading ? '加载中' : `当前 ${list.length} 个模型`}</span>
+          <span className="model-table__subtitle">模型配置 <span>·</span> {loading ? '加载中' : `当前 ${total} 个模型`}</span>
         </div>
         <Space size={8} wrap>
           {hasPermi('aid:aidmodel:edit') && canEditPools && <Button size="small" onClick={() => setMigrationOpen(true)}>模型统一迁移</Button>}
@@ -240,15 +171,16 @@ export default function ModelTable({ provider, list, loading, query, onQueryChan
             style={{ width: 150 }}
             placeholder="所属模型池"
             allowClear
-            disabled={!poolSnapshotReady}
+            onOpenChange={(open) => { if (open) onOpenPoolOptions(); }}
+            loading={!poolListing && !poolFailed}
             value={query.poolId}
             onChange={(v) => onQueryChange({ ...query, poolId: v ?? null })}
             options={[
               { label: '未绑定模型池', value: 'unbound' },
-              ...poolSnapshot.pools.map((pool) => ({ label: pool.funcName, value: pool.id }))
+              ...(poolListing?.pools ?? []).map((pool) => ({ label: pool.funcName, value: pool.id }))
             ]}
           />
-          <Input className="model-table__search" prefix={<SearchOutlined />} aria-label="搜索模型" placeholder="搜索模型名称或代码" allowClear value={query.keyword} onChange={(e) => onQueryChange({ ...query, keyword: e.target.value })} />
+          <Input className="model-table__search" prefix={<SearchOutlined />} aria-label="搜索模型" placeholder="搜索模型名称或代码" allowClear maxLength={128} value={query.keyword} onChange={(e) => onKeywordChange(e.target.value)} />
       </div>
       <div className="model-table__toolbar">
         <span className="model-table__selection">{selectedModelIds.length > 0 ? `已选择 ${selectedModelIds.length} 个模型` : '模型列表'}
@@ -258,12 +190,12 @@ export default function ModelTable({ provider, list, loading, query, onQueryChan
           {canEditPools && (
             <>
               <Tooltip title={poolActionDisabledReason}>
-              <Button size="small" icon={<LinkOutlined />} disabled={Boolean(poolActionDisabledReason) || selectedModelIds.length === 0} onClick={() => onOpenPoolBinding('bind')}>
+              <Button size="small" icon={<LinkOutlined />} disabled={Boolean(poolActionDisabledReason) || poolBindingLoading || selectedModelIds.length === 0} onClick={() => onOpenPoolBinding('bind')}>
                 绑定模型池
               </Button>
               </Tooltip>
               <Tooltip title={poolActionDisabledReason}>
-              <Button size="small" icon={<DisconnectOutlined />} disabled={Boolean(poolActionDisabledReason) || selectedModelIds.length === 0} onClick={() => onOpenPoolBinding('unbind')}>
+              <Button size="small" icon={<DisconnectOutlined />} disabled={Boolean(poolActionDisabledReason) || poolBindingLoading || selectedModelIds.length === 0} onClick={() => onOpenPoolBinding('unbind')}>
                 移出模型池
               </Button>
               </Tooltip>
@@ -271,50 +203,32 @@ export default function ModelTable({ provider, list, loading, query, onQueryChan
           )}
         </Space>
       </div>
+      {failed && <Alert type="error" showIcon message="模型列表加载失败" action={<Button onClick={onRetry}>重试</Button>} />}
+      {poolFailed && !poolListing && <Alert type="warning" showIcon message="模型池加载失败" action={<Button onClick={onRetryPool}>重试</Button>} />}
       <div ref={setScrollContainer} className="model-table__scroll" role="region" aria-label="供应商模型列表" tabIndex={0}>
       <Table
         rowKey="id"
         size="small"
         loading={loading}
         dataSource={list}
+        rowClassName={(row) => row.relayed ? 'model-table__row--relayed' : ''}
         columns={columns}
         scroll={{ x: 1660 }}
         sticky={{ offsetScroll: 0, getContainer: () => scrollContainer || window }}
         pagination={false}
-        rowSelection={canEditPools && poolSnapshotReady ? {
+        rowSelection={canEditPools ? {
           selectedRowKeys: selectedModelIds,
-          preserveSelectedRowKeys: false,
+          preserveSelectedRowKeys: true,
           onChange: (keys) => onSelectionChange(keys.map(Number)),
-          getCheckboxProps: () => ({ disabled: loading })
+          getCheckboxProps: () => ({ disabled: loading || poolBindingLoading })
         } : undefined}
       />
       </div>
-      <ModelMigrationModal open={migrationOpen} onClose={() => setMigrationOpen(false)} onComplete={() => onQueryChange({ ...query })} />
-      <ModelMigrationHistory open={migrationHistoryOpen} onClose={() => setMigrationHistoryOpen(false)} onComplete={() => onQueryChange({ ...query })} />
-      <Modal
-        open={Boolean(testQuote)}
-        title="确认模型生成测试"
-        okText="确认并生成"
-        cancelText="取消"
-        confirmLoading={confirmingTest}
-        cancelButtonProps={{ disabled: confirmingTest }}
-        closable={!confirmingTest}
-        maskClosable={false}
-        onCancel={() => { if (!confirmingTest) setTestQuote(null); }}
-        onOk={confirmMediaTest}
-      >
-        {testQuote && (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            <Descriptions size="small" column={1} items={[
-              { key: 'model', label: '模型', children: testQuote.model.modelName },
-              { key: 'spec', label: '测试规格', children: testQuote.quote.testSpec },
-              { key: 'estimate', label: '预估积分', children: <strong>{testQuote.quote.estimatedCredits ?? '—'} 积分</strong> },
-            ]} />
-            <Alert type="warning" showIcon message="确认后会真实生成并消耗供应商额度。此测试仅展示预估积分，平台不扣积分。" />
-          </Space>
-        )}
-      </Modal>
-      <TestResultModal open={testOpen} result={testResult} onClose={() => setTestOpen(false)} />
+      {total > pageSize && <Pagination size="small" current={page} total={total} pageSize={pageSize}
+        showSizeChanger={false} onChange={onPageChange} style={{ alignSelf: 'flex-end', padding: '12px 16px' }} />}
+      <ModelMigrationModal open={migrationOpen} onClose={() => setMigrationOpen(false)} onComplete={onMigrationComplete} />
+      <ModelMigrationHistory open={migrationHistoryOpen} onClose={() => setMigrationHistoryOpen(false)} onComplete={onMigrationComplete} />
+      {dialogs}
     </div>
   );
 }

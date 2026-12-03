@@ -112,9 +112,17 @@ export const ASSET_TYPE_OPTIONS: EnumOption<string>[] = [
 // ==================== 提示词 / 模型 ====================
 
 export const PROMPT_TYPE_OPTIONS: EnumOption<string>[] = [
-  { label: '视频风格', value: 'style' },
-  { label: '镜头语言', value: 'camera' },
-  { label: '主体描述', value: 'subject' }
+  { label: '构图方式', value: 'composition' },
+  { label: '景别', value: 'shot_size' },
+  { label: '拍摄角度', value: 'camera_angle' },
+  { label: '焦距', value: 'focal_length' },
+  { label: '色调', value: 'color_tone' },
+  { label: '光线', value: 'lighting' },
+  { label: '曝光与虚化', value: 'exposure_blur' },
+  { label: '镜头运动', value: 'camera_movement' },
+  { label: '拍摄技法', value: 'shooting_technique' },
+  { label: '质量基础词', value: 'quality_base' },
+  { label: '负面基础词', value: 'negative_base' }
 ];
 
 export const MODEL_TYPE_OPTIONS: EnumOption<string>[] = [
@@ -171,7 +179,8 @@ export const INPUT_REQUIREMENT_OPTIONS: EnumOption<string>[] = [
   { label: '纯文本', value: 'text_only', elTagType: '' },
   { label: '图片可选', value: 'image_optional', elTagType: 'primary' },
   { label: '图片必传', value: 'image_required', elTagType: 'danger' },
-  { label: '视频必传', value: 'video_required', elTagType: 'warning' }
+  { label: '视频必传', value: 'video_required', elTagType: 'warning' },
+  { label: '按能力传素材', value: 'by_capability', elTagType: 'default' }
 ];
 
 export const DISPATCH_MODE_OPTIONS: EnumOption<string>[] = [

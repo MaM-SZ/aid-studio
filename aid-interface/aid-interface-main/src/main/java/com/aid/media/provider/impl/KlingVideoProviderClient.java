@@ -49,7 +49,8 @@ public class KlingVideoProviderClient implements VideoProviderClient {
         try {
             validateBaseUrl(modelConfig);apiKey=modelConfig.getApiKey();requireApiKey(apiKey);
             Map<String,Object> body=prepareSubmissionBody(modelConfig,request);
-            json=JSONUtil.toJsonStr(com.aid.model.definition.ModelConfiguredRequestBody.apply(modelConfig,body,request));
+            body = com.aid.model.definition.ModelConfiguredRequestBody.apply(modelConfig, body, request);
+            json = JSONUtil.toJsonStr(body);
             url=buildSubmitUrl(modelConfig);
         } catch (RuntimeException localPreparation) {
             return ProviderSubmissionFailures.localPreparationFailure(localPreparation);

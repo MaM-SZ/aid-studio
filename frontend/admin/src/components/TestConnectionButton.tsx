@@ -69,7 +69,7 @@ export default function TestConnectionButton({
       >
         {label}
       </Button>
-      <TestResultModal open={open} result={result} onClose={() => setOpen(false)} />
+      <TestResultModal open={open} result={result} storageTest={testKey === 'oss'} onClose={() => setOpen(false)} />
     </>
   );
 }

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { prepareNodeRuntime } from './node-runtime.mjs'
-import { existsSync, readFileSync } from 'node:fs'
+import nextEnv from '@next/env'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { canvasWsDevProxyPort, createCanvasWsDevProxy } from './canvas-ws-dev-proxy.mjs'
@@ -8,35 +8,7 @@ import { nextDevPort, releasePreviousDevSession } from './dev-session.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
-function applyEnvFile(file) {
-  if (!existsSync(file)) return
-  for (const line of readFileSync(file, 'utf8').split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) continue
-    const eq = trimmed.indexOf('=')
-    if (eq <= 0) continue
-    const key = trimmed.slice(0, eq).trim()
-    let value = trimmed.slice(eq + 1).trim()
-    if (
-      (value.startsWith('"') && value.endsWith('"'))
-      || (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1)
-    }
-    if (process.env[key] == null) process.env[key] = value
-  }
-}
-
-applyEnvFile(resolve(root, '.env.development.local'))
-applyEnvFile(resolve(root, '.env.local'))
-applyEnvFile(resolve(root, '.env.development'))
-applyEnvFile(resolve(root, '.env'))
-
-let runtimeEnv
-try { runtimeEnv = prepareNodeRuntime(root) } catch (error) {
-  console.error(error.message)
-  process.exit(1)
-}
+nextEnv.loadEnvConfig(root, true)
 
 const listenPort = canvasWsDevProxyPort()
 const nextPort = nextDevPort(process.argv.slice(2))
@@ -46,7 +18,7 @@ try {
   server = await createCanvasWsDevProxy({
     listenPort,
     target: process.env.NEXT_PROXY_TARGET || 'http://127.0.0.1:8080',
-    directorTarget: process.env.NEXT_PUBLIC_CANVAS_API_BASE_URL,
+    canvasTarget: process.env.NEXT_PUBLIC_CANVAS_API_BASE_URL,
     directorOrigin: process.env.AID_DEV_DIRECTOR_ORIGIN
   })
 } catch (error) {

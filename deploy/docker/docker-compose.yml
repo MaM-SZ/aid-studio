@@ -162,8 +162,10 @@ services:
       # 媒体任务归档等私有文件写在 uploadPath 同级的 -private 目录，同样需要持久化
       - ${DATA_ROOT:-/data/aid}/uploadPath-private:/data/uploadPath-private
       - ${DATA_ROOT:-/data/aid}/logs:/home/aid/logs
-      # 与升级器的文件通信目录（写任务/读健康与日志），容器内外同路径，后台默认配置零修改
-      - /var/lib/aid-updater:/var/lib/aid-updater
+      # 后端继续从默认容器路径读写，宿主机目录由部署配置指定。
+      - type: bind
+        source: "${AID_UPDATER_DATA_DIR:-/var/lib/aid-updater}"
+        target: /var/lib/aid-updater
     healthcheck:
       # 固定 JDK 运行镜像无 curl，用 bash 内建 /dev/tcp 探测端口
       test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080' 2>/dev/null || exit 1"]
@@ -223,9 +225,23 @@ services:
     # 自升级完成后进程主动退出，由 docker 拉起新版本
     restart: always
     logging: *default-logging
-    command: sh -c "BIN=${DATA_ROOT:-/data/aid}/app/updater/aid-updater; if [ -x \"$$BIN\" ] && [ -f /etc/aid-updater/config.json ]; then exec \"$$BIN\" -config /etc/aid-updater/config.json; else echo '升级器未就绪（缺二进制 app/updater/aid-updater 或配置 /etc/aid-updater/config.json，执行 sudo aid setup-updater 修复），容器保活等待'; exec sleep infinity; fi"
+    command:
+      - sh
+      - -c
+      - >-
+        BIN=${DATA_ROOT:-/data/aid}/app/updater/aid-updater;
+        if [ -x "$$BIN" ] && [ -f /etc/aid-updater/config.json ]; then
+          if [ -x "$$BIN-supervisor" ]; then
+            exec "$$BIN-supervisor" -supervise "$$BIN" -config /etc/aid-updater/config.json;
+          fi;
+          exec "$$BIN" -config /etc/aid-updater/config.json;
+        else
+          echo '升级器未就绪，执行 aid setup-updater 修复';
+          exec sleep infinity;
+        fi
     environment:
       TZ: Asia/Shanghai
+      AID_UPDATER_DATA_DIR: "${AID_UPDATER_DATA_DIR:-/var/lib/aid-updater}"
     extra_hosts:
       # 诊断外部 MySQL/Redis/MQ 时与 aid-server 使用同一宿主机标准别名。
       - "host.docker.internal:host-gateway"
@@ -234,12 +250,14 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       # 同路径挂载数据目录：配置内的产物路径容器内外一致，免路径翻译
       - ${DATA_ROOT:-/data/aid}:${DATA_ROOT:-/data/aid}
-      # 任务/健康/日志文件目录（与 aid-server 共享，路径与后台默认配置一致）
-      - /var/lib/aid-updater:/var/lib/aid-updater
+      # 共享任务、心跳和日志。升级器的构建容器也需要使用同一宿主机路径。
+      - type: bind
+        source: "${AID_UPDATER_DATA_DIR:-/var/lib/aid-updater}"
+        target: "${AID_UPDATER_DATA_DIR:-/var/lib/aid-updater}"
       - /etc/aid-updater:/etc/aid-updater:ro
     healthcheck:
       # 按健康文件心跳新鲜度探活（升级器每5秒写心跳）：二进制未部署或进程卡死时如实显示 unhealthy
-      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(stat -c %Y /var/lib/aid-updater/health.json 2>/dev/null || echo 0) )) -lt 60"]
+      test: ["CMD-SHELL", 'test $$(( $$(date +%s) - $$(stat -c %Y "$$AID_UPDATER_DATA_DIR/health.json" 2>/dev/null || echo 0) )) -lt 60']
       interval: 30s
       timeout: 5s
       retries: 3

@@ -271,6 +271,7 @@ export function StudioVideoComposer({ node: original }: { node: StudioCanvasNode
               options={canvasRuntime ? canvasVideoModels : undefined}
               optionsLoading={Boolean(canvasRuntime && (specialFuncCode ? specialPool.loading : canvasModels.loading))}
               optionsError={canvasRuntime ? specialFuncCode ? specialPool.error : canvasModels.error : undefined}
+              optionsReload={canvasRuntime && !specialFuncCode ? canvasModels.reload : undefined}
               preferredModelCode={specialFuncCode ? specialPool.defaultModelCode : canvasModels.defaultModelCode}
               selectedModelMeta={{ modelName: node.data.modelName, isFree: node.data.modelIsFree, costCredits: node.data.modelCostCredits }}
               syncDefaults={!canvasRuntime}

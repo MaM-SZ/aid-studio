@@ -51,6 +51,9 @@ fi
 
 # 2. 安装二进制
 install -m 0755 "${BIN_SOURCE}" "${BIN_TARGET}"
+if [[ ! -x "${BIN_TARGET}-supervisor" ]]; then
+  install -m 0755 "${BIN_TARGET}" "${BIN_TARGET}-supervisor"
+fi
 log "已安装二进制: ${BIN_TARGET} ($("${BIN_TARGET}" -version))"
 
 # 3. 目录与配置（配置已存在则保留）

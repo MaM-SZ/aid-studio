@@ -152,13 +152,11 @@ export function GenerateModelConfigBlock({
 }: GenerateModelConfigBlockProps) {
   const resolvedParamColumns = paramColumns ?? columns ?? 3
 
-  const aspectRatioSelectOptions = aspectRatioOptions?.length
-    ? aspectRatioOptions
-    : DEFAULT_ASPECT_RATIO_OPTIONS
+  const aspectRatioSelectOptions = aspectRatioOptions ?? DEFAULT_ASPECT_RATIO_OPTIONS
   const countSelectOptions = countOptions?.length ? countOptions : DEFAULT_COUNT_OPTIONS
   const qualitySelectOptions = (() => {
-    const base = qualityOptions?.length ? qualityOptions : DEFAULT_QUALITY_OPTIONS
-    if (showQuality3k && !base.some((o) => o.value === '3k')) {
+    const base = qualityOptions ?? DEFAULT_QUALITY_OPTIONS
+    if (!qualityOptions && showQuality3k && !base.some((o) => o.value === '3k')) {
       return [...base, { value: '3k', label: '3K' }]
     }
     if (!showQuality3k) {
@@ -278,8 +276,9 @@ export function GenerateModelConfigBlock({
           ) : (
             <>
               <div className="setting-item">
-                {showFieldLabels ? <label>分辨率</label> : null}
+                {showFieldLabels ? <label>比例</label> : null}
                 <Select
+                  aria-label="比例"
                   value={aspectRatio}
                   onChange={(v) => onAspectRatioChange?.(v)}
                   className={selectClass}
@@ -300,8 +299,9 @@ export function GenerateModelConfigBlock({
                 />
               </div>
               <div className="setting-item">
-                {showFieldLabels ? <label>画质</label> : null}
+                {showFieldLabels ? <label>清晰度</label> : null}
                 <Select
+                  aria-label="清晰度"
                   value={quality}
                   onChange={(v) => onQualityChange?.(v)}
                   className={selectClass}

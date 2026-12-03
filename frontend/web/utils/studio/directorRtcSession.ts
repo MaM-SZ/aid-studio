@@ -1,6 +1,5 @@
 import { createRandomUuid } from '@/utils/clientId'
 import { DIRECTOR_LIVE_PREVIEW_FPS } from './directorPreviewFrameClock'
-import { resolveCanvasApiUrl } from '@/utils/canvas/canvasApiClient'
 import { canvasCollaborationWebsocketUrl } from '@/utils/canvas/canvasCollaborationSocket'
 import { directorCameraApi, directorCameraErrorText, DirectorCameraError, type DirectorCameraRoom, type DirectorCameraLease } from './directorCameraApi'
 import { parseVirtualCameraMessage, type VirtualCameraMessage } from './virtualCameraMessages'
@@ -108,11 +107,7 @@ export function directorLanVideoReady(
 }
 
 export function directorSignalingUrl(path: string): string {
-  const directApiBase = process.env.NEXT_PUBLIC_CANVAS_API_BASE_URL
-  const devProxy = process.env.AID_DEV_WS_PROXY
-  const useDirect = process.env.NODE_ENV === 'development' && (devProxy === '0' || devProxy === 'false')
-    && /^https?:\/\//i.test(directApiBase || '') && !/^\w+:\/\//i.test(path)
-  const source = new URL(canvasCollaborationWebsocketUrl(useDirect ? resolveCanvasApiUrl(path) : path))
+  const source = new URL(canvasCollaborationWebsocketUrl(path))
   source.search = ''
   source.hash = ''
   return source.href

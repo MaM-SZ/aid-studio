@@ -21,6 +21,7 @@ import {
 import type { StudioFreeTheme } from '@/utils/studio/studioFreeTheme'
 import { useStudioFreeTheme } from '../theme/StudioFreeThemeProvider'
 
+const MIN_VISIBLE_ZOOM = 0.5
 const MASK_SIZE = 280
 /** Extra radius at full intensity; lit dots stay as fine as the lattice. */
 const NODE_BIRTH_DOT_GROWTH = 0.3
@@ -62,8 +63,10 @@ function sampleMaskAlpha(pixels: ImageData, x: number, y: number): number {
 }
 
 function mountStudioFreeDotLattice(
+  grid: HTMLDivElement,
   canvas: HTMLCanvasElement,
   ambient: HTMLDivElement,
+  minZoom: number,
   read: () => StudioFreeDotFrame,
   assignRedraw: (redraw: () => void) => void
 ) {
@@ -73,6 +76,8 @@ function mountStudioFreeDotLattice(
   let width = 0
   let height = 0
   let frame = 0
+  let needsResize = true
+  let hidden = false
   let logoPixels: ImageData | null = null
   let logoRequested = false
   let lastStep = 0
@@ -99,7 +104,25 @@ function mountStudioFreeDotLattice(
     }
     requestDraw()
   }
+  const stopHighlights = (current: StudioFreeDotFrame) => {
+    if (frame) cancelAnimationFrame(frame)
+    frame = 0
+    if (current.births.length) current.births = []
+    if (hasHighlight) context.clearRect(0, 0, width, height)
+    hasHighlight = false
+  }
+
   const requestDraw = () => {
+    const current = read()
+    const nextHidden = current.zoom < minZoom
+    if (hidden !== nextHidden) {
+      hidden = nextHidden
+      grid.toggleAttribute('data-grid-hidden', hidden)
+    }
+    if (hidden || document.hidden) {
+      stopHighlights(current)
+      return
+    }
     if (!frame) frame = requestAnimationFrame(draw)
   }
   const ensureLogo = (animate: boolean) => {
@@ -111,6 +134,16 @@ function mountStudioFreeDotLattice(
   const draw = (now: number) => {
     frame = 0
     const current = read()
+    if (needsResize) {
+      needsResize = false
+      const rect = canvas.getBoundingClientRect()
+      width = rect.width
+      height = rect.height
+      const ratio = Math.min(window.devicePixelRatio || 1, 1.5)
+      canvas.width = Math.max(1, Math.round(width * ratio))
+      canvas.height = Math.max(1, Math.round(height * ratio))
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
+    }
     ensureLogo(current.animate)
     const { x, y, zoom } = current
     const radius = Math.max(0.85, zoom)
@@ -180,22 +213,17 @@ function mountStudioFreeDotLattice(
   }
 
   const resize = () => {
-    const rect = canvas.getBoundingClientRect()
-    width = rect.width
-    height = rect.height
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5)
-    canvas.width = Math.max(1, Math.round(width * ratio))
-    canvas.height = Math.max(1, Math.round(height * ratio))
-    context.setTransform(ratio, 0, 0, ratio, 0, 0)
+    needsResize = true
     requestDraw()
   }
 
-  const onVisibilityChange = () => requestDraw()
-  const onMotionChange = () => requestDraw()
-  if (read().animate) ensureLogo(true)
+  const onMotionChange = () => {
+    if (motion.matches) stopHighlights(read())
+    requestDraw()
+  }
   const resizeObserver = new ResizeObserver(resize)
   resizeObserver.observe(canvas)
-  document.addEventListener('visibilitychange', onVisibilityChange)
+  document.addEventListener('visibilitychange', requestDraw)
   motion.addEventListener('change', onMotionChange)
   assignRedraw(requestDraw)
   resize()
@@ -203,7 +231,7 @@ function mountStudioFreeDotLattice(
     assignRedraw(() => {})
     cancelAnimationFrame(frame)
     resizeObserver.disconnect()
-    document.removeEventListener('visibilitychange', onVisibilityChange)
+    document.removeEventListener('visibilitychange', requestDraw)
     motion.removeEventListener('change', onMotionChange)
     logoImage.onload = null
   }
@@ -212,24 +240,28 @@ function mountStudioFreeDotLattice(
 /** Ambient lattice shared by the free canvas and any embedded canvas preview. */
 export function StudioFreeDotLattice({
   read,
-  redrawRef
+  redrawRef,
+  minZoom = 0
 }: {
   read: MutableRefObject<() => StudioFreeDotFrame>
   redrawRef?: MutableRefObject<() => void>
+  minZoom?: number
 }) {
+  const gridRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const ambientRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    const grid = gridRef.current
     const canvas = canvasRef.current
     const ambient = ambientRef.current
-    if (!canvas || !ambient) return
-    return mountStudioFreeDotLattice(canvas, ambient, () => read.current(), (redraw) => {
+    if (!grid || !canvas || !ambient) return
+    return mountStudioFreeDotLattice(grid, canvas, ambient, minZoom, () => read.current(), (redraw) => {
       if (redrawRef) redrawRef.current = redraw
     })
-  }, [read, redrawRef])
+  }, [minZoom, read, redrawRef])
 
-  return <div className="studio-free-dot-grid" aria-hidden="true">
+  return <div ref={gridRef} className="studio-free-dot-grid" aria-hidden="true">
     <div ref={ambientRef} className="studio-free-dot-grid__ambient" />
     <canvas ref={canvasRef} />
   </div>
@@ -265,7 +297,7 @@ export function StudioFreeDotGrid({ animate }: { animate: boolean }) {
     })
     const unsubscribe = useStudioUiStore.subscribe((current, previous) => {
       if (current.scopeKey !== previous.scopeKey) source.current.births = []
-      if (!source.current.animate || motion.matches || document.hidden) return
+      if (!source.current.animate || motion.matches || document.hidden || flow.getState().transform[2] < MIN_VISIBLE_ZOOM) return
       const created = locallyCreatedNodes(previous, current)
       if (!created.length) return
       const started = performance.now()
@@ -279,5 +311,5 @@ export function StudioFreeDotGrid({ animate }: { animate: boolean }) {
     }
   }, [animate, flow])
 
-  return <StudioFreeDotLattice read={read} redrawRef={redrawRef} />
+  return <StudioFreeDotLattice read={read} redrawRef={redrawRef} minZoom={MIN_VISIBLE_ZOOM} />
 }

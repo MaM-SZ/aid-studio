@@ -14,6 +14,7 @@ import (
 
 	"aid-updater/internal/backup"
 	"aid-updater/internal/health"
+	"aid-updater/internal/manifest"
 	"aid-updater/internal/sysctl"
 )
 
@@ -41,12 +42,29 @@ func (r *Runner) RefreshBackups() error {
 
 // RunLocal is the root-operated command line entry point. The manager holds
 // the deployment lock and checks local packages before invoking the updater.
-func (r *Runner) RunLocal(ctx context.Context, localPackage, id, current, target string) (result error) {
+func (r *Runner) RunLocal(ctx context.Context, localPackage, id, current, target string) error {
+	return r.runLocal(ctx, localPackage, id, current, target, nil)
+}
+
+func (r *Runner) RunLocalRelease(ctx context.Context, signed *manifest.Manifest, current, target string) error {
+	if !signed.MatchSourceBuildVersion(target) {
+		return fmt.Errorf("目标版本未声明源码升级")
+	}
+	return r.runLocal(ctx, "", "", current, target, signed)
+}
+
+func (r *Runner) runLocal(ctx context.Context, localPackage, id, current, target string, signed *manifest.Manifest) (result error) {
 	release, err := r.lockLocalVersion()
 	if err != nil {
 		return err
 	}
 	defer release()
+	if signed != nil {
+		installed, err := r.installedProductVersion()
+		if err != nil || installed != current {
+			return fmt.Errorf("当前产品版本记录不可用或已变化")
+		}
+	}
 	if _, err := os.Stat(r.cfg.TaskFile); err == nil {
 		return fmt.Errorf("升级器已有待处理任务")
 	}
@@ -61,14 +79,15 @@ func (r *Runner) RunLocal(ctx context.Context, localPackage, id, current, target
 		return err
 	}
 	t := &Task{
-		SchemaVersion: SupportedSchemaVersion,
-		TaskID:        fmt.Sprintf("cli-%x", random),
-		Action:        ActionUpgrade,
-		SourceVersion: current,
-		TargetVersion: target,
-		RequestedAt:   time.Now().UTC().Format(time.RFC3339),
-		BackupID:      id,
-		localPackage:  localPackage,
+		SchemaVersion:  SupportedSchemaVersion,
+		TaskID:         fmt.Sprintf("cli-%x", random),
+		Action:         ActionUpgrade,
+		SourceVersion:  current,
+		TargetVersion:  target,
+		RequestedAt:    time.Now().UTC().Format(time.RFC3339),
+		BackupID:       id,
+		localPackage:   localPackage,
+		signedManifest: signed,
 	}
 	if id != "" {
 		snapshot, err := backup.Load(r.cfg.BackupDir, id)

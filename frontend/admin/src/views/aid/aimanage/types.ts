@@ -54,6 +54,7 @@ export interface ProviderOperationCapabilities {
 }
 
 export interface Model {
+  relayed?: boolean;
   dedicatedConnectionEnabled?: boolean;
   dedicatedBaseUrl?: string;
   dedicatedApiKey?: string;

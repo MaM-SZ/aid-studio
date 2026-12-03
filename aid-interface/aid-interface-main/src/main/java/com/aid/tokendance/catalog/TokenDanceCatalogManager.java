@@ -7,7 +7,6 @@ import com.aid.upgrade.util.ManifestSignatureVerifier;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -91,15 +90,15 @@ public class TokenDanceCatalogManager {
     private volatile String lastError;
     private volatile String lastManifestUrl;
 
-    @PostConstruct
-    public void initialize() {
+    private synchronized void initialize() {
+        if (active.get() != null) return;
         TokenDanceCatalogSnapshot bundled = buildSnapshot(buildBundledBundle(), "BUNDLED", null);
-        active.set(bundled);
         TokenDanceCatalogSnapshot cached = loadCached();
-        if (cached != null && !isOlder(cached, bundled)) active.set(cached);
+        active.set(cached != null && !isOlder(cached, bundled) ? cached : bundled);
     }
 
     TokenDanceCatalogSnapshot current(boolean refreshIfDue) {
+        if (active.get() == null) initialize();
         if (refreshIfDue && System.currentTimeMillis() - lastCheckedAtMs >= effectiveTtl()) {
             return refresh(false);
         }
@@ -107,6 +106,7 @@ public class TokenDanceCatalogManager {
     }
 
     public TokenDanceCatalogSnapshot refresh(boolean force) {
+        if (active.get() == null) initialize();
         if (!force && System.currentTimeMillis() - lastCheckedAtMs < effectiveTtl()) return active.get();
         CompletableFuture<TokenDanceCatalogSnapshot> created = new CompletableFuture<>();
         CompletableFuture<TokenDanceCatalogSnapshot> pending = inFlight.compareAndExchange(null, created);
@@ -124,6 +124,7 @@ public class TokenDanceCatalogManager {
     }
 
     public JsonNode status() {
+        if (active.get() == null) initialize();
         TokenDanceCatalogSnapshot snapshot = active.get();
         ObjectNode result = MAPPER.createObjectNode();
         result.put("catalogId", CATALOG_ID);

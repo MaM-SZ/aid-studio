@@ -5,6 +5,7 @@ import com.aid.common.exception.ServiceException;
 import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.constants.MediaInternalOptionKeys;
 import com.aid.media.provider.ModelCodeResolver;
+import com.aid.media.provider.OpenAiResponsesProtocol;
 import com.aid.media.provider.OpenAiCompatiblePayloadResolver;
 
 import java.util.ArrayList;
@@ -24,7 +25,8 @@ public final class TokenDancePayloadSupport
 
     public static void requireModel(AiModelConfigVo modelConfig, Set<String> protocols)
     {
-        if (modelConfig == null || !TokenDanceProtocols.isTokenDance(modelConfig.getProviderCode())
+        if (modelConfig == null || (!TokenDanceProtocols.isTokenDance(modelConfig.getProviderCode())
+                && !OpenAiResponsesProtocol.isOfficialRoute(modelConfig))
                 || protocols == null || protocols.stream().noneMatch(
                         value -> TokenDanceProtocols.matches(value, modelConfig.getProtocol())))
         {

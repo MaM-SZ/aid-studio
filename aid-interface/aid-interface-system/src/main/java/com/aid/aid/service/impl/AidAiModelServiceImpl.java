@@ -168,6 +168,7 @@ public class AidAiModelServiceImpl extends ServiceImpl<AidAiModelMapper, AidAiMo
         validateAndNormalizeApiSuffix(aidAiModel);
         ModelBillingActivationValidator.validateIfRequiredAndEnabled(aidAiModel);
         // 模型代码用于稳定引用；真实模型身份及能力由模型定义服务统一校验。
+        validateOfficialIdentity(aidAiModel, null);
         validateModelCodeUnique(aidAiModel.getModelCode(), null);
         aidAiModel.setCreateTime(DateUtils.getNowDate());
         aidAiModel.setCreateBy(currentUsername());
@@ -200,6 +201,7 @@ public class AidAiModelServiceImpl extends ServiceImpl<AidAiModelMapper, AidAiMo
         AidAiModel before = this.getOne(
                 Wrappers.<AidAiModel>lambdaQuery()
                         .select(AidAiModel::getId, AidAiModel::getStatus, AidAiModel::getBillingMode,
+                                AidAiModel::getProviderId, AidAiModel::getModelCode, AidAiModel::getRealModelCode,
                                 AidAiModel::getBillingRuleJson, AidAiModel::getCostCredits,
                                 AidAiModel::getCapabilityJson, AidAiModel::getConfigVersion,
                                 AidAiModel::getDedicatedConnectionEnabled, AidAiModel::getDedicatedConnectionRevision)
@@ -210,6 +212,7 @@ public class AidAiModelServiceImpl extends ServiceImpl<AidAiModelMapper, AidAiMo
             log.error("AidAiModel 更新失败：记录不存在, id={}", aidAiModel.getId());
             throw new ServiceException("模型不存在");
         }
+        validateOfficialIdentity(aidAiModel, before);
         long expectedVersion = before.getConfigVersion() == null ? 0L : before.getConfigVersion();
         if (aidAiModel.getConfigVersion() != null && aidAiModel.getConfigVersion() != expectedVersion) {
             log.info("模型配置版本已变化: id={}", aidAiModel.getId());
@@ -392,6 +395,30 @@ public class AidAiModelServiceImpl extends ServiceImpl<AidAiModelMapper, AidAiMo
         if (StrUtil.isBlank(modelCode)) {
             log.error("AidAiModel 保存失败：model_code 为空");
             throw new ServiceException("编码不能空");
+        }
+    }
+
+    private void validateOfficialIdentity(AidAiModel update, AidAiModel before) {
+        Long ownerId = update.getProviderId() != null ? update.getProviderId()
+                : before == null ? null : before.getProviderId();
+        if (ownerId == null) return;
+        AidAiProvider provider = aidAiProviderService.getById(ownerId);
+        if (provider == null || !"OFFICIAL".equals(provider.getProviderCategory())) return;
+        String code = update.getModelCode() != null ? update.getModelCode()
+                : before == null ? null : before.getModelCode();
+        String real = update.getRealModelCode() != null ? update.getRealModelCode()
+                : before == null ? null : before.getRealModelCode();
+        if (before != null && Objects.equals(before.getProviderId(), ownerId)
+                && Objects.equals(before.getModelCode(), code) && Objects.equals(before.getRealModelCode(), real)) return;
+        if (code == null || code.isBlank() || !code.equals(real) || !code.equals(code.strip())
+                || code.codePointCount(0, code.length()) > 100 || code.chars().anyMatch(Character::isISOControl)) {
+            throw new ServiceException("官方模型代码必须与真实型号完全一致");
+        }
+        AidAiModel conflict = aidAiModelMapper.selectOfficialIdentityConflict(real, update.getId());
+        if (conflict != null) {
+            AidAiProvider conflictOwner = aidAiProviderService.getById(conflict.getProviderId());
+            String owner = conflictOwner == null ? String.valueOf(conflict.getProviderId()) : conflictOwner.getProviderName();
+            throw new ServiceException("真实型号已被 " + owner + " / " + conflict.getModelCode() + " 使用，请在原模型维护能力");
         }
     }
 

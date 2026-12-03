@@ -17,8 +17,10 @@ import com.aid.model.probe.ProbeResult;
 import com.aid.model.probe.ProviderProbe;
 import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.dto.MediaTextGenerateRequest;
+import com.aid.media.util.ModelCapabilityResolver;
 import com.aid.media.provider.ProviderSubmitResult;
-import com.aid.media.provider.impl.GenericOpenAiCompatibleTextProviderClient;
+import com.aid.relay.OfficialRelayService;
+import cn.hutool.core.bean.BeanUtil;
 import com.aid.service.IAiModelConfigService;
 
 import cn.hutool.core.convert.Convert;
@@ -49,16 +51,14 @@ public class AiModelConnectivityTester implements ConfigConnectivityTester {
     @org.springframework.beans.factory.annotation.Autowired
     private java.util.List<com.aid.media.provider.TextProviderClient> textClients;
 
-    private GenericOpenAiCompatibleTextProviderClient newApiTextClient;
     @org.springframework.beans.factory.annotation.Autowired
     private AdminMediaModelTest adminMediaModelTest;
+    @org.springframework.beans.factory.annotation.Autowired
+    private OfficialRelayService relay;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public void setNewApiGenerationTestDependencies(IAiModelConfigService modelConfigurations,
-            @org.springframework.beans.factory.annotation.Qualifier("genericOpenAiCompatibleTextProviderClient")
-            GenericOpenAiCompatibleTextProviderClient newApiTextClient) {
+    public void setModelConfigurations(IAiModelConfigService modelConfigurations) {
         this.modelConfigurations = modelConfigurations;
-        this.newApiTextClient = newApiTextClient;
     }
 
     /**
@@ -114,13 +114,21 @@ public class AiModelConnectivityTester implements ConfigConnectivityTester {
             if ("image".equals(model.getModelType()) || "video".equals(model.getModelType())) {
                 return adminMediaModelTest.execute(modelId, model.getModelType(), request.getPayload());
             }
+            String capability = request.getPayload().get("capabilityCode") instanceof String value ? value : null;
+            AiModelConfigVo config = modelConfigurations.selectForAdminTest(modelId, capability);
+            if (config == null || StrUtil.isBlank(config.getBaseUrl()) || StrUtil.isBlank(config.getApiKey())) {
+                return ConfigTestResult.fail("模型调用地址或密钥未配置");
+            }
             if ("text".equals(model.getModelType())) {
-                return testTextGeneration(model);
+                return testTextGeneration(config);
             }
-            if ("NEW_API".equals(provider.getIntegrationType())
-                    && "openai-compatible-text".equals(model.getProtocol())) {
-                return testNewApiTextGeneration(model, provider);
+            if (config.getOfficialRelayCredentialId() != null) {
+                return ConfigTestResult.fail("当前中转模型没有可用的测试方式");
             }
+            provider = BeanUtil.copyProperties(provider, AidAiProvider.class);
+            provider.setBaseUrl(config.getBaseUrl());
+            provider.setApiKey(config.getApiKey());
+            provider.setApiSecret(config.getApiSecret());
             String providerCode = provider.getProviderCode();
             ProviderProbe probe = providerProbeMap.get(providerCode);
             if (probe != null && !probe.supportsModel(model)) {
@@ -135,10 +143,6 @@ public class AiModelConnectivityTester implements ConfigConnectivityTester {
                 probeResult = probe.probe(model, provider);
             } else {
                 // 退化结果只代表网关可达，不代表密钥或模型有效
-                if (StrUtil.isBlank(provider.getApiKey())) {
-                    log.error("AI 模型探活失败: 未配置密钥, providerCode={}", providerCode);
-                    return ConfigTestResult.fail("未配置密钥");
-                }
                 probeResult = ProviderConnectivitySupport.checkBaseUrl(provider.getBaseUrl(), providerCode);
             }
             return toTestResult(probeResult, providerCode);
@@ -150,44 +154,56 @@ public class AiModelConnectivityTester implements ConfigConnectivityTester {
     }
 
     /** Reuse the production text adapter without creating a media task or touching the ledger. */
-    private ConfigTestResult testTextGeneration(AidAiModel model) {
-        AiModelConfigVo config = modelConfigurations.selectByModelCodeForUser(model.getModelCode(), null);
-        if (config == null || StrUtil.isBlank(config.getBaseUrl()) || StrUtil.isBlank(config.getApiKey())) {
-            return ConfigTestResult.fail("模型调用地址或密钥未配置");
-        }
+    private ConfigTestResult testTextGeneration(AiModelConfigVo config) {
         var candidates = textClients.stream().filter(client -> client.supportsProtocol(config.getProtocol())).toList();
         if (candidates.size() != 1) return ConfigTestResult.fail("模型调用协议缺失或不唯一");
         var client = com.aid.media.security.ConfidentialTextProviderClient.wrap(candidates.get(0));
         MediaTextGenerateRequest request = new MediaTextGenerateRequest();
         request.setModelName(config.getModelCode());
-        request.setPrompt("Reply with the single word OK.");
-        request.setOptions(Map.of(com.aid.media.provider.TextReasoningOptionsResolver.MAX_OUTPUT_TOKENS_KEY, 32));
-        ProviderSubmitResult result = client.chatSync(config, request);
-        if (result == null || StrUtil.isBlank(result.getDirectText())) {
-            return ConfigTestResult.fail("上游未返回有效文本");
+        boolean completion = "deepseek:fim".equals(config.getProtocol());
+        request.setPrompt(completion ? "The number after two is" : "Reply with the single word OK.");
+        var capability = ModelCapabilityResolver.parseCapability(config.getCapabilityJson());
+        if (completion || capability != null && capability.path("supportsReasoningDisable").asBoolean()) {
+            request.setReasoningEnabled(false);
         }
-        ConfigTestResult success = ConfigTestResult.ok("实际生成成功", config.getProviderCode());
+        request.setOptions(completion ? Map.of("suffix", ".", "max_tokens", 16)
+                : Map.of(com.aid.media.provider.TextReasoningOptionsResolver.MAX_OUTPUT_TOKENS_KEY, 32));
+        ProviderSubmitResult result;
+        try {
+            result = client.chatSync(config, request);
+        } catch (RuntimeException failure) {
+            if (config.getOfficialRelayCredentialId() == null) throw failure;
+            return relayTextFailure(config, safeTextFailure(config, failure.getMessage(), "上游文本测试失败"));
+        }
+        if (result == null || StrUtil.isBlank(result.getDirectText())) {
+            String reason = result == null ? null : result.getSubmissionErrorMessage();
+            return relayTextFailure(config, safeTextFailure(config, reason, "上游未返回有效文本"));
+        }
+        if (relay != null) relay.recordCapabilityTest(config, null);
+        ConfigTestResult success = ConfigTestResult.ok("实际生成成功", OfficialRelayService.effectiveProviderCode(config));
+        if (config.getOfficialRelayCredentialId() != null) success.setDetails(relayTextRoute(config));
         String output = result.getDirectText().replace(config.getApiKey(), "[凭据已隐藏]");
         success.setOutputText(output.substring(0, Math.min(4000, output.length())));
         return success;
     }
 
-    /** New API 文本模型实际发起最小生成，只有收到助手正文才判定可用。 */
-    private ConfigTestResult testNewApiTextGeneration(AidAiModel model, AidAiProvider provider) {
-        if (modelConfigurations == null || newApiTextClient == null) return ConfigTestResult.fail("实际生成测试不可用");
-        AiModelConfigVo config = modelConfigurations.selectByModelId(model.getId());
-        if (config == null || StrUtil.isBlank(config.getApiKey())) return ConfigTestResult.fail("模型调用密钥未配置");
-        MediaTextGenerateRequest request = new MediaTextGenerateRequest();
-        request.setModelName(model.getModelCode());
-        request.setPrompt("Reply with OK.");
-        request.setOptions(Map.of("max_completion_tokens", 32));
-        ProviderSubmitResult response = newApiTextClient.chatSync(config, request);
-        if (response == null || StrUtil.isBlank(response.getDirectText())) {
-            return ConfigTestResult.fail("上游未返回有效文本，请核对模型 Key、分组和额度");
+    private static String safeTextFailure(AiModelConfigVo config, String reason, String fallback) {
+        return com.aid.media.provider.ProviderErrorSanitizer.safeMessage(
+                StrUtil.nullToEmpty(reason).replace(config.getApiKey(), "[凭据已隐藏]"), fallback);
+    }
+
+    private ConfigTestResult relayTextFailure(AiModelConfigVo config, String reason) {
+        var result = ConfigTestResult.fail(reason);
+        if (config.getOfficialRelayCredentialId() != null) {
+            if (relay != null) relay.recordCapabilityTest(config, reason);
+            result.setProvider(OfficialRelayService.CODE);
+            result.setDetails(relayTextRoute(config));
         }
-        ConfigTestResult result = ConfigTestResult.ok("实际生成成功", provider.getProviderCode());
-        result.setDetails("已通过本站配置向上游发起文本生成；返回了助手正文。该测试会消耗少量上游额度。");
         return result;
+    }
+
+    private static String relayTextRoute(AiModelConfigVo config) {
+        return "Relay 型号 " + config.getRealModelCode() + " · " + config.getApiSuffix();
     }
 
     /**

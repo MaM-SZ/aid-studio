@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   build:
-    name: Maven package (Java 17)
+    name: Maven tests and package (Java 17)
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -48,5 +48,12 @@ jobs:
           java-version: "17"
           cache: maven
 
-      - name: Build backend
-        run: mvn --batch-mode --no-transfer-progress clean package -DskipTests
+      - name: Test and build backend
+        run: mvn --batch-mode --no-transfer-progress clean verify
+
+      - name: Check that Java tests ran
+        run: |
+          if ! find . -path '*/target/surefire-reports/TEST-*.xml' -type f -print -quit | grep -q .; then
+            echo "::error::No Java test results were produced."
+            exit 1
+          fi

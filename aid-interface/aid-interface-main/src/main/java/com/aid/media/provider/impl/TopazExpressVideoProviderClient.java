@@ -6,6 +6,7 @@ import cn.hutool.http.HttpResponse;
 import com.aid.common.exception.ServiceException;
 import com.aid.common.utils.ProviderEndpointUtils;
 import com.aid.domain.vo.AiModelConfigVo;
+import com.aid.media.provider.ProviderMediaAddress;
 import com.aid.media.dto.MediaVideoGenerateRequest;
 import com.aid.media.dto.ReferenceVideoInput;
 import com.aid.media.provider.ProviderErrorSanitizer;
@@ -89,10 +90,15 @@ public class TopazExpressVideoProviderClient implements VideoProviderClient {
 
     @Override
     public void validateRequest(AiModelConfigVo model, MediaVideoGenerateRequest request) {
-        buildBody(model, request);
+        buildBody(model, request, true);
     }
 
     static Map<String, Object> buildBody(AiModelConfigVo model, MediaVideoGenerateRequest request) {
+        return buildBody(model, request, false);
+    }
+
+    private static Map<String, Object> buildBody(AiModelConfigVo model, MediaVideoGenerateRequest request,
+                                                 boolean preflight) {
         if (model == null || !"prob-4".equals(model.getRealModelCode())) {
             throw new ServiceException("Topaz 视频模型编码无效");
         }
@@ -102,8 +108,8 @@ public class TopazExpressVideoProviderClient implements VideoProviderClient {
             throw new ServiceException("请提供一条有权访问的源视频记录");
         }
         ReferenceVideoInput input = source(request);
-        if (StrUtil.isBlank(input.getVideoUrl()) || !input.getVideoUrl().startsWith("https://")) {
-            throw new ServiceException("源视频须提供可访问的 HTTPS 地址");
+        if (!ProviderMediaAddress.isWebAddress(input.getVideoUrl(), true, preflight)) {
+            throw new ServiceException("源视频不可访问，请检查所引用的素材");
         }
         if (input.getDurationMs() == null || input.getDurationMs() < 1000 || input.getDurationMs() > 3_600_000
                 || input.getWidth() == null || input.getHeight() == null

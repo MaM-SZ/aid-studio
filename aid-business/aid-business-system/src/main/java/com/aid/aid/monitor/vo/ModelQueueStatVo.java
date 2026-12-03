@@ -31,6 +31,9 @@ public class ModelQueueStatVo
     /** 所属服务商ID */
     private Long providerId;
 
+    /** 当前是否实际使用 Relay 路由。 */
+    private boolean officialRelayActive;
+
     /** 所属服务商展示名 */
     private String providerName;
 

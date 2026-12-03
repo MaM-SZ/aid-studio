@@ -136,6 +136,54 @@ public class SkillAuthoringStorageService {
         return immutableProposalReceipt(existing);
     }
 
+    /** Resolve the active draft of an exact code only within its authenticated creator conversation. */
+    @Transactional(readOnly = true)
+    public Long findSavedConversationDraft(Long requestingRunId, String skillCode) {
+        if (requestingRunId == null || skillCode == null || !SKILL_CODE.matcher(skillCode).matches()) return null;
+        AidRuntimeRun requester = conversationRun(requestingRunId);
+        if (requester == null || requester.getUserId() == null || requester.getSessionId() == null) return null;
+        AidSkill skill = skillMapper.selectOne(Wrappers.<AidSkill>lambdaQuery()
+                .select(AidSkill::getId, AidSkill::getSkillCode)
+                .eq(AidSkill::getSkillCode, skillCode)
+                .eq(AidSkill::getOwnerType, "USER")
+                .eq(AidSkill::getOwnerUserId, requester.getUserId())
+                .eq(AidSkill::getVisibility, "PRIVATE")
+                .isNull(AidSkill::getCurrentVersionId)
+                .eq(AidSkill::getDelFlag, "0"));
+        if (skill == null || !skillCode.equals(skill.getSkillCode())) return null;
+        AidSkillDraft draft = draftMapper.selectOne(Wrappers.<AidSkillDraft>lambdaQuery()
+                .select(AidSkillDraft::getId, AidSkillDraft::getSkillId, AidSkillDraft::getCreatorRunId,
+                        AidSkillDraft::getCreatorStepId, AidSkillDraft::getProvenanceJson)
+                .eq(AidSkillDraft::getActiveKey, requester.getUserId() + ":" + skill.getId())
+                .eq(AidSkillDraft::getSkillId, skill.getId())
+                .eq(AidSkillDraft::getOwnerUserId, requester.getUserId())
+                .eq(AidSkillDraft::getStatus, "EDITING")
+                .isNotNull(AidSkillDraft::getCreatorRunId)
+                .isNotNull(AidSkillDraft::getCreatorStepId));
+        if (draft == null || draft.getCreatorRunId() >= requestingRunId) return null;
+        AidRuntimeRun creator = conversationRun(draft.getCreatorRunId());
+        if (creator == null || !Objects.equals(creator.getUserId(), requester.getUserId())
+                || !Objects.equals(creator.getSessionId(), requester.getSessionId())
+                || !Objects.equals(creator.getWorkspaceId(), requester.getWorkspaceId())
+                || !Objects.equals(creator.getProjectId(), requester.getProjectId())) return null;
+        AidRuntimeRunStep step = runtimeRunStepMapper.selectOne(Wrappers.<AidRuntimeRunStep>lambdaQuery()
+                .select(AidRuntimeRunStep::getToolCode)
+                .eq(AidRuntimeRunStep::getId, draft.getCreatorStepId())
+                .eq(AidRuntimeRunStep::getRunId, creator.getId())
+                .eq(AidRuntimeRunStep::getStepKind, "TOOL")
+                .eq(AidRuntimeRunStep::getStatus, "SUCCEEDED")
+                .eq(AidRuntimeRunStep::getDelFlag, "0"));
+        return step != null && com.aid.runtime.assistant.NativeSkillAuthoringContract.isProposalTool(step.getToolCode())
+                ? immutableProposalReceipt(draft).draftId() : null;
+    }
+
+    private AidRuntimeRun conversationRun(Long runId) {
+        return runtimeRunMapper.selectOne(Wrappers.<AidRuntimeRun>lambdaQuery()
+                .select(AidRuntimeRun::getId, AidRuntimeRun::getUserId, AidRuntimeRun::getSessionId,
+                        AidRuntimeRun::getWorkspaceId, AidRuntimeRun::getProjectId)
+                .eq(AidRuntimeRun::getId, runId).eq(AidRuntimeRun::getDelFlag, "0"));
+    }
+
     private static AuthoringDraftReceipt immutableProposalReceipt(AidSkillDraft draft) {
         if (draft == null) throw new ServiceException("创建草稿回执无效");
         return immutableProposalReceipt(draft.getSkillId(), draft.getId(), draft.getProvenanceJson());

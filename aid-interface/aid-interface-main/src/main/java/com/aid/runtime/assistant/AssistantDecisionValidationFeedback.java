@@ -141,6 +141,13 @@ public record AssistantDecisionValidationFeedback(
                 ObservedType.MISSING_PREREQUISITE, trustedContractDigest, List.of());
     }
 
+    public static AssistantDecisionValidationFeedback planAuthoringSourceModeRequired(String trustedContractDigest)
+    {
+        return create(Reason.PLAN_AUTHORING_SOURCE_MODE_REQUIRED, ActionFamily.PLAN,
+                SafePath.PLAN_AUTHORING_SOURCE_MODE, ExpectedShape.AUTHORING_SOURCE_MODE,
+                ObservedType.MISSING_PREREQUISITE, trustedContractDigest, List.of());
+    }
+
     public static AssistantDecisionValidationFeedback nativeArgumentsObjectRequired(
             ActionFamily actionFamily, String trustedContractDigest, ObservedType observedType)
     {
@@ -392,6 +399,10 @@ public record AssistantDecisionValidationFeedback(
                     && safePath == SafePath.PLAN_STEPS
                     && expectedShape == ExpectedShape.CURRENT_PLAN_READ_DEPENDENCIES
                     && observedType == ObservedType.MISSING_PREREQUISITE && issues.isEmpty();
+            case PLAN_AUTHORING_SOURCE_MODE_REQUIRED -> actionFamily == ActionFamily.PLAN
+                    && safePath == SafePath.PLAN_AUTHORING_SOURCE_MODE
+                    && expectedShape == ExpectedShape.AUTHORING_SOURCE_MODE
+                    && observedType == ObservedType.MISSING_PREREQUISITE && issues.isEmpty();
             case NATIVE_ARGUMENTS_OBJECT_REQUIRED -> actionFamily.supportsNativeArguments()
                     && safePath == SafePath.NATIVE_ARGUMENTS && expectedShape == ExpectedShape.OBJECT
                     && observedType.isJsonValueType() && observedType != ObservedType.OBJECT
@@ -432,6 +443,7 @@ public record AssistantDecisionValidationFeedback(
         PLAN_ARTIFACT_OUTPUT_REQUIRED,
         PLAN_INPUTS_NOT_READY,
         PLAN_READ_PREREQUISITES_REQUIRED,
+        PLAN_AUTHORING_SOURCE_MODE_REQUIRED,
         NATIVE_ARGUMENTS_OBJECT_REQUIRED,
         NATIVE_ARGUMENTS_JSON_INVALID,
         ARGUMENT_SCHEMA_MISMATCH,
@@ -464,6 +476,7 @@ public record AssistantDecisionValidationFeedback(
         PLAN_DELIVERABLES("$.plan.deliverables"),
         PLAN_COMPLETION_CRITERIA("$.plan.completionCriteria"),
         PLAN_STEP("$.plan.steps[*]"),
+        PLAN_AUTHORING_SOURCE_MODE("$.plan.steps[*].authoringSourceMode"),
         PLAN_OUTPUT_ARTIFACT_IDS("$.plan.steps[*].outputLogicalArtifactIds"),
         PLAN_INPUT_ARTIFACT_BINDING("$.plan.steps[*].inputArtifactBindings[*]"),
         NATIVE_ARGUMENTS("$.native.arguments"),
@@ -489,6 +502,7 @@ public record AssistantDecisionValidationFeedback(
         REMAINING_OPERATIONS_ONLY,
         RESOLVED_PLAN_INPUTS,
         CURRENT_PLAN_READ_DEPENDENCIES,
+        AUTHORING_SOURCE_MODE,
         CURRENT_PLAN_STEP_DEPENDENCIES,
         PLAN_PRODUCED_EVIDENCE_OR_DIRECT_READ_ONLY_QUERY,
         TRUSTED_SCHEMA,

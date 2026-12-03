@@ -6,15 +6,22 @@ export type StudioPromptDocSpan =
   | { type: 'mention'; ref: StudioComposerRef }
   | { type: 'camera'; mark: StudioCameraMark }
 
-const TOKEN_END = /[\s，。、；：！？,.;:!?(\[{'"\u3000@]/
-
-/** 将 prompt 与 refs 解析为有序片段；同 title 多实例按 refs 出现顺序 FIFO 消费。 */
+/** New chips have exact positions. Legacy references still match by title in document order. */
 export function parseStudioPromptToSpans(
   prompt: string,
   refs: StudioComposerRef[]
 ): StudioPromptDocSpan[] {
   const queues = new Map<string, StudioComposerRef[]>()
+  const positioned = new Map<number, StudioComposerRef>()
   for (const ref of refs) {
+    if (Array.isArray(ref.promptMentionOffsets)) {
+      for (const offset of ref.promptMentionOffsets) {
+        if (Number.isInteger(offset) && offset >= 0 && prompt.startsWith(`@${ref.title}`, offset)) {
+          positioned.set(offset, ref)
+        }
+      }
+      continue
+    }
     const title = ref.title
     const list = queues.get(title) ?? []
     list.push(ref)
@@ -45,16 +52,17 @@ export function parseStudioPromptToSpans(
       continue
     }
     if (prompt[i] === '@') {
+      const exact = positioned.get(i)
+      if (exact) {
+        flushText()
+        spans.push({ type: 'mention', ref: exact })
+        i += exact.title.length + 1
+        continue
+      }
       let matched = false
       for (const title of titles) {
         const token = `@${title}`
         if (!prompt.startsWith(token, i)) continue
-        const after = prompt[i + token.length]
-        // 允许 token 后为文末、空白/标点，或直接接下文（与 AutoLink 空格规则兼容）
-        if (after != null && !TOKEN_END.test(after) && after !== '\n') {
-          // 例如标题「图」误匹配「图片」——靠最长 title 优先已处理；
-          // 若标题不是前缀问题，仍允许非边界后接（中文常见）
-        }
         const queue = queues.get(title)
         flushText()
         if (queue && queue.length > 0) {
@@ -84,6 +92,41 @@ export function serializeStudioPromptSpans(spans: StudioPromptDocSpan[]): string
   }).join('')
 }
 
+export function studioPromptMentionOffsets(spans: StudioPromptDocSpan[]): Map<string, number[]> {
+  const result = new Map<string, number[]>()
+  let offset = 0
+  for (const span of spans) {
+    if (span.type === 'mention') {
+      const positions = result.get(span.ref.id) ?? []
+      positions.push(offset)
+      result.set(span.ref.id, positions)
+    }
+    offset += serializeStudioPromptSpans([span]).length
+  }
+  return result
+}
+
+export function withStudioPromptMentionOffsets(
+  refs: StudioComposerRef[] | undefined,
+  prompt: string,
+  offsets: ReadonlyMap<string, number[]>
+): StudioComposerRef[] | undefined {
+  let changed = false
+  const updated = refs?.flatMap(ref => {
+    const positions = offsets.get(ref.id)
+    if (!positions && ref.channel === 'mention' && ref.promptMentionOffsets?.length) {
+      changed = true
+      return []
+    }
+    if (!positions && !ref.promptMentionOffsets && !prompt.includes(`@${ref.title}`)) return ref
+    const next = positions ?? []
+    if (ref.promptMentionOffsets?.length === next.length && next.every((value, i) => value === ref.promptMentionOffsets?.[i])) return ref
+    changed = true
+    return { ...ref, promptMentionOffsets: next }
+  })
+  return changed ? updated : refs
+}
+
 type TiptapTextNode = { type: 'text'; text: string }
 type TiptapMentionNode = {
   type: 'studioMention'
@@ -99,7 +142,7 @@ type TiptapCameraNode = {
   type: 'studioCameraMark'
   attrs: StudioCameraMark
 }
-type TiptapInline = TiptapTextNode | TiptapMentionNode | TiptapCameraNode
+type TiptapInline = TiptapTextNode | TiptapMentionNode | TiptapCameraNode | { type: 'hardBreak' }
 type TiptapDoc = {
   type: 'doc'
   content: Array<{ type: 'paragraph'; content?: TiptapInline[] }>
@@ -139,7 +182,7 @@ export function studioPromptSpansToTiptapDoc(spans: StudioPromptDocSpan[]): Tipt
       if (index < chunks.length - 1) pushParagraph()
     })
   }
-  if (current.length || paragraphs.length === 0) pushParagraph()
+  pushParagraph()
   return { type: 'doc', content: paragraphs }
 }
 
@@ -157,10 +200,11 @@ export function tiptapDocToStudioPromptSpans(
       else spans.push({ type: 'text', text: '\n' })
     }
     for (const node of paragraph.content ?? []) {
-      if (node.type === 'text') {
+      if (node.type === 'text' || node.type === 'hardBreak') {
+        const text = node.type === 'hardBreak' ? '\n' : node.text
         const last = spans[spans.length - 1]
-        if (last?.type === 'text') last.text += node.text
-        else spans.push({ type: 'text', text: node.text })
+        if (last?.type === 'text') last.text += text
+        else spans.push({ type: 'text', text })
         continue
       }
       if (node.type === 'studioCameraMark') {

@@ -4,6 +4,7 @@ import com.aid.aid.domain.AidAiBusinessModelBinding;
 import com.aid.aid.domain.AidAiModel;
 import com.aid.aid.domain.AidAiModelCapability;
 import com.aid.aid.domain.AidAiModelFuncConfig;
+import com.aid.aid.domain.AidAiModelProtocolBinding;
 import com.aid.aid.domain.model.ModelCapabilityDefinition;
 import com.aid.aid.mapper.AidAiBusinessModelBindingMapper;
 import com.aid.aid.mapper.AidAiModelCapabilityMapper;
@@ -29,12 +30,33 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ModelBusinessBindingService {
+    private static final String PROTOCOL_BINDING = "_protocolBinding";
+
+    public static String protocolBinding(String json) {
+        var defaults = json == null || json.isBlank() ? null : JSON.parseObject(json);
+        return defaults == null ? null : defaults.getString(PROTOCOL_BINDING);
+    }
+
+    static String withProtocolBinding(String json, String code) {
+        var defaults = json == null || json.isBlank() ? new com.alibaba.fastjson2.JSONObject() : JSON.parseObject(json);
+        defaults.put(PROTOCOL_BINDING, code);
+        return defaults.toJSONString();
+    }
+
+    static String parameterDefaults(String json) {
+        if (protocolBinding(json) == null) return json;
+        var defaults = JSON.parseObject(json);
+        defaults.remove(PROTOCOL_BINDING);
+        return defaults.isEmpty() ? null : defaults.toJSONString();
+    }
+
     private static final Set<String> INPUT_ADAPTIVE_IMAGE_FUNCTIONS = Set.of(
             "main_character_image", "main_scene_image", "main_prop_image",
             "main_storyboard_image", "image_edit");
 
     private final AidAiBusinessModelBindingMapper bindings;
     private final AidAiModelCapabilityMapper capabilities;
+    private final com.aid.aid.mapper.AidAiModelProtocolBindingMapper routes;
     private final IAidAiModelService models;
     private final IAidAiModelFuncConfigService functions;
     private final IAiOrchestrationService orchestration;
@@ -43,6 +65,11 @@ public class ModelBusinessBindingService {
     public List<AidAiBusinessModelBinding> forModel(Long modelId) {
         return bindings.selectList(Wrappers.<AidAiBusinessModelBinding>lambdaQuery()
                 .eq(AidAiBusinessModelBinding::getModelId, modelId).orderByAsc(AidAiBusinessModelBinding::getSortOrder));
+    }
+
+    void removeMigratedModelBindings(Long retiredModelId) {
+        bindings.delete(Wrappers.<AidAiBusinessModelBinding>lambdaQuery()
+                .eq(AidAiBusinessModelBinding::getModelId, retiredModelId));
     }
 
     public List<AidAiBusinessModelBinding> forFunction(String funcCode) {
@@ -179,12 +206,18 @@ public class ModelBusinessBindingService {
                     binding.getFuncCode(), chosen.getGenerateMode())) {
                 fail("多参模型池不能绑定首尾帧能力，请使用首尾帧模型池");
             }
+            String route = protocolBinding(binding.getDefaultsJson());
+            if (route != null && routes.selectCount(Wrappers.<AidAiModelProtocolBinding>lambdaQuery()
+                    .eq(AidAiModelProtocolBinding::getModelId, modelId)
+                    .eq(AidAiModelProtocolBinding::getCapabilityCode, binding.getCapabilityCode())
+                    .eq(AidAiModelProtocolBinding::getBindingCode, route)) != 1) fail("业务对应的调用协议不存在");
             if (!unique.add(binding.getFuncCode() + "/" + binding.getCapabilityCode())) fail("业务能力绑定重复");
             functionCodes.add(binding.getFuncCode());
-            if (binding.getDefaultsJson() != null && !binding.getDefaultsJson().isBlank()) {
+            String defaults = parameterDefaults(binding.getDefaultsJson());
+            if (defaults != null && !defaults.isBlank()) {
                 var definition = rows.stream().filter(row -> Objects.equals(row.getCapabilityCode(), binding.getCapabilityCode()))
                         .map(row -> JSON.parseObject(row.getDefinitionJson(), ModelCapabilityDefinition.class)).findFirst().orElseThrow();
-                ModelParameterValidator.validateBusinessDefaults(definition, JSON.parseObject(binding.getDefaultsJson()));
+                ModelParameterValidator.validateBusinessDefaults(definition, JSON.parseObject(defaults));
             }
         }
         for (String code : functionCodes.stream().sorted().toList()) {

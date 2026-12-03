@@ -28,17 +28,22 @@ public final class MediaGenerationSceneResolver {
     private MediaGenerationSceneResolver() {
     }
 
+    public static String videoSceneForMode(String mode) {
+        if (mode == null) return null;
+        return switch (mode) {
+            case "text_to_video" -> "textToVideo";
+            case "image_to_video", "last_frame_to_video" -> "imageToVideo";
+            case "start_end_to_video" -> "startEndToVideo";
+            case "reference_to_video" -> "referenceToVideo";
+            case "video_edit", "video_extend", "video_enhance", "feature_video", "video_to_video", "lip_sync" -> "videoToVideo";
+            default -> null;
+        };
+    }
+
     public static ResolvedVideoScene resolveVideo(AiModelConfigVo modelConfig,
                                                   MediaVideoGenerateRequest request) {
         if (modelConfig != null && modelConfig.getCapabilityCode() != null) {
-            String scene = switch (modelConfig.getGenerateMode()) {
-                case "text_to_video" -> "textToVideo";
-                case "image_to_video", "last_frame_to_video" -> "imageToVideo";
-                case "start_end_to_video" -> "startEndToVideo";
-                case "reference_to_video" -> "referenceToVideo";
-                case "video_edit", "video_extend", "video_enhance", "feature_video", "video_to_video", "lip_sync" -> "videoToVideo";
-                default -> null;
-            };
+            String scene = videoSceneForMode(modelConfig.getGenerateMode());
             if (scene != null) return new ResolvedVideoScene(scene, billingGenerateMode(scene));
         }
         JsonNode capability = ModelCapabilityResolver.parseCapability(

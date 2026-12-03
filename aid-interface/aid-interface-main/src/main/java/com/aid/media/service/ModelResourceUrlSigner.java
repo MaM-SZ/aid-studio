@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
@@ -25,6 +26,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ModelResourceUrlSigner
 {
+    private static final Set<String> TEXT_MEDIA_TYPES = Set.of("image", "audio", "video", "document");
+
     private final OssTemplate ossTemplate;
 
     public void sign(MediaImageGenerateRequest request)
@@ -71,7 +74,7 @@ public class ModelResourceUrlSigner
         request.setOptions(signMap(request.getOptions(), signedUrls));
     }
 
-    /** 文本多模态只签名显式声明为 image 的内容块。 */
+    /** 文本多模态只签名显式声明的媒体内容块。 */
     public void sign(MediaTextGenerateRequest request)
     {
         if (request == null || request.getMessages() == null)
@@ -87,7 +90,8 @@ public class ModelResourceUrlSigner
             }
             for (MediaTextGenerateRequest.TextContentPart part : message.getParts())
             {
-                if (part != null && "image".equalsIgnoreCase(part.getType()))
+                if (part != null && part.getType() != null
+                        && TEXT_MEDIA_TYPES.contains(part.getType().toLowerCase(java.util.Locale.ROOT)))
                 {
                     part.setUrl(signOne(part.getUrl(), signedUrls));
                 }

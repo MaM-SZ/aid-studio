@@ -12,3 +12,9 @@ export function canvasProjectCanMutate(
 ): boolean {
   return Boolean(role && role !== 'VIEWER' && connected)
 }
+
+/** Asset intake uses project membership; saving node changes still requires a collaboration session. */
+export function canvasAttachmentUploadDisabledReason(role: CanvasProjectRole | null | undefined): string {
+  if (!role) return '画布权限加载中'
+  return role === 'OWNER' || role === 'EDITOR' ? '' : '当前账号只有查看权限'
+}

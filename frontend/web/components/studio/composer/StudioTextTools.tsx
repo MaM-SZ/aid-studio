@@ -34,7 +34,7 @@ export function StudioTextTools({ nodeId, runtime }: {
         onChange={async (event) => {
           const file = event.currentTarget.files?.[0]
           event.currentTarget.value = ''
-          if (!file || importFlight.current || !runtime.canMutate) return
+          if (!file || importFlight.current || runtime.attachmentUploadDisabledReason) return
           importFlight.current = true
           const importEpoch = requestEpoch.current.value
           setImporting(true)
@@ -49,7 +49,7 @@ export function StudioTextTools({ nodeId, runtime }: {
           }
         }}
       />
-      <StudioCanvasTooltip title={!runtime.canMutate ? '当前画布不可编辑，请检查成员权限或协作连接' : importing ? '正在导入文本' : '导入文本文件'}><button type="button" className="studio-text-tools__action" disabled={!runtime.canMutate || importing}
+      <StudioCanvasTooltip title={runtime.attachmentUploadDisabledReason || (importing ? '正在导入文本' : '导入文本文件')}><button type="button" className="studio-text-tools__action" disabled={Boolean(runtime.attachmentUploadDisabledReason) || importing}
         onClick={() => inputRef.current?.click()}>
         <StudioChromeIcon name="importText" fallback={<FileTextOutlined />} /> {importing ? '导入中' : '导入文本'}
       </button></StudioCanvasTooltip>

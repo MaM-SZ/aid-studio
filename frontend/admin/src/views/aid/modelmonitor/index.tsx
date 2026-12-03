@@ -329,6 +329,8 @@ export default function ModelQueueMonitorPage() {
   }, [autoRefresh, load]);
 
   const health = snapshot?.health || null;
+  const relay = snapshot?.providers.find((provider) => provider.providerCode === 'visual_aid_official');
+  const relayId = relay?.providerId;
 
   // 队列侧：modelCode → 排队/并发行
   const queueModelByCode = useMemo(() => {
@@ -353,29 +355,35 @@ export default function ModelQueueMonitorPage() {
     [enabledFilter]
   );
 
-  // 健康侧：providerId → 该服务商模型时间线（已按启停筛选）
+  // 用当前实际调用供应商分组；健康历史继续按模型统计。
   const healthByProviderId = useMemo(() => {
-    const m = new Map<number, ModelHealthTimeline[]>();
-    (health?.providerTimelines || []).forEach((t) => {
-      if (t.providerId == null || !matchModelEnabled(t.enabled)) return;
-      const list = m.get(t.providerId) || [];
-      list.push(t);
-      m.set(t.providerId, list);
+    const grouped = new Map<number, ModelHealthTimeline[]>();
+    (health?.providerTimelines || []).forEach((timeline) => {
+      if (timeline.providerId == null || !matchModelEnabled(timeline.enabled)) return;
+      const relayActive = queueModelByCode.get(timeline.modelCode)?.officialRelayActive === true;
+      if (timeline.providerId === relayId && !relayActive) return;
+      const providerId = relayActive && relayId != null ? relayId : timeline.providerId;
+      const list = grouped.get(providerId) || [];
+      list.push(providerId === timeline.providerId ? timeline : { ...timeline, providerId });
+      grouped.set(providerId, list);
     });
-    return m;
-  }, [health, matchModelEnabled]);
+    return grouped;
+  }, [health, matchModelEnabled, queueModelByCode, relayId]);
 
   // 服务商 Tab 列表：以队列快照为主（含并发信息），按启停筛选后按名称稳定排序（避免负载变化导致 Tab 跳动）
   const providerTabsData = useMemo(() => {
     const providers = (snapshot?.providers || []).filter((p) => matchProviderEnabled(p.status));
-    providers.sort((a, b) => (a.providerName || '').localeCompare(b.providerName || '', 'zh-CN'));
+    providers.sort((a, b) =>
+      Number(b.providerId === relayId) - Number(a.providerId === relayId)
+      || (a.providerName || '').localeCompare(b.providerName || '', 'zh-CN')
+    );
     return providers.map((p) => {
       const timelines = p.providerId != null ? healthByProviderId.get(p.providerId) || [] : [];
       const errorModels = timelines.filter((t) => t.latestStatus === 'error');
       const degradedModels = timelines.filter((t) => t.latestStatus === 'degraded');
       return { provider: p, timelines, errorModels, degradedModels };
     });
-  }, [snapshot, healthByProviderId, matchProviderEnabled]);
+  }, [snapshot, healthByProviderId, matchProviderEnabled, relayId]);
 
   // 当前筛选口径下可见的全部模型时间线（横幅计数与异常清单口径与页面展示一致）
   const visibleTimelines = useMemo(
@@ -401,14 +409,10 @@ export default function ModelQueueMonitorPage() {
     return Array.from(set).map((t) => ({ label: t, value: t }));
   }, [health, snapshot]);
 
-  // 默认激活 Tab：优先有异常模型的服务商，否则第一个；筛选后当前 Tab 不可见时自动重置
-  useEffect(() => {
-    if (providerTabsData.length === 0) return;
-    const exists = providerTabsData.some((d) => String(d.provider.providerId) === activeProviderKey);
-    if (activeProviderKey && exists) return;
-    const withError = providerTabsData.find((d) => d.errorModels.length > 0);
-    setActiveProviderKey(String((withError || providerTabsData[0]).provider.providerId));
-  }, [providerTabsData, activeProviderKey]);
+  const selectedProvider = providerTabsData.find(({ provider }) => String(provider.providerId) === activeProviderKey)
+    ?? providerTabsData.find(({ provider }) => provider.providerId === relayId)
+    ?? providerTabsData.find(({ errorModels }) => errorModels.length > 0)
+    ?? providerTabsData[0];
 
   /** 点击异常模型 → 切换到对应服务商 Tab 并滚动定位 + 短暂高亮 */
   const locateModel = useCallback((timeline: ModelHealthTimeline) => {
@@ -678,7 +682,9 @@ export default function ModelQueueMonitorPage() {
 
         {/* 模型维度：每个模型一行方块时间轴 */}
         {filtered.length === 0 ? (
-          <Empty description={timelines.length === 0 ? '该服务商暂无健康数据' : '无匹配模型'} />
+          <Empty description={timelines.length === 0
+            ? (p.providerId === relayId && health ? '暂无生效的中转模型' : '该服务商暂无健康数据')
+            : '无匹配模型'} />
         ) : (
           filtered.map((t) => {
             const q = queueModelByCode.get(t.modelCode);
@@ -709,6 +715,9 @@ export default function ModelQueueMonitorPage() {
                   <strong>{t.modelName || t.modelCode}</strong>
                   <span style={{ fontSize: 12, color: '#94a3b8' }}>{t.modelCode}</span>
                   {t.modelType && <Tag>{t.modelType}</Tag>}
+                  {q?.officialRelayActive && q.providerId !== relayId && (
+                    <Tag color="blue">{q.providerName ? `官转 · ${q.providerName}` : '官转'}</Tag>
+                  )}
                   {t.enabled === false && <Tag color="default">停用</Tag>}
                   <RouteHealthPopover modelCode={t.modelCode} />
                   <Tag
@@ -907,7 +916,7 @@ export default function ModelQueueMonitorPage() {
           ) : (
             <Tabs
               items={tabItems}
-              activeKey={activeProviderKey}
+              activeKey={selectedProvider ? String(selectedProvider.provider.providerId) : undefined}
               onChange={setActiveProviderKey}
               size="small"
             />

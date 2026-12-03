@@ -5,7 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/aid-updater -config /etc/aid-updater/config.json
+ExecStart=/usr/local/bin/aid-updater-supervisor -supervise /usr/local/bin/aid-updater -config /etc/aid-updater/config.json
 # 自升级完成后进程主动退出，由 systemd 拉起新版本
 Restart=always
 RestartSec=3

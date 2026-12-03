@@ -982,6 +982,21 @@ export default function UpgradeConfigPage() {
     </div>
   );
 
+  const componentLabels: Record<string, string> = {
+    server: '服务端',
+    admin: '管理后台',
+    web: 'Web 用户端',
+    sql: '数据库 SQL',
+    updater: '升级器',
+    deployment: '部署脚本与运行配置模板'
+  };
+  const scopedUpdates = (status?.updateComponents ?? [])
+    .map((component) => componentLabels[component])
+    .filter(Boolean);
+  const updateDescription = scopedUpdates.length > 0
+    ? '涉及更新的组件为' + scopedUpdates.join('、') + '。升级前会自动备份并校验制品，服务将短暂重启。'
+    : '升级前会自动备份并校验制品，服务将在升级期间短暂重启。';
+
   const statusNotice = (() => {
     if (!status) return null;
     if (status.checkError) {
@@ -1005,7 +1020,7 @@ export default function UpgradeConfigPage() {
           type="warning"
           showIcon
           message="请先升级升级器"
-          description={`系统 v${status.latestVersion || '-'} 与升级器 v${updater.latestVersion || '-'} 均有更新。为保证SQL、备份和回滚协议兼容，必须先完成升级器更新。`}
+          description="当前升级器有新制品。升级器更新完成后，即可继续升级系统。"
           action={
             <Button type="primary" disabled={taskBusy} onClick={handleUpgradeUpdater}>
               先升级升级器
@@ -1039,7 +1054,7 @@ export default function UpgradeConfigPage() {
               <Text type="secondary">{status.publishedAt || '-'}</Text>
             </Space>
           }
-          description="升级前会自动备份并校验制品，服务将在升级期间短暂重启。"
+          description={updateDescription}
           action={
             <Button
               type="primary"
@@ -2089,7 +2104,7 @@ export default function UpgradeConfigPage() {
     <div className="upgrade-page__tab-panel">
       <div className="upgrade-page__section-toolbar">
         <Space>
-          <Text strong>官方资源初始化</Text>
+          <Text strong>导入官方资源</Text>
           <Tag color={assetsStatus?.initialized ? 'green' : 'orange'}>
             {assetsStatus?.initialized ? '已初始化' : '未初始化'}
           </Tag>
@@ -2103,7 +2118,7 @@ export default function UpgradeConfigPage() {
         <Alert
           type={assetsStatus?.initialized ? 'success' : 'warning'}
           showIcon
-          message={assetsStatus?.initialized ? '官方资源已就绪' : '请初始化官方资源包'}
+          message={assetsStatus?.initialized ? '已检测到本地资源' : '请导入官方资源包'}
           description={assetsStatus?.message || '上传官方资源包后，系统会校验文件并自动解压到本地存储目录。'}
           className="upgrade-page__modal-alert"
         />
@@ -2121,7 +2136,7 @@ export default function UpgradeConfigPage() {
           type="info"
           showIcon
           message="资源包结构说明"
-          description="支持 .tar 和 .tar.gz。压缩包内必须包含 files/aid 目录；系统只会安装该目录，并校验资源清单、防止路径越界。再次初始化会完整替换旧的 aid 资源目录。"
+          description="支持 .tar 和 .tar.gz。系统校验包内的 files/aid 资源。重新导入时补齐缺失文件，保留已有同名文件。"
           className="upgrade-page__modal-alert"
         />
 

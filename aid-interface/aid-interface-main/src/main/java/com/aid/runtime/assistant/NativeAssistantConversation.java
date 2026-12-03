@@ -121,8 +121,9 @@ public final class NativeAssistantConversation {
             List<TextMessageItem> exchange = exchange(assistant, step, previous,
                     executed -> observations.nativeObservation(run.getUserId(), run, executed, 2_000_000),
                     approvals::selectById);
-            for (var call : Optional.ofNullable(assistant.getToolCalls()).orElse(List.of()))
-                require(callIds.add(call.getId()), "NATIVE_HISTORY_CALL_DUPLICATE");
+            for (TextMessageItem message : exchange)
+                for (var call : Optional.ofNullable(message.getToolCalls()).orElse(List.of()))
+                    require(callIds.add(call.getId()), "NATIVE_HISTORY_CALL_DUPLICATE");
             characters += JSON.toJSONString(exchange).length();
             require(characters <= MAX_HISTORY_CHARS, "NATIVE_HISTORY_LIMIT");
             messages.addAll(exchange);
@@ -161,10 +162,13 @@ public final class NativeAssistantConversation {
                         && step.getId() > main.getId()).map(AidRuntimeRunStep::getId).min(Long::compareTo).orElse(null);
         JSONObject decision = JSON.parseObject(main.getOutputJson());
         require(decision != null, "NATIVE_HISTORY_DECISION_MISSING");
+        boolean hostRead = NativeHostSkillPrerequisites.isReadDecision(decision);
         var calls = assistant.getToolCalls();
-        if (calls == null || calls.isEmpty()) return List.of(assistant);
+        if (!hostRead && (calls == null || calls.isEmpty())) return List.of(assistant);
         List<JSONObject> decisions = new ArrayList<>();
-        if (NativeAssistantToolBatch.ACTION.equals(decision.getString("action"))) {
+        if (hostRead) {
+            decisions.add(decision);
+        } else if (NativeAssistantToolBatch.ACTION.equals(decision.getString("action"))) {
             var batch = NativeAssistantToolBatch.parse(main.getOutputJson());
             require(batch.calls().size() == calls.size(), "NATIVE_HISTORY_BATCH_CHANGED");
             for (int i = 0; i < calls.size(); i++) {
@@ -178,9 +182,9 @@ public final class NativeAssistantConversation {
             decisions.add(decision);
         }
         List<TextMessageItem> result = new ArrayList<>();
-        result.add(assistant);
+        if (!hostRead) result.add(assistant);
         Long stoppedAfterStep = null;
-        for (int i = 0; i < calls.size(); i++) {
+        for (int i = 0; i < decisions.size(); i++) {
             JSONObject applied = decisions.get(i);
             String action = applied.getString("action");
             JSONObject receipt;
@@ -229,6 +233,9 @@ public final class NativeAssistantConversation {
                         "NATIVE_HISTORY_RECEIPT_UNRESOLVED");
                 require(!"TOOL".equals(action) || Objects.equals(execution.getToolCode(), operation.getString("toolCode")),
                         "NATIVE_HISTORY_BINDING_CHANGED");
+                // Fixed reads already enter the verified current-plan priorResults. Keep the
+                // original provider archive for audit and the single user envelope for replay.
+                if (hostRead) continue;
                 receipt = JSONObject.of("runtimeStepId", execution.getId(), "status", execution.getStatus(),
                         "output", preTaskFailure ? null : observation.apply(execution),
                         "outputArtifactRef", execution.getOutputArtifactRef());

@@ -230,7 +230,23 @@
 }
 
 .studio-model-menu--tabbed { height: min(420px, 56vh); }
-.studio-model-menu--tabbed .studio-model-menu__list { flex: 1 1 auto; max-height: none; align-content: start; }
+.studio-model-menu--fixed { height: min(360px, 56vh); }
+.studio-model-menu:is(.studio-model-menu--tabbed, .studio-model-menu--fixed) .studio-model-menu__list {
+  flex: 1 1 auto;
+  max-height: none;
+  align-content: start;
+}
+
+.studio-model-menu__state button {
+  margin-inline-start: 8px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--studio-ui-control);
+  color: var(--studio-ui-text);
+  font: inherit;
+  cursor: pointer;
+}
 
 .studio-model-menu__tabs {
   margin: 0 8px 8px;

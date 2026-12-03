@@ -47,6 +47,19 @@ function configuration(v:Values):ComputeConfiguration {const result:ComputeConfi
 const required=[{required:true,message:'请填写此项'}];
 const codeRules=[...required,{pattern:/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/,message:'使用字母、数字、点、下划线或短横线'}];
 
+function createComputeRequestId(): string {
+  const crypto = globalThis.crypto;
+  if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
+  if (typeof crypto?.getRandomValues !== 'function') {
+    throw new Error('当前浏览器无法生成安全的保存标识，请使用 HTTPS 或更新浏览器');
+  }
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
 export default function ComputeNodesPage(){
   const [rows,setRows]=useState<ComputeNode[]>([]),[total,setTotal]=useState(0),[loading,setLoading]=useState(false);
   const [query,setQuery]=useState({pageNum:1,pageSize:10,keyword:''}),[keyword,setKeyword]=useState(''),[epoch,setEpoch]=useState(0);
@@ -73,16 +86,43 @@ export default function ComputeNodesPage(){
     finally{activationFlight.current=false;if(alive.current)setActivating(null);}
   };
   const flight=useRef(false),requestId=useRef(''),alive=useRef(true),generation=useRef(0);
+  const editorGeneration = useRef(0);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
   useEffect(()=>{const current=++generation.current;setLoading(true);
     listComputeNodes(query,epoch>0).then((result:any)=>{if(alive.current&&current===generation.current){setRows(result.rows||[]);setTotal(result.total||0);}})
       .catch(()=>{if(alive.current&&current===generation.current)message.error('计算节点读取失败，请重试');})
       .finally(()=>{if(alive.current&&current===generation.current)setLoading(false);});
   },[query,epoch]);
-  const edit=async(row?:ComputeNode)=>{try{const current=row?(await readComputeNode(row.nodeKey) as any).data:null;
-    if(!alive.current)return;setEditing(current);requestId.current=crypto.randomUUID();setFailure('');setStage(0);setProbe(null);
-    form.setFieldsValue({...toValues(current?.configuration||defaults),probeWorkerId:current?.workerId||'',probeSecret:''});setOpen(true);
-  }catch{message.error('节点配置读取失败');}};
+  const initializeEditor = (current: ComputeNode | null) => {
+    setEditing(current);
+    requestId.current = '';
+    setFailure('');
+    setStage(0);
+    setProbe(null);
+    form.setFieldsValue({
+      ...toValues(current?.configuration || defaults),
+      probeWorkerId: current?.workerId || '',
+      probeSecret: '',
+    });
+    setOpen(true);
+  };
+  const add = () => {
+    editorGeneration.current += 1;
+    initializeEditor(null);
+  };
+  const edit = async (row: ComputeNode) => {
+    const currentGeneration = ++editorGeneration.current;
+    try {
+      const result = await readComputeNode(row.nodeKey) as { data?: ComputeNode };
+      if (!alive.current || currentGeneration !== editorGeneration.current) return;
+      if (!result.data?.configuration) throw new Error('节点配置未返回');
+      initializeEditor(result.data);
+    } catch {
+      if (alive.current && currentGeneration === editorGeneration.current) {
+        message.error({ key: 'compute-node-read', content: '节点配置读取失败，请重试' });
+      }
+    }
+  };
   const checkConnection=async()=>{
     if(probeFlight.current||certificateBusy)return;probeFlight.current=true;setChecking(true);setFailure('');
     try{
@@ -100,7 +140,18 @@ export default function ComputeNodesPage(){
     if(stage===1){try{configuration(await form.validateFields());setFailure('');setStage(2);}catch(error:any){if(!error?.errorFields)setFailure(error?.message||'请核对资源配置');}return;}
     await save();};
   const save=async()=>{if(flight.current)return;flight.current=true;setSaving(true);setFailure('');
-    try{if(!probe)throw Error('请先检测计算节点连接');const v=await form.validateFields();await saveComputeNode({nodeKey:editing?.nodeKey||null,expectedRevision:editing?.revision||null,clientRequestId:requestId.current,configuration:configuration(v),probeId:probe.proofId});
+    try {
+      if (!probe) throw new Error('请先检测计算节点连接');
+      const values = await form.validateFields();
+      const nodeConfiguration = configuration(values);
+      requestId.current ||= createComputeRequestId();
+      await saveComputeNode({
+        nodeKey: editing?.nodeKey || null,
+        expectedRevision: editing?.revision || null,
+        clientRequestId: requestId.current,
+        configuration: nodeConfiguration,
+        probeId: probe.proofId,
+      });
       if(alive.current){setOpen(false);setEpoch(n=>n+1);message.success('配置草稿已保存，验证并启用后才影响新任务');}
     }catch(error:any){if(alive.current&&!error?.errorFields)setFailure(error?.msg||error?.message||'保存未确认，请保留当前内容并重试');}
     finally{flight.current=false;if(alive.current)setSaving(false);}};
@@ -118,7 +169,7 @@ export default function ComputeNodesPage(){
     <Typography.Paragraph type="secondary">管理计算服务的连接与资源额度。配置值是调度上限，实际可用能力以节点验证和资源上报为准。</Typography.Paragraph>
     <Space wrap><Input aria-label="搜索计算节点" placeholder="节点名称" value={keyword} maxLength={100} onChange={e=>setKeyword(e.target.value)} onPressEnter={()=>setQuery({...query,pageNum:1,keyword})}/>
       <Button icon={<SearchOutlined/>} onClick={()=>setQuery({...query,pageNum:1,keyword})}>查询</Button><Button icon={<ReloadOutlined/>} loading={loading} onClick={()=>setEpoch(n=>n+1)}>刷新</Button>
-      <Auth permission="aid:compute:edit"><Button type="primary" icon={<PlusOutlined/>} onClick={()=>void edit()}>新增节点</Button></Auth></Space>
+      <Auth permission="aid:compute:edit"><Button type="primary" icon={<PlusOutlined/>} onClick={add}>新增节点</Button></Auth></Space>
     <Table rowKey="nodeKey" dataSource={rows} loading={loading} scroll={{x:980}} pagination={{current:query.pageNum,pageSize:query.pageSize,total,showSizeChanger:true,onChange:(pageNum,pageSize)=>setQuery({...query,pageNum,pageSize})}}
       columns={[
         {title:'节点名称',dataIndex:['configuration','name'],render:(name:string,row:ComputeNode)=><Button type="link" onClick={()=>setDetail(row)}>{name}</Button>},

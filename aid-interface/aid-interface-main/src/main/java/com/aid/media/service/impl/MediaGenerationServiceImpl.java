@@ -317,13 +317,26 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         return prepareImageBilling(request, true);
     }
 
+    @Override
+    public PreparedMediaBillingInput prepareImageBilling(MediaImageGenerateRequest request, AiModelConfigVo testedModel)
+    {
+        return prepareImageBilling(request, false, Objects.requireNonNull(testedModel));
+    }
+
     private PreparedMediaBillingInput prepareImageBilling(MediaImageGenerateRequest request, boolean verifyMetadata)
+    {
+        return prepareImageBilling(request, verifyMetadata, null);
+    }
+
+    private PreparedMediaBillingInput prepareImageBilling(MediaImageGenerateRequest request, boolean verifyMetadata,
+                                                          AiModelConfigVo testedModel)
     {
         if (request == null)
         {
             throw MediaPreparationErrorCode.MEDIA_INPUTS_INVALID.reject("请求不能为空");
         }
-        AiModelConfigVo modelConfig = invocationResolver.select(resolveModel(request.getModelName(), MediaType.IMAGE,
+        AiModelConfigVo modelConfig = testedModel != null ? testedModel
+                : invocationResolver.select(resolveModel(request.getModelName(), MediaType.IMAGE,
                 request.getBusinessFuncCode(), request.getCapabilityCode(), request.getUserId()), request.getCapabilityCode());
         // 区域编辑的真实原图尺寸必须先于模型参数默认值写回，避免默认 1024x1024 覆盖非 1024 原图。
         validateAndNormalizeProtectedImageEdit(request, modelConfig, verifyMetadata);
@@ -397,14 +410,27 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         return prepareVideoBilling(request, true, true);
     }
 
+    @Override
+    public PreparedMediaBillingInput prepareReadOnlyVideoBilling(MediaVideoGenerateRequest request, AiModelConfigVo testedModel)
+    {
+        return prepareVideoBilling(request, false, false, Objects.requireNonNull(testedModel));
+    }
+
     private PreparedMediaBillingInput prepareVideoBilling(
             MediaVideoGenerateRequest request, boolean verifyMetadata, boolean allowQuoteProbe)
+    {
+        return prepareVideoBilling(request, verifyMetadata, allowQuoteProbe, null);
+    }
+
+    private PreparedMediaBillingInput prepareVideoBilling(MediaVideoGenerateRequest request, boolean verifyMetadata,
+                                                          boolean allowQuoteProbe, AiModelConfigVo testedModel)
     {
         if (request == null)
         {
             throw MediaPreparationErrorCode.MEDIA_INPUTS_INVALID.reject("请求不能为空");
         }
-        AiModelConfigVo modelConfig = invocationResolver.select(resolveModel(request.getModelName(), MediaType.VIDEO, request.getUserId()), request.getCapabilityCode());
+        AiModelConfigVo modelConfig = testedModel != null ? testedModel : invocationResolver.select(
+                resolveModel(request.getModelName(), MediaType.VIDEO, request.getUserId()), request.getCapabilityCode());
         com.aid.media.provider.VideoProviderConfigurationValidator.validate(modelConfig);
         invocationResolver.normalize(modelConfig, request);
         validatePromptForModel(modelConfig, request.getPrompt());
@@ -564,6 +590,8 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         validateTextRequest(request);
         AiModelConfigVo modelConfig = invocationResolver.select(resolveTextModel(request), request.getCapabilityCode());
         invocationResolver.normalize(modelConfig, request);
+        prepareOpenAiBackgroundContext(modelConfig, request, request.getUserId() != null
+                ? request.getUserId() : getCurrentUserIdSafe());
         if (verifyMetadata) verifiedMediaInputService.text(modelConfig, request);
         verifiedMediaInputService.normalizeText(modelConfig, request, verifyMetadata);
         TextOutputLimitResolver.normalize(request, modelConfig, verifyMetadata);
@@ -572,11 +600,77 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             textClient.validateNativeNonStream(request);
             textClient.validateRequest(modelConfig, request);
         });
-        BillingInput input = BillingInputExtractor.fromTextRequest(request);
+        BillingInput input = BillingInputExtractor.fromTextRequest(request, modelConfig);
         input.setInputMetadataPending(!verifyMetadata && request.getMessages() != null
                 && request.getMessages().stream().anyMatch(message -> message != null && message.getParts() != null
                 && message.getParts().stream().anyMatch(part -> part != null && !"text".equalsIgnoreCase(part.getType()))));
         return new PreparedMediaBillingInput(modelConfig, input);
+    }
+
+    private void prepareOpenAiBackgroundContext(AiModelConfigVo config, MediaTextGenerateRequest request, Long userId) {
+        var options = request.getOptions();
+        if (options == null || !com.aid.media.provider.OpenAiResponsesProtocol.isOfficialRoute(config)) return;
+        Object raw = options.get("openai_previous_task_id");
+        Map<?, ?> window = options.get("background_options") instanceof Map<?, ?> values ? values : Map.of();
+        Object continuation = window.get("continuation_id");
+        if (continuation != null) {
+            if (userId == null || userId <= 0 || !(continuation instanceof String value)
+                    || !value.matches("[A-Za-z0-9_-]{1,64}")) {
+                throw new ServiceException("后台续轮标识无效");
+            }
+            request.setOpenAiContinuationKey(cn.hutool.crypto.digest.DigestUtil.sha256Hex(
+                    userId + ":" + config.getId() + ":" + value));
+        }
+        if (raw == null) return;
+        String id = String.valueOf(raw);
+        if (!id.matches("[1-9][0-9]{0,18}") || userId == null || userId <= 0
+                || !com.aid.media.provider.OpenAiResponsesProtocol.backgroundRequested(options)
+                || Boolean.TRUE.equals(request.getStream())) {
+            throw new ServiceException("上一次后台任务编号无效");
+        }
+        Long previousTaskId;
+        try { previousTaskId = Long.valueOf(id); }
+        catch (NumberFormatException invalid) { throw new ServiceException("上一次后台任务编号无效"); }
+        AidMediaTask previous = aidMediaTaskMapper.selectOne(new LambdaQueryWrapper<AidMediaTask>()
+                .eq(AidMediaTask::getId, previousTaskId).eq(AidMediaTask::getUserId, userId)
+                .eq(AidMediaTask::getMediaType, MediaType.TEXT.name()).last("LIMIT 1"));
+        if (previous == null || !MediaTaskStatus.SUCCEEDED.name().equals(previous.getStatus())
+                || !Objects.equals(request.getProjectId(), previous.getProjectId())
+                || !config.getModelCode().equals(previous.getModelName())
+                || !config.getProtocol().equals(previous.getProtocol())
+                || !com.aid.model.definition.ModelTaskRouteSnapshot.supports(previous.getProviderRouteSnapshotJson())
+                || previous.getProviderTaskId() == null
+                || !previous.getProviderTaskId().matches("resp_[A-Za-z0-9_-]{1,200}")) {
+            throw new ServiceException("上一次后台任务不可续轮");
+        }
+        var route = com.alibaba.fastjson2.JSON.parseObject(previous.getProviderRouteSnapshotJson());
+        if (!Objects.equals(config.getProviderId(), route.getLong("providerId"))
+                || !Objects.equals(config.getBaseUrl(), route.getString("baseUrl"))
+                || !Objects.equals(config.getRealModelCode(), route.getString("realModelCode"))
+                || !Objects.equals(config.getDedicatedConnectionRevision(), route.getLong("dedicatedConnectionRevision"))) {
+            throw new ServiceException("续轮须使用同一 OpenAI 项目和模型路由");
+        }
+        var original = com.alibaba.fastjson2.JSON.parseObject(previous.getRequestJson());
+        var priorOptions = original == null ? null : original.getJSONObject("options");
+        Map<?, ?> priorWindow = priorOptions == null || priorOptions.getJSONObject("background_options") == null
+                ? Map.of() : priorOptions.getJSONObject("background_options");
+        if (priorOptions == null || !Boolean.TRUE.equals(priorOptions.getBoolean("background"))
+                || !Objects.equals(window.get("continuation_id"), priorWindow.get("continuation_id"))
+                || !Objects.equals(window.containsKey("completion_window") ? window.get("completion_window") : "soonest",
+                        priorWindow.containsKey("completion_window") ? priorWindow.get("completion_window") : "soonest")
+                || !Objects.equals(options.getOrDefault("service_tier", "default"),
+                        priorOptions.getOrDefault("service_tier", "default"))) {
+            throw new ServiceException("续轮须沿用上一次的服务档位、窗口和续轮标识");
+        }
+        var snapshot = com.alibaba.fastjson2.JSON.parseObject(previous.getBillingSnapshotJson());
+        Integer priorInput = snapshot == null ? null : snapshot.getInteger("actualInputTokens");
+        Integer priorOutput = snapshot == null ? null : snapshot.getInteger("actualOutputTokens");
+        if (priorInput == null || priorOutput == null || priorInput < 0 || priorOutput < 0
+                || (long) priorInput + priorOutput > 922000L) {
+            throw new ServiceException("无法核对上一次后台任务的计费用量");
+        }
+        request.setOpenAiPriorContextTokens(priorInput + priorOutput);
+        request.setOpenAiOwnedPreviousResponseId(previous.getProviderTaskId());
     }
 
     @Override
@@ -675,7 +769,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         // 四维并发准入（全局/用户/模型/供应商）：用规范模型编码抢占，与任务落库的 model_name 一致。
         Long intendedTaskId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
         String executionPermit = !deferred
-                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode()) : null;
+                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode(), modelConfig.getOfficialRelayProviderId()) : null;
         boolean canRun = executionPermit != null;
 
         AidMediaTask task = new AidMediaTask();
@@ -815,7 +909,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         // 四维并发准入（全局/用户/模型/供应商）：用规范模型编码抢占，与任务落库的 model_name 一致。
         Long intendedTaskId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
         String executionPermit = !deferred
-                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode()) : null;
+                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode(), modelConfig.getOfficialRelayProviderId()) : null;
         boolean canRun = executionPermit != null;
 
         AidMediaTask task = new AidMediaTask();
@@ -966,7 +1060,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         // 后台音色先返回持久化任务，后续沿用统一队列并发准入，不改变 C 端同步配音行为。
         Long intendedTaskId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
         String executionPermit = operatorAdminId == null && !deferredAudio
-                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode()) : null;
+                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode(), modelConfig.getOfficialRelayProviderId()) : null;
         boolean canRun = executionPermit != null;
 
         AidMediaTask task = new AidMediaTask();
@@ -1230,7 +1324,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         // 四维并发准入（全局/用户/模型/供应商）：用规范模型编码抢占，与任务落库的 model_name 一致。
         Long intendedTaskId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
         String executionPermit = !deferred
-                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode()) : null;
+                ? concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode(), modelConfig.getOfficialRelayProviderId()) : null;
         boolean canRun = executionPermit != null;
         if (!canRun && com.aid.tokendance.provider.text.TokenDanceToolMessages.isToolTurn(modelConfig, request)) {
             if (request.getBillingBudgetContext() != null
@@ -1415,7 +1509,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         }
         if (toolTurn && !sink.supportsToolMessages()) throw new ServiceException("当前入口不支持工具");
         Long intendedTaskId = com.baomidou.mybatisplus.core.toolkit.IdWorker.getId();
-        String executionPermit = concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode());
+        String executionPermit = concurrencyLimiter.reserve(intendedTaskId, effectiveUserId, modelConfig.getModelCode(), modelConfig.getOfficialRelayProviderId());
         boolean canRun = executionPermit != null;
         if (!canRun && toolTurn && request.getBillingBudgetContext() != null
                 && request.getBillingBudgetContext().isRunAuthorizationMode()) {
@@ -1441,7 +1535,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
                 aidMediaTaskMapper.insert(task);
                 mediaTaskIntentAdmissionGate.claimNewBeforeCommit(task, request.getBillingBudgetContext());
                 if (!exempt) {
-                    BillingInput billingInput = BillingInputExtractor.fromTextRequest(request);
+                    BillingInput billingInput = BillingInputExtractor.fromTextRequest(request, modelConfig);
                     billingFacadeService.prepareBilling(task, modelConfig, billingInput);
                 }
                 updateTaskWithPayloadArchive(task);
@@ -1932,9 +2026,34 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             cancelLocalTextStreamSafely(taskId);
             return toResponse(aidMediaTaskMapper.selectById(taskId));
         }
+        if (com.aid.media.provider.OpenAiResponsesProtocol.NAME.equals(task.getProtocol())
+                && StrUtil.isNotBlank(task.getProviderTaskId())
+                && Set.of(MediaTaskStatus.WAIT_POLL.name(), MediaTaskStatus.WAIT_CALLBACK.name(),
+                        MediaTaskStatus.PROCESSING.name(), MediaTaskStatus.PENDING.name()).contains(task.getStatus())) {
+            ProviderTaskResult result = getTextClient(task.getProtocol())
+                    .cancel(resolveTaskModelConfig(task), task.getProviderTaskId());
+            if (Boolean.TRUE.equals(result.getQuerySuccessful()) && "cancelling".equals(result.getProviderStatus())) {
+                return toResponse(task);
+            }
+            if (!Boolean.TRUE.equals(result.getQuerySuccessful())
+                    || !Boolean.TRUE.equals(result.getTerminalConfirmed())) {
+                throw new ServiceException("上游尚未确认取消，请刷新任务状态");
+            }
+            taskCompletionService.completeTask(taskId, result);
+            return toResponse(aidMediaTaskMapper.selectById(taskId));
+        }
         if (!MediaTaskStatus.PENDING.name().equals(task.getStatus())
                 && !MediaTaskStatus.QUEUED.name().equals(task.getStatus())) {
             throw new ServiceException("任务已结束");
+        }
+        if (com.aid.media.provider.OpenAiResponsesProtocol.NAME.equals(task.getProtocol())
+                && task.getUpstreamAcceptTime() != null) {
+            var payload = com.alibaba.fastjson2.JSON.parseObject(task.getRequestJson());
+            var options = payload == null ? null : payload.getJSONObject("options");
+            if (com.aid.media.provider.OpenAiResponsesProtocol.backgroundRequested(options)
+                    || com.aid.media.provider.OpenAiResponsesProtocol.batchRequested(options)) {
+                throw new ServiceException("等待上游返回任务编号后才能确认取消");
+            }
         }
 
         String expectedStatus = task.getStatus();
@@ -2475,7 +2594,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         for (AidMediaTask candidate : candidates) {
             if (rejectUnsupportedQueuedVideo(candidate)) continue;
             // 逐条抢占四维并发坑位；用户/模型/供应商任一维已满则跳过继续后面的候选（与 drainQueue 跳过语义一致）。
-            String executionPermit = concurrencyLimiter.reserve(candidate.getId(), candidate.getUserId(), candidate.getModelName());
+            String executionPermit = concurrencyLimiter.reserve(candidate);
             boolean canRun = executionPermit != null;
             if (!canRun) {
                 if (isImageOrVideo(candidate)
@@ -4311,6 +4430,12 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
     /** 未指定模型时仅从当前业务池选择首个支持目标能力的可用模型。 */
     private AiModelConfigVo resolveModel(String requestedModel, MediaType mediaType,
                                          String businessFuncCode, String capabilityCode, Long userId) {
+        if (StringUtils.isNotBlank(requestedModel) && StringUtils.isNotBlank(capabilityCode)) {
+            var selected = userId == null ? aiModelConfigService.selectByModelCode(requestedModel, capabilityCode)
+                    : aiModelConfigService.selectByModelCodeForUser(requestedModel, userId, capabilityCode);
+            if (selected == null) throw MediaPreparationErrorCode.MODEL_UNAVAILABLE.reject("所选模型不可用");
+            return requireModelType(selected, mediaType);
+        }
         if (StringUtils.isNotBlank(requestedModel) || StringUtils.isBlank(businessFuncCode)) {
             return resolveModel(requestedModel, mediaType, userId);
         }
@@ -4977,7 +5102,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             return;
         }
         // 四维并发准入：模型编码取任务落库的规范 model_name。
-        String executionPermit = concurrencyLimiter.reserve(task.getId(), task.getUserId(), task.getModelName());
+        String executionPermit = concurrencyLimiter.reserve(task);
         boolean canRun = executionPermit != null;
         if (!canRun) {
             return;
@@ -5375,6 +5500,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
                 MediaTextGenerateRequest textReq = liveTextRequest != null ? liveTextRequest
                         : JSONUtil.toBean(task.getRequestJson(), MediaTextGenerateRequest.class);
                 restoreTextTurnContext(textReq);
+                prepareOpenAiBackgroundContext(modelConfig, textReq, task.getUserId());
                 modelOutboundResourcePreparer.prepare(modelConfig, textReq);
                 TextProviderClient client = resolveTextClient(textReq.getModelName(), modelConfig);
                 TextGenerationControl.normalize(textReq, false);
@@ -5911,7 +6037,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             }
             for (AidMediaTask candidate : candidates) {
                 if (rejectUnsupportedQueuedVideo(candidate)) continue;
-                String executionPermit = concurrencyLimiter.reserve(candidate.getId(), candidate.getUserId(), candidate.getModelName());
+                String executionPermit = concurrencyLimiter.reserve(candidate);
                 boolean canRun = executionPermit != null;
                 if (canRun) {
                     Long taskId = candidate.getId();

@@ -7,6 +7,7 @@ import type {
 } from '@/types/studio'
 import { isStudioFrameBreakdownVideoCandidate } from '@/utils/studio/studioFrameBreakdown'
 import { isSmartEditSourceCandidate } from './studioSmartEdit'
+import { resolveStudioScriptNodeText } from './studioScriptNode'
 
 export type StudioReferenceTargetKind = 'image' | 'video' | 'frame_breakdown' | 'smart_edit'
 
@@ -63,6 +64,13 @@ export function studioReferencePickDisabledReason(
   }
 
   return '当前节点不支持从画布选择参考'
+}
+
+export function hasStudioMentionableContent(node: StudioCanvasNode): boolean {
+  if (node.data.kind === 'text' || node.data.kind === 'storyboard_script' || node.data.kind === 'note') {
+    return Boolean(resolveStudioScriptNodeText(node.data))
+  }
+  return Boolean(node.data.mediaUrl?.trim())
 }
 
 export function studioNodeToComposerRef(node: StudioCanvasNode): StudioComposerRef {

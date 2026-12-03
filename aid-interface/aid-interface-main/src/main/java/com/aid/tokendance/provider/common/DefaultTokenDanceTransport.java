@@ -1,6 +1,7 @@
 package com.aid.tokendance.provider.common;
 
 import cn.hutool.core.util.StrUtil;
+import com.aid.media.provider.OpenAiResponsesProtocol;
 import com.aid.common.utils.ProviderEndpointUtils;
 import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.provider.OpenAiCompatiblePayloadResolver;
@@ -125,7 +126,7 @@ public class DefaultTokenDanceTransport implements TokenDanceTransport
             applyConfiguredHeaders(connection, config.getExtraHeadersJson());
             applyProtocolHeaders(connection, protocolHeaders);
             connection.setRequestProperty("Authorization", "Bearer " + config.getApiKey().trim());
-            connection.setRequestProperty("X-App-URL", APP_URL);
+            if (!OpenAiResponsesProtocol.isOfficialRoute(config)) connection.setRequestProperty("X-App-URL", APP_URL);
             connection.setRequestProperty("Accept", streamHandler == null
                     ? "application/json" : "text/event-stream, application/json");
             if (body != null && body.length > 0)
@@ -320,7 +321,8 @@ public class DefaultTokenDanceTransport implements TokenDanceTransport
 
     private void requireConfig(AiModelConfigVo config)
     {
-        if (config == null || !TokenDanceProtocols.isTokenDance(config.getProviderCode())
+        if (config == null || (!TokenDanceProtocols.isTokenDance(config.getProviderCode())
+                && !OpenAiResponsesProtocol.isOfficialRoute(config))
                 || StrUtil.isBlank(config.getBaseUrl()) || StrUtil.isBlank(config.getApiKey()))
         {
             throw new IllegalArgumentException("模型配置不完整");

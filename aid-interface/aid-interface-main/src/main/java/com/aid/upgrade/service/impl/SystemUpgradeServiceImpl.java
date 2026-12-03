@@ -1,7 +1,10 @@
 package com.aid.upgrade.service.impl;
 
+import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -9,6 +12,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -92,7 +96,29 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     /** 当前AID产品版本（发布构建时注入，与框架版本 aid.version 区分） */
     @Value("${aid.upgrade.current-version:1.0.0}")
-    private String currentVersion;
+    private String packagedProductVersion;
+
+    private static final List<String> RELEASE_COMPONENTS = List.of(
+            "server", "admin", "web", "sql", "updater", "deployment");
+
+    private static final Path INSTALLED_BUILD_INFO = Path.of("build-info.json");
+    private static final Pattern PRODUCT_VERSION = Pattern.compile(
+            "[0-9]+\\.[0-9]+\\.[0-9]+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?");
+
+    private String installedProductVersion() {
+        if (!Files.isRegularFile(INSTALLED_BUILD_INFO)) {
+            return packagedProductVersion;
+        }
+        try {
+            String version = JSON.parseObject(Files.readString(INSTALLED_BUILD_INFO)).getString("version");
+            if (version != null && PRODUCT_VERSION.matcher(version).matches()) {
+                return version;
+            }
+        } catch (IOException | RuntimeException ex) {
+            log.debug("读取受管安装的产品版本记录失败", ex);
+        }
+        return packagedProductVersion;
+    }
 
     /** 发布构建注入的升级清单 Ed25519 公钥（Base64 原始公钥）。 */
     @Value("${aid.upgrade.manifest-public-key:}")
@@ -103,6 +129,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     @Override
     public UpgradeStatusVo getStatus(boolean forceRefresh) {
+        String currentVersion = installedProductVersion();
         ManifestSnapshot snapshot = loadManifestSnapshot(forceRefresh);
         Map<String, String> upgradeConfig = readUpgradeConfig();
 
@@ -127,6 +154,9 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
             vo.setMinimumVersion(minimumVersion);
             vo.setBelowMinimumVersion(StrUtil.isNotBlank(minimumVersion)
                     && VersionCompareUtil.isNewer(minimumVersion, currentVersion));
+            if (vo.isHasUpdate()) {
+                vo.setUpdateComponents(resolveUpdateComponents(manifest, currentVersion));
+            }
             vo.setReleaseNotes(manifest.getReleaseNotes());
             vo.setPublishedAt(manifest.getPublishedAt());
             vo.setRollbackReleases(manifest.getRollbackReleases());
@@ -146,6 +176,20 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
         vo.setHostResources(detectHostResources());
         vo.setOfficialApi(buildOfficialApiStatus(manifest));
         return vo;
+    }
+
+    private List<String> resolveUpdateComponents(UpgradeManifest manifest, String currentVersion) {
+        UpgradeManifest.ComponentRelease release = manifest.getComponentRelease();
+        if (release == null || release.getRevisions() == null
+                || StrUtil.isBlank(release.getBaselineProductVersion())
+                || currentVersion.contains("-")
+                || VersionCompareUtil.isNewer(release.getBaselineProductVersion(), currentVersion)
+                || !release.getRevisions().keySet().containsAll(RELEASE_COMPONENTS)) {
+            return null;
+        }
+        return RELEASE_COMPONENTS.stream()
+                .filter(name -> VersionCompareUtil.isNewer(release.getRevisions().get(name), currentVersion))
+                .toList();
     }
 
     /**
@@ -271,6 +315,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     @Override
     public String rollbackDeploymentConfig() {
+        String currentVersion = installedProductVersion();
         requireConfigCapableUpdater();
         JSONObject task = buildTask("CONFIG_ROLLBACK", currentVersion, currentVersion);
         updaterClient.submitTask(task);
@@ -280,6 +325,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     @Override
     public String testDeploymentConfig(DeploymentConfigTestDto testDto) {
+        String currentVersion = installedProductVersion();
         requireConfigCapableUpdater();
         if (Objects.isNull(testDto) || CollectionUtil.isEmpty(testDto.getTargets())) {
             log.error("提交配置诊断失败, 诊断项为空");
@@ -309,6 +355,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     @Override
     public String installHttpsCertificate(HttpsCertificateUploadDto uploadDto) {
+        String currentVersion = installedProductVersion();
         requireConfigCapableUpdater();
         if (Objects.isNull(uploadDto) || Objects.isNull(uploadDto.getCertificate())
                 || Objects.isNull(uploadDto.getPrivateKey())) {
@@ -362,6 +409,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     @Override
     public String startUpgrade() {
+        String currentVersion = installedProductVersion();
         UpdaterStatusVo updater = updaterClient.detect();
         if (Objects.equals(updater.getStatus(), UpdaterClient.STATUS_INCOMPATIBLE)) {
             log.error("一键升级被拒绝, 升级器协议版本过低, protocol={}", updater.getProtocolVersion());
@@ -451,6 +499,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
     }
 
     private String submitDeploymentConfigTask(String action, DeploymentConfigSaveDto saveDto) {
+        String currentVersion = installedProductVersion();
         if (Objects.isNull(saveDto)) {
             log.error("提交部署配置任务失败, 参数为空");
             throw new ServiceException("参数不完整", HttpStatus.BAD_REQUEST);
@@ -545,6 +594,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     @Override
     public String rollback(RollbackRequestDto requestDto) {
+        String currentVersion = installedProductVersion();
         if (Objects.isNull(requestDto) || StrUtil.isBlank(requestDto.getTargetVersion())) {
             log.error("版本回退失败, 目标版本为空");
             throw new ServiceException("请选择回退版本");
@@ -605,6 +655,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
 
     @Override
     public String saveVersionBackupSettings(UpgradeSourceSaveDto saveDto) {
+        String currentVersion = installedProductVersion();
         if (saveDto == null || StrUtil.isBlank(saveDto.getBackupDir()) || saveDto.getKeepBackups() == null
                 || saveDto.getKeepBackups() < UpgradeConfigKeys.MIN_KEEP_BACKUPS
                 || saveDto.getKeepBackups() > UpgradeConfigKeys.MAX_KEEP_BACKUPS) {
@@ -1001,6 +1052,7 @@ public class SystemUpgradeServiceImpl implements ISystemUpgradeService {
         copy.setPackageUrl(source.getPackageUrl());
         copy.setPackageSha256(source.getPackageSha256());
         copy.setSourceBuild(source.getSourceBuild());
+        copy.setComponentRelease(source.getComponentRelease());
         copy.setReleasePages(source.getReleasePages());
         copy.setDocsUrl(source.getDocsUrl());
         copy.setPromptDocsUrl(source.getPromptDocsUrl());

@@ -1,12 +1,12 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Button, Input, Switch, Tooltip, message } from 'antd';
-import { ApiOutlined, PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, ExperimentOutlined, DollarCircleOutlined, UnorderedListOutlined, SafetyCertificateOutlined, DatabaseOutlined } from '@ant-design/icons';
+import { Button, Input, Switch, Tooltip } from 'antd';
+import { ApiOutlined, PlusOutlined, EditOutlined, DeleteOutlined, SearchOutlined, DollarCircleOutlined, UnorderedListOutlined, SafetyCertificateOutlined, DatabaseOutlined } from '@ant-design/icons';
 import type { Provider, ProviderOperationCapabilities } from './types';
 import { getProviderOperationCapabilities } from '@/api/aid/aimanage';
 import ProviderOperationsModal from './ProviderOperationsModal';
 import NewApiAccountModal from './NewApiAccountModal';
 import { isTokenDanceProvider } from './recommendedProvider';
-import { PROVIDER_CATEGORIES, providerCategory, type ProviderCategory } from './providerCategory';
+import { PROVIDER_CATEGORIES, providerCategory, isOfficialRelay, type ProviderCategory } from './providerCategory';
 import { resolveProviderLogo } from '@/utils/builtinImages';
 import {
   createProviderCapabilityScope,
@@ -14,8 +14,6 @@ import {
   providerCapabilityScopeKey,
   type ProviderCapabilityScope
 } from './providerOperations';
-import { runConfigTest, type ConfigTestResult } from '@/api/system/configTest';
-import TestResultModal from '@/components/TestResultModal';
 
 interface Props {
   list: Provider[];
@@ -36,11 +34,8 @@ interface Props {
 export default function ProviderPanel(props: Props) {
   const { list, loading, active, modelCounts, onSelect, onAdd, onEdit, onDelete, onToggleStatus, onTokenDanceAction } = props;
   const [kw, setKw] = useState('');
-  const [expandedCategory, setExpandedCategory] = useState<ProviderCategory | null>('AGGREGATOR');
+  const [expandedCategory, setExpandedCategory] = useState<ProviderCategory | null>('AID');
   const listRef = useRef<HTMLDivElement>(null);
-  const [testing, setTesting] = useState(false);
-  const [testOpen, setTestOpen] = useState(false);
-  const [testResult, setTestResult] = useState<ConfigTestResult | null>(null);
   // 正在切换启停的服务商 id（用于对应行 Switch 的 loading 态）
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [operations, setOperations] = useState<ProviderOperationCapabilities>({});
@@ -57,7 +52,7 @@ export default function ProviderPanel(props: Props) {
     setOperations({});
     setOperationsScope(null);
     setOperationsOpen(false);
-    if (!active || !activeCapabilityScope) return;
+    if (!active || !activeCapabilityScope || isOfficialRelay(active)) return;
     const requestedScope = activeCapabilityScope;
     getProviderOperationCapabilities(requestedScope.providerId)
       .then((res: any) => {
@@ -84,20 +79,6 @@ export default function ProviderPanel(props: Props) {
     setOperationsOpen(true);
   };
 
-  const handleTest = async () => {
-    if (!active || testing) return;
-    setTesting(true);
-    try {
-      const res = await runConfigTest('ai-provider', { providerId: active.id });
-      setTestResult(res.data);
-      setTestOpen(true);
-    } catch (e: any) {
-      message.error(e?.message || '测试请求失败');
-    } finally {
-      setTesting(false);
-    }
-  };
-
   const handleToggle = async (p: Provider, enabled: boolean) => {
     if (togglingId != null) return;
     setTogglingId(p.id);
@@ -119,6 +100,10 @@ export default function ProviderPanel(props: Props) {
         (p.providerCode || '').toLowerCase().includes(lower)
     );
   }, [list, kw]);
+
+  useEffect(() => {
+    if (active) setExpandedCategory(providerCategory(active));
+  }, [active?.id]);
 
   // 展开选中行的操作区后，保证整行（包括操作按钮）仍在当前分组的滚动区域内。
   useLayoutEffect(() => {
@@ -156,7 +141,7 @@ export default function ProviderPanel(props: Props) {
         <Input size="small" prefix={<SearchOutlined />} placeholder="搜索服务商..." value={kw} onChange={(e) => handleSearch(e.target.value)} allowClear />
       </div>
       <div className="aimanage-sidebar__list" ref={listRef}>
-        {PROVIDER_CATEGORIES.map((category) => {
+        {PROVIDER_CATEGORIES.filter((category) => category.value !== 'AID' || list.some(isOfficialRelay)).map((category) => {
           const providers = filtered.filter((p) => providerCategory(p) === category.value);
           const expanded = expandedCategory === category.value;
           return <section key={category.value} className={`provider-group ${expanded ? 'provider-group--expanded' : ''}`} aria-label={category.label}>
@@ -210,13 +195,12 @@ export default function ProviderPanel(props: Props) {
               </div>
               <div className="provider-sub">
                 <span className="provider-code">{p.providerCode}</span>
-                <span className="model-count">{modelCounts[p.id] || 0} 个模型</span>
+                <span className="model-count">{isOfficialRelay(p) ? '官方中转' : (modelCounts[p.id] || 0) + ' 个模型'}</span>
               </div>
               {/* 选中的服务商直接内联操作，不用再去底部找按钮 */}
-              {isActive && (
+              {isActive && !isOfficialRelay(p) && (
                 <div className="provider-actions" onClick={(e) => e.stopPropagation()}>
                   <Button size="small" icon={<EditOutlined />} onClick={onEdit}>编辑</Button>
-                  <Button size="small" icon={<ExperimentOutlined />} loading={testing} onClick={handleTest}>测试</Button>
                   {isTokenDance && <Button size="small" icon={<SafetyCertificateOutlined />} onClick={() => onTokenDanceAction('account')}>账户</Button>}
                   {isTokenDance && <Button size="small" icon={<DatabaseOutlined />} onClick={() => onTokenDanceAction('catalog')}>目录</Button>}
                   {p.integrationType === 'NEW_API' && p.newApiSystemTokenEnabled && <Button size="small" icon={<DatabaseOutlined />} onClick={() => setNewApiOpen(true)}>账户与模型</Button>}
@@ -235,7 +219,6 @@ export default function ProviderPanel(props: Props) {
       <div className="aimanage-sidebar__footer">
         <Button type="primary" icon={<PlusOutlined />} block onClick={onAdd}>新增服务商</Button>
       </div>
-      <TestResultModal open={testOpen} result={testResult} onClose={() => setTestOpen(false)} />
       <NewApiAccountModal open={newApiOpen} provider={active} onClose={() => setNewApiOpen(false)} onChanged={props.onProviderChanged} />
       <ProviderOperationsModal open={operationsOpen} provider={active} capabilities={activeOperations} initialTab={operationsTab} onClose={() => setOperationsOpen(false)} />
     </div>

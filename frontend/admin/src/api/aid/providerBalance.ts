@@ -43,27 +43,25 @@ export interface BalanceProvider {
   providerStatus?: string
   apiSupported: boolean
   apiBalanceUnit?: string
+  apiBalanceNotice?: string
+  apiBalancePath?: string
+  officialPaused?: boolean
+  officialFailureCount?: number
+  thresholdsNeedReview?: boolean
+  notificationEnabled: boolean
   enabled: boolean
-  apiEnabled: boolean
-  simulatedEnabled: boolean
+  manualBalanceConfigured?: boolean
   errorRuleEnabled: boolean
-  forecastEnabled: boolean
   currency: string
-  initialAmount?: number
-  initialTime?: string
-  costUnitMultiplier?: number
   warningThreshold: number
   criticalThreshold: number
   recoveryThreshold: number
-  forecastDays: number
   repeatIntervalMinutes: number
   queryIntervalMinutes: number
   confirmCount: number
   currentStatus?: 'NORMAL' | 'WARNING' | 'CRITICAL'
   currentSource?: string
   currentBalance?: number
-  simulatedBalance?: number
-  runwayDays?: number
   lastCheckTime?: string
   lastSuccessTime?: string
   lastError?: string
@@ -122,11 +120,14 @@ export const saveBalanceSettings = (data: BalanceSettings) =>
 export const saveBalanceProvider = (providerId: number, data: any) =>
   request({ url: `/aid/provider-balance/providers/${providerId}`, method: 'put', data })
 
+export const setBalanceProviderNotifications = (providerId: number, enabled: boolean) =>
+  request({ url: `/aid/provider-balance/providers/${providerId}/notifications`, method: 'put', data: { enabled } })
+
+export const resumeOfficialBalance = (providerId: number) =>
+  request({ url: `/aid/provider-balance/providers/${providerId}/resume-official`, method: 'put' })
+
 export const checkBalanceProvider = (providerId: number) =>
   request({ url: `/aid/provider-balance/providers/${providerId}/check`, method: 'post' })
-
-export const addBalanceAdjustment = (providerId: number, data: { amount: number; type: string; remark?: string }) =>
-  request({ url: `/aid/provider-balance/providers/${providerId}/adjustments`, method: 'post', data })
 
 export const addBalanceRecipient = (data: any) =>
   request({ url: '/aid/provider-balance/recipients', method: 'post', data })

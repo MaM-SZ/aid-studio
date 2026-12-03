@@ -598,7 +598,7 @@ public final class OpenAiStyleChatStream {
                 }
                 if (finishNode != null && !finishNode.isNull()) {
                     String finishReason = finishNode.isTextual() ? finishNode.asText() : finishNode.toString();
-                    if (!"null".equalsIgnoreCase(StringUtils.trim(finishReason))) {
+                    if (StringUtils.isNotBlank(finishReason) && !"null".equalsIgnoreCase(finishReason.trim())) {
                         String finishError = TextFinishReasonSupport.openAiFailureMessage(finishReason);
                         if (tools != null && "tool_calls".equals(finishReason)) finishError = null;
                         if (finishError != null) {

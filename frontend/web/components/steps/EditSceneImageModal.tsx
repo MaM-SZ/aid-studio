@@ -765,13 +765,13 @@ export function EditSceneImageModal(props: EditSceneImageModalProps) {
                           onModelExpandedChange={(v) => c.dialogueModelDropdownExpanded.set(v)}
                           onSelectModel={c.handleSelectDialogueModel}
                           onAspectRatioChange={(v) =>
-                            c.dialogueSettings.set({ ...c.dialogueSettings.get(), aspectRatio: v })
+                            c.updateDialogueDimensions({ aspectRatio: v })
                           }
                           onCountChange={(v) =>
                             c.dialogueSettings.set({ ...c.dialogueSettings.get(), count: v })
                           }
                           onQualityChange={(v) =>
-                            c.dialogueSettings.set({ ...c.dialogueSettings.get(), quality: v })
+                            c.updateDialogueDimensions({ quality: v })
                           }
                         />
                       </div>

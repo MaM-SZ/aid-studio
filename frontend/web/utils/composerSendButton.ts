@@ -1,4 +1,4 @@
-export type ComposerSendMode = 'home' | 'agent'
+export type ComposerSendMode = 'home' | 'agent' | 'generation'
 
 export type ComposerSendVisualState = 'empty' | 'active' | 'loading' | 'pause' | 'resume'
 
@@ -11,7 +11,7 @@ export function resolveComposerSendVisualState(input: {
   generating?: boolean
   showResume?: boolean
 }): ComposerSendVisualState {
-  if (input.mode === 'home' && input.loading) return 'loading'
+  if (input.mode !== 'agent' && input.loading) return 'loading'
   if (input.mode === 'agent' && input.generating) return 'pause'
   if (input.mode === 'agent' && input.showResume) return 'resume'
   if (!input.hasContent) return 'empty'

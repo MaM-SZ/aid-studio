@@ -43,6 +43,8 @@ export default function ModelDialog({ open, title, provider, data, onCancel, onO
   const initialBusinessBindingsRef = useRef(modelEditSnapshot(undefined));
   const initialEditableFieldsRef = useRef<ModelEditableBaseline>({} as ModelEditableBaseline);
   const manualNewApi = provider?.integrationType === 'NEW_API' && !data?.id;
+  const officialModel = provider?.providerCategory === 'OFFICIAL';
+  const newOfficialModel = officialModel && !data?.id && !manualNewApi;
   const manualNewApiImage = manualNewApi && model.modelType === 'image';
 
   useEffect(() => {
@@ -122,6 +124,7 @@ export default function ModelDialog({ open, title, provider, data, onCancel, onO
         values.modelCode = newApiManualModelCode(provider!.id, values.realModelCode);
         values.modelType = values.modelType === 'image' ? 'image' : 'text';
       }
+      if (newOfficialModel) values.modelCode = values.realModelCode;
       const result: Model = {
         ...model, ...values, providerId: provider?.id,
         ...capability.presentation, ...route.presentation,
@@ -178,8 +181,12 @@ export default function ModelDialog({ open, title, provider, data, onCancel, onO
             </> : <>
             <Col span={12}><Form.Item name="modelName" label="模型名称" rules={[{ required: true, whitespace: true }]}><Input placeholder="如：可灵 3.0 Omni" maxLength={100} /></Form.Item></Col>
             <Col span={12}><Form.Item name="modelType" label="模型分类" rules={[{ required: true }]}><Select disabled={Boolean(data?.id)} options={MODEL_TYPE_OPTIONS.map((item) => ({ value: item.value, label: item.label }))} /></Form.Item></Col>
-            <Col span={12}><Form.Item name="modelCode" label="平台模型编码" rules={[{ required: true, whitespace: true }]} tooltip="系统内唯一的稳定引用，不按业务能力添加后缀。"><Input disabled={Boolean(data?.id)} maxLength={100} placeholder="如：kling-3-omni" /></Form.Item></Col>
-            <Col span={12}><Form.Item name="realModelCode" label="真实模型标识" rules={[{ required: true, whitespace: true }]} tooltip="填写原厂真实模型及版本标识。渠道 Endpoint ID、req_key 等路由信息在调用配置中维护。"><Input maxLength={255} placeholder="如：kling-3.0-omni" /></Form.Item></Col>
+            {!newOfficialModel && <Col span={12}><Form.Item name="modelCode" label="平台模型编码" rules={[{ required: true, whitespace: true }]} tooltip="系统内唯一的稳定引用，不按业务能力添加后缀。"><Input disabled={Boolean(data?.id)} maxLength={100} placeholder="如：kling-3-omni" /></Form.Item></Col>}
+            <Col span={12}><Form.Item name="realModelCode" label={newOfficialModel ? '官方型号' : '真实模型标识'}
+              rules={[{ required: true, whitespace: true }, { validator: (_, value) => !newOfficialModel || !value || value === value.trim()
+                ? Promise.resolve() : Promise.reject(new Error('请保留官方型号并去掉首尾空格')) }]}
+              tooltip={officialModel ? '官方型号同时用于模型代码与真实型号。已有记录的身份通过「模型统一迁移」修改。' : '填写上游实际接收的型号。Endpoint ID 等路由参数在调用配置中维护。'}>
+              <Input disabled={officialModel && Boolean(data?.id)} maxLength={newOfficialModel ? 100 : 255} placeholder="如：kling-3.0-omni" /></Form.Item></Col>
             </>}
             <Col span={24}><Form.Item name="logoUrl" label="模型图标" extra="可选。未上传时使用所属服务商图标；服务商也未上传时使用内置图标。"><ImageUpload maxCount={1} maxSize={5} accept="image/*" /></Form.Item>{!model.logoUrl && resolveProviderLogo(provider?.providerCode, provider?.logoUrl) && <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: -16, marginBottom: 12, color: '#64748b' }}><img src={resolveProviderLogo(provider?.providerCode, provider?.logoUrl)} width={24} height={24} alt="默认模型图标" style={{ objectFit: 'contain' }} />当前默认图标</div>}</Col>
             <Col span={24}><Form.Item name="dedicatedConnectionEnabled" label="使用模型专属连接" valuePropName="checked"

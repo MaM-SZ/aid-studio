@@ -43,7 +43,7 @@ final class NativeHostPlanInputContract {
                 "maxLength", 64, "description", "Optional local name used by dependsOn and sourceStableStepId. Host translates it into the persistent step ID. Omit for a step that nobody references; explicit stableStepId remains supported."));
         step.getJSONObject("properties").put("authoringSourceMode", JSONObject.of("type", "string",
                 "enum", JSONArray.of("SCRATCH", "CONVERSATION", "CANVAS"), "description",
-                "For Skill draft proposal steps, declare the actual business source here. Host adds fixed-version authoring master and matching branch READ prerequisites and their dependencies. Do not invent their technical paths or versions. Omit on unrelated steps; existing fully explicit plans remain supported."));
+                "For Skill draft proposal steps, declare the actual business source here. Host adds and executes the fixed-version master and branch READ prerequisites. Do not list separate read steps for those same authoring files or invent their paths or versions. Omit on unrelated steps; existing fully explicit plans remain supported."));
         JSONObject input = root.getJSONObject("$defs").getJSONObject("planInputBinding");
         input.getJSONArray("required").remove("artifactType");
         input.getJSONObject("properties").getJSONObject("artifactType").put("description",
@@ -58,6 +58,13 @@ final class NativeHostPlanInputContract {
     static JSONObject schema(String version,JSONObject bindings) {
         JSONObject root=schema(version);
         if (!NativeAssistantBindingPolicy.V11.equals(version) || bindings == null) return root;
+        if (bindings.getBooleanValue(NativeHostSkillPrerequisites.REQUIRE_SOURCE_MODE)) {
+            root.getJSONObject("$defs").getJSONObject("planStep").getJSONObject("properties")
+                    .getJSONObject("authoringSourceMode").put("description",
+                            "Required on every Skill draft proposal step. Choose the actual business source. "
+                                    + "Host adds the fixed master and source reads. Manual reads do not replace this field. "
+                                    + "Omit on unrelated steps.");
+        }
         if (bindings.get(BINDING_CHOICES) instanceof JSONArray choices && !choices.isEmpty()) {
             JSONObject code = root.getJSONObject("$defs").getJSONObject("planStep")
                     .getJSONObject("properties").getJSONObject("bindingCode");
@@ -220,6 +227,10 @@ final class NativeHostPlanInputContract {
         if (!NativeAssistantBindingPolicy.V11.equals(version)) return result;
         NativeHostSkillPrerequisites.bind(request, result);
         boolean authoringReady = NativeHostSkillPrerequisites.bound(result);
+        if (authoringReady && result.keySet().stream().anyMatch(key -> key.startsWith("TOOL:")
+                && NativeSkillAuthoringContract.isProposalTool(key.substring(5)))) {
+            result.put(NativeHostSkillPrerequisites.REQUIRE_SOURCE_MODE, true);
+        }
         result.put(BINDING_CHOICES, new JSONArray(result.keySet().stream()
                 .filter(key -> key.startsWith("TOOL:") || key.startsWith("SKILL:"))
                 .filter(key -> authoringReady || !key.startsWith("TOOL:")
