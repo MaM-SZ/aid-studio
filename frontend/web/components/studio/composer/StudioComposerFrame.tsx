@@ -41,7 +41,7 @@ import {
   listStudioComposerUpstreamThumbs,
   studioComposerUpstreamSignature
 } from '@/utils/studio/studioComposerUpstream'
-import type { StudioMentionPanelAnchor } from '@/utils/studio/studioMentionAnchor'
+import { resolveStudioMentionRectAnchor, type StudioMentionPanelAnchor } from '@/utils/studio/studioMentionAnchor'
 import { StudioComposerAdvancedSettings } from './StudioComposerAdvancedSettings'
 import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTooltip'
 import { StudioIconGlyph } from '@/components/studio/theme/StudioIconGlyph'
@@ -57,7 +57,7 @@ import { StudioCreditSendButton } from './StudioCreditSendButton'
 import { StudioComposerVoiceInput } from './StudioComposerVoiceInput'
 import { useStudioSpeechInput } from '@/hooks/studio/useStudioSpeechInput'
 import { StudioComposerUploadButton } from './StudioComposerUploadButton'
-import { StudioMentionPanel } from './StudioMentionPanel'
+import { StudioMentionPanel, type StandaloneMentionAssets } from './StudioMentionPanel'
 import { useStudioPanelPresence } from '@/hooks/studio/useStudioPanelPresence'
 import { StudioCameraLibraryProvider, type StudioCameraLibraryRequest } from './studioCameraLibraryContext'
 import { createStudioCameraMarkId, type StudioCameraMarkDraft } from '@/utils/studio/studioCameraMark'
@@ -102,7 +102,8 @@ export function StudioComposerFrame({
   quoteOverride,
   onPromptDraftChange,
   cameraLibrary = false,
-  attachmentControl
+  attachmentControl,
+  standaloneMentionAssets
 }: {
   node: StudioCanvasNode
   topLeft?: ReactNode
@@ -130,6 +131,7 @@ export function StudioComposerFrame({
   /** 默认视频节点才把运镜和拍摄手法写进正文。 */
   cameraLibrary?: boolean
   attachmentControl?: ReactNode
+  standaloneMentionAssets?: StandaloneMentionAssets
 }) {
   const standalone = useContext(StudioComposerDraftContext) !== null
   const composerStore = useStudioComposerStore()
@@ -616,12 +618,11 @@ export function StudioComposerFrame({
     setMentionPanel({
       mode,
       query,
-      anchor: {
-        top: rect.bottom + 6,
-        left: rect.left,
-        maxHeight: Math.max(180, window.innerHeight - rect.bottom - 24),
-        placement: 'below'
-      }
+      anchor: resolveStudioMentionRectAnchor(
+        rect,
+        window.innerHeight,
+        17.5 * parseFloat(getComputedStyle(document.documentElement).fontSize)
+      )
     })
   }, [])
 
@@ -890,6 +891,7 @@ export function StudioComposerFrame({
               <StudioMentionPanel
                 target={node}
                 query={displayedMentionPanel.query}
+                standaloneAssets={standaloneMentionAssets}
                 anchor={displayedMentionPanel.anchor}
                 exiting={mentionPresence.exiting}
                 onSelect={(ref) => insertInlineMention(ref)}

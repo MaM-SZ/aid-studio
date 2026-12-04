@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- 引用面板需预览 blob / 运行时素材 URL。 */
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ConfigProvider } from 'antd'
 import { useStudioComposerPresentation } from './studioComposerPresentationContext'
 import {
   AudioOutlined,
@@ -104,6 +105,17 @@ function MentionPreview({ candidate }: { candidate: MentionCandidate }) {
   return <i>{previewIcon(candidate.mediaKind)}</i>
 }
 
+export interface StandaloneMentionAssets {
+  assets: StudioComposerRef[]
+  allowVideo: boolean
+  loading: boolean
+  error?: string
+  hasMore: boolean
+  loadMore: () => void
+  retry: () => void
+  onFilter: (category: 'image' | 'video', query: string) => void
+}
+
 export function StudioMentionPanel({
   target,
   query,
@@ -111,7 +123,8 @@ export function StudioMentionPanel({
   onSelect,
   onDismiss,
   onQueryChange,
-  exiting = false
+  exiting = false,
+  standaloneAssets
 }: {
   target: StudioCanvasNode
   query: string
@@ -120,8 +133,10 @@ export function StudioMentionPanel({
   onDismiss: () => void
   onQueryChange: (query: string) => void
   exiting?: boolean
+  standaloneAssets?: StandaloneMentionAssets
 }) {
   const standalone = useContext(StudioComposerDraftContext) !== null
+  const { getPopupContainer } = useContext(ConfigProvider.ConfigContext)
   const composerStore = useStudioComposerStore()
   const assets = useStore(composerStore, (state) => state.savedAssets)
   const presentation = useStudioComposerPresentation()
@@ -161,16 +176,27 @@ export function StudioMentionPanel({
   }, [onDismiss, exiting])
 
   const keyword = panelSearch.trim().toLowerCase()
+  const filterAssets = standaloneAssets?.onFilter
+  useEffect(() => {
+    if (filterAssets) filterAssets(activeCategory === 'video' ? 'video' : 'image', keyword)
+  }, [filterAssets, activeCategory, keyword])
+  const externalItems = standaloneAssets?.assets.map(ref => ({
+    id: ref.id, title: ref.title, subtitle: '我的作品', mediaKind: ref.mediaKind, previewUrl: ref.previewUrl, ref
+  }))
+  const categories = standaloneAssets ? CATEGORIES.filter(item => item.key === 'image'
+    || (item.key === 'video' && standaloneAssets.allowVideo)) : CATEGORIES
 
   const referenced = useMemo(() => {
     const ids = new Set((target.data.composerRefs ?? []).map((ref) => ref.nodeId).filter(Boolean))
     const linked = nodes
       .filter((node) => ids.has(node.id) && node.id !== target.id && hasStudioMentionableContent(node))
       .map(candidateFromNode)
-    const uploads = standalone ? (target.data.composerRefs ?? [])
-      .filter(ref => ref.kind === 'upload' && ref.channel === 'attachment')
+    const attachments = standalone ? Array.from(new Map((target.data.composerRefs ?? [])
+      .filter(ref => ref.kind === 'upload' && ref.channel === 'attachment'
+        || ref.channel === 'mention' && ref.sourceKey?.startsWith('saved-work:'))
+      .map(ref => [ref.sourceKey ?? ref.id, ref])).values())
       .map(ref => ({ id: ref.id, title: ref.title, mediaKind: ref.mediaKind, previewUrl: ref.previewUrl, ref })) : []
-    return [...linked, ...uploads].filter(item => !keyword || item.title.toLowerCase().includes(keyword))
+    return [...linked, ...attachments].filter(item => !keyword || item.title.toLowerCase().includes(keyword))
   }, [keyword, nodes, standalone, target.data.composerRefs, target.id])
 
   useEffect(() => {
@@ -205,7 +231,7 @@ export function StudioMentionPanel({
     ? `搜索「${panelSearch.trim()}」`
     : CATEGORIES.find((item) => item.key === activeCategory)?.label
 
-  const secondaryItems = keyword ? searchResults : categoryItems
+  const secondaryItems = externalItems ?? (keyword ? searchResults : categoryItems)
   const showReferencedCollapse = referenced.length > REFERENCED_COLLAPSE_THRESHOLD
   const referencedVisible = !referencedCollapsed || !showReferencedCollapse
 
@@ -217,12 +243,15 @@ export function StudioMentionPanel({
       aria-hidden={exiting}
       role="listbox"
       aria-label="引用素材"
-      style={{ left: anchor.left, top: anchor.top }}
+      style={{
+        left: `clamp(8px, ${anchor.left}px, calc(100vw - 8px - var(--mention-primary-width) - var(--mention-gap) - var(--mention-secondary-width)))`,
+        top: anchor.top
+      }}
     >
       <div className="studio-mention-panel__menu">
         <div
           className="studio-pane-context-menu__root studio-mention-panel__primary studio-canvas-popover-scroll"
-          style={{ maxHeight: anchor.maxHeight }}
+          style={{ maxHeight: `min(20rem, ${anchor.maxHeight}px)` }}
         >
           <label className="studio-mention-panel__search">
           <SearchOutlined />
@@ -270,7 +299,7 @@ export function StudioMentionPanel({
         ) : null}
 
         <div className="studio-mention-panel__heading">素材引用</div>
-        {CATEGORIES.map((category) => {
+        {categories.map((category) => {
           const Icon = category.icon
           return (
             <button
@@ -304,9 +333,13 @@ export function StudioMentionPanel({
                 {item.subtitle ? <small>{item.subtitle}</small> : null}
               </span>
             </button>
-          )) : (
+          )) : !standaloneAssets?.loading && !standaloneAssets?.error ? (
             <div className="studio-mention-panel__empty">暂无可用素材</div>
-          )}
+          ) : null}
+          {standaloneAssets?.loading && <div className="studio-mention-panel__empty" role="status">正在加载素材</div>}
+          {!standaloneAssets?.loading && standaloneAssets?.error && <button type="button" onClick={standaloneAssets.retry}>素材加载失败，重试</button>}
+          {!standaloneAssets?.loading && !standaloneAssets?.error && standaloneAssets?.hasMore &&
+            <button type="button" onClick={standaloneAssets.loadMore}>加载更多</button>}
         </div>
       ) : null}
       </div>
@@ -314,5 +347,7 @@ export function StudioMentionPanel({
   )
 
   if (typeof document === 'undefined') return null
-  return createPortal(panel, (standalone || presentation?.centered) ? presentation?.getOverlayContainer() ?? document.body : document.body)
+  const overlayContainer = (standalone || presentation?.centered) ? presentation?.getOverlayContainer() : undefined
+  const popupContainer = overlayContainer ?? (standalone ? getPopupContainer?.() : undefined)
+  return createPortal(panel, popupContainer ?? document.body)
 }

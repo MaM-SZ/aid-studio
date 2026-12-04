@@ -5,6 +5,7 @@ import com.aid.common.aid.json.JsonSafeId;
 import com.aid.common.core.domain.AjaxResult;
 import com.aid.common.utils.SecurityUtils;
 import com.aid.generation.dto.GenerationRequests;
+import com.aid.generation.service.GenerationConversationStore;
 import com.aid.generation.service.GenerationInvocationContext;
 import com.aid.generation.service.GenerationStreamSink;
 import com.aid.generation.service.IGenericGenerationFacade;
@@ -44,6 +45,7 @@ public class UserGenerationController {
     private static final long SSE_TIMEOUT_MILLIS = 15L * 60L * 1000L;
     private final IGenericGenerationFacade generationFacade;
     private final IMediaGenerationService mediaGenerationService;
+    private final GenerationConversationStore conversationStore;
 
     @PostMapping(value = "/text", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "通用文本生成", description = "非流式创建统一文本媒体任务并返回任务状态；可选关联画布节点，多模态内容仅接受已鉴权资源编号。")
@@ -138,7 +140,11 @@ public class UserGenerationController {
         query.setMediaType(request.mediaType());
         query.setBeforeTaskId(request.beforeTaskId());
         query.setLimit(pageSize + 1);
-        List<MediaTaskListItem> results = mediaGenerationService.listUserTasks(query, SecurityUtils.getUserId());
+        Long userId = SecurityUtils.getUserId();
+        List<MediaTaskListItem> results = mediaGenerationService.listUserTasks(query, userId);
+        Map<Long, Long> bindings = conversationStore.standaloneSessionIds(userId,
+                results.stream().map(MediaTaskListItem::getTaskId).toList());
+        results.forEach(row -> row.setSessionId(bindings.get(row.getTaskId())));
         Map<String, Object> data = new LinkedHashMap<>();
         boolean hasMore = results.size() > pageSize;
         data.put("items", hasMore ? results.subList(0, pageSize) : results);

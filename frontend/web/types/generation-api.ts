@@ -32,7 +32,7 @@ export interface UserGenerationBaseRequest {
   episodeId?: CanvasId | number
   workspaceId?: CanvasId
   clientRequestId: string
-  session?: { sessionId?: CanvasId; title?: string }
+  session?: { sessionId?: CanvasId; sourceTaskId?: CanvasId; title?: string }
   canvasNode?: {
     objectId: string
     expectedVersion: number
@@ -53,6 +53,7 @@ export interface UserTextGenerationRequest extends UserGenerationBaseRequest {
 
 export interface UserImageGenerationRequest extends UserGenerationBaseRequest {
   referenceUploadId?: string
+  savedWorkId?: string
   funcCode?: string
   prompt: string
   negativePrompt?: string
@@ -87,6 +88,7 @@ export interface UserImageGenerationRequest extends UserGenerationBaseRequest {
 
 export interface UserVideoGenerationRequest extends UserGenerationBaseRequest {
   referenceUploadId?: string
+  savedWorkId?: string
   prompt: string
   durationSeconds?: number
   aspectRatio?: string
@@ -110,6 +112,8 @@ export interface UserGenerationTask {
   originUrl?: string | null
   ossUrl?: string | null
   imageResults?: Array<{ url: string }>
+  prompt?: string | null
+  sessionId?: CanvasApiId | null
   textContent?: string | null
   errorMessage?: string | null
   errorCode?: string | null
@@ -131,4 +135,13 @@ export interface UserGenerationResponse {
   sessionId?: CanvasApiId | null
   messageId?: CanvasApiId | null
   task: UserGenerationTask
+}
+
+export interface UserSavedMediaWork {
+  id: string
+  taskId: string | null
+  resultIndex: number | null
+  mediaType: 'IMAGE' | 'VIDEO'
+  title: string
+  url: string
 }

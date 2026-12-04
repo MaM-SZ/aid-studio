@@ -7,6 +7,7 @@ import { PageLoadingOverlay } from '~/components/common/PageLoadingOverlay'
 import { useRouter,useSearchParams } from 'next/navigation'
 import type { CSSProperties,ReactNode,SyntheticEvent } from 'react'
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
+import { SavedMediaWorksPanel } from './generation/SavedMediaWorksPanel'
 import { WorksCardDeleteIcon } from '~/components/home/WorksCardActionIcons'
 import { useEnterCreateFlowOverlay } from '~/composables/useEnterCreateFlowOverlay'
 import { useInfiniteScrollPagination } from '~/composables/useInfiniteScrollPagination'
@@ -68,6 +69,8 @@ type WorkListItem = Work & {
 }
 
 const typeTabs: { label: string; value: WorksPageTab }[] = [
+  { label: '图片', value: 'image' },
+  { label: '视频', value: 'video' },
   { label: '电影/短片', value: 'film' },
   { label: '电视剧集', value: 'series' },
   { label: '画布', value: 'canvas' },
@@ -600,6 +603,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 type="search"
+                maxLength={workType === 'image' || workType === 'video' ? 120 : undefined}
                 className="works-lib-search__input"
                 placeholder={workType === 'canvas' ? '搜索画布名称' : '搜索作品...'}
                 aria-label={workType === 'canvas' ? '搜索画布名称' : '搜索作品'}
@@ -616,6 +620,8 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
             onQueryChange={setSearchQuery}
             onToolbarExtra={setCanvasToolbarExtraStable}
           />
+        ) : workType === 'image' || workType === 'video' ? (
+          <SavedMediaWorksPanel key={workType} kind={workType} query={searchQuery} onUploaded={() => setSearchQuery('')} />
         ) : workType === 'submission' ? (
           <DiscoverySubmissionsPanel />
         ) : (

@@ -159,10 +159,21 @@
 }
 
 .home-new-sidebar .home-new-nav-ico {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 24px;
   height: 24px;
   flex-shrink: 0;
+}
+
+.home-new-sidebar .home-new-nav-ico.anticon {
+  /* Ant Design glyphs fill their viewBox more than the custom sidebar icons. */
+  font-size: 18px;
+}
+
+.home-new-sidebar .home-new-nav-ico > svg {
+  flex: none;
 }
 
 .home-new-nav-ico-img {

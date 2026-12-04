@@ -107,3 +107,25 @@ export function resolveStudioMentionPanelAnchor(
     placement: openAbove ? 'above' : 'below'
   }
 }
+
+/** Use viewport coordinates because the mention menu is rendered in a portal. */
+export function resolveStudioMentionRectAnchor(
+  rect: Pick<DOMRect, 'left' | 'top' | 'bottom'>,
+  viewportHeight: number,
+  preferredHeight = 280
+): StudioMentionPanelAnchor {
+  const viewportMargin = 8
+  const caretGap = 6
+  const above = Math.min(viewportHeight - viewportMargin, rect.top - caretGap)
+  const below = Math.max(viewportMargin, rect.bottom + caretGap)
+  const spaceAbove = Math.max(0, above - viewportMargin)
+  const spaceBelow = Math.max(0, viewportHeight - viewportMargin - below)
+  const openAbove = spaceBelow < preferredHeight && spaceAbove > spaceBelow
+
+  return {
+    left: rect.left,
+    top: openAbove ? above : below,
+    maxHeight: openAbove ? spaceAbove : spaceBelow,
+    placement: openAbove ? 'above' : 'below'
+  }
+}

@@ -1,4 +1,5 @@
 @import '../theme/studio-surface-motion.css';
+@import '../theme/studio-pane-menu-base.css';
 
 .studio-composer {
   display: flex;
@@ -193,9 +194,12 @@
   .studio-composer__lyrics { transition: none; }
 }
 .studio-mention-panel {
+  --mention-gap: 6px;
+  --mention-primary-width: min(220px, calc((100vw - 16px - var(--mention-gap)) / 2));
+  --mention-secondary-width: min(240px, calc(100vw - 16px - var(--mention-gap) - var(--mention-primary-width)));
   position: fixed;
   z-index: 220;
-  width: 220px;
+  width: var(--mention-primary-width);
   color: var(--studio-text);
   pointer-events: auto;
 }
@@ -207,11 +211,22 @@
 }
 .studio-mention-panel__menu {
   position: relative;
-  width: 220px;
+  width: var(--mention-primary-width);
   transform-origin: center bottom;
   animation: studio-surface-expand var(--studio-surface-enter-duration) var(--studio-surface-enter-ease) both;
 }
 .studio-mention-panel--below .studio-mention-panel__menu { transform-origin: center top; }
+.studio-mention-panel--above .studio-mention-panel__menu {
+  display: grid;
+  grid-template-columns: var(--mention-primary-width) var(--mention-secondary-width);
+  align-items: start;
+  column-gap: var(--mention-gap);
+  width: max-content;
+}
+.studio-mention-panel--above .studio-mention-panel__secondary {
+  position: relative;
+  inset: auto;
+}
 .studio-mention-panel.is-exiting { pointer-events:none; }
 .studio-mention-panel.is-exiting .studio-mention-panel__menu { animation: studio-surface-collapse var(--studio-surface-exit-duration) var(--studio-surface-exit-ease) both; }
 .studio-mention-panel__references { display:flex; flex-direction:column; }
@@ -226,15 +241,15 @@
   .studio-mention-panel.is-exiting { visibility:hidden; }
 }
 .studio-mention-panel__primary {
-  width: 220px;
+  width: var(--mention-primary-width);
   max-height: 320px;
   overflow: auto;
 }
 .studio-mention-panel__secondary {
   position: absolute;
   top: 0;
-  left: 226px;
-  width: 240px;
+  left: calc(100% + var(--mention-gap));
+  width: var(--mention-secondary-width);
   overflow: auto;
   opacity: 0;
   transform: translateX(-6px);

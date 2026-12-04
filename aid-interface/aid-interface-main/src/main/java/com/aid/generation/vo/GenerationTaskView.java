@@ -39,6 +39,10 @@ public class GenerationTaskView {
     private String ossUrl;
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private List<MediaTaskResponse.ImageResult> imageResults;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String prompt;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String sessionId;
     private String textContent;
     @com.fasterxml.jackson.annotation.JsonIgnore
     @com.alibaba.fastjson2.annotation.JSONField(serialize = false, deserialize = false)
@@ -77,6 +81,7 @@ public class GenerationTaskView {
                 .originUrl(source.getOriginUrl())
                 .ossUrl(source.getOssUrl())
                 .imageResults(source.getImageResults())
+                .prompt(source.getPrompt())
                 .textContent(source.getTextContent())
                 .toolMessage(source.getToolMessage())
                 .toolContextAvailable(source.getToolContextAvailable())

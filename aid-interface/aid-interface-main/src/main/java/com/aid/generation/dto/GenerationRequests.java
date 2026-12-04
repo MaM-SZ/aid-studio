@@ -85,6 +85,8 @@ public final class GenerationRequests {
         private Integer expectedImageCount;
         @Pattern(regexp = "[a-f0-9-]{36}", message = "参考图上传回执无效")
         private String referenceUploadId;
+        @Min(value = 1, message = "作品ID错误")
+        private Long savedWorkId;
         @Size(max = 32, message = "素材数量过多")
         private List<@Valid ResourceReference> references = new ArrayList<>();
         @Size(max = 20, message = "节点引用过多")
@@ -200,6 +202,8 @@ public final class GenerationRequests {
         private String voiceId;
         @Pattern(regexp = "[a-f0-9-]{36}", message = "参考图上传回执无效")
         private String referenceUploadId;
+        @Min(value = 1, message = "作品ID错误")
+        private Long savedWorkId;
         @Size(max = 32, message = "素材数量过多")
         private List<@Valid ResourceReference> references = new ArrayList<>();
         @Size(max = 20, message = "节点引用过多")
@@ -208,6 +212,8 @@ public final class GenerationRequests {
 
     @Data
     public static class Session {
+        @Min(value = 1, message = "历史任务ID错误")
+        private Long sourceTaskId;
         @Min(value = 1, message = "会话ID错误")
         private Long sessionId;
         @Size(max = 100, message = "会话标题过长")

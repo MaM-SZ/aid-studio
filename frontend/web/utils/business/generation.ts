@@ -3,6 +3,7 @@ import type {
   UserGenerationKind,
   UserGenerationTask,
   UserImageGenerationRequest,
+  UserSavedMediaWork,
   UserTextGenerationRequest,
   UserVideoGenerationRequest
 } from '@/types/generation-api'
@@ -71,7 +72,6 @@ export function userGenerationSessionList(pageNum = 1, pageSize = 20) {
 }
 
 export interface UserStandaloneGenerationTask extends UserGenerationTask {
-  prompt?: string | null
   createTime?: string | null
 }
 
@@ -79,4 +79,12 @@ export function userStandaloneGenerationTasks(kind: 'image' | 'video', beforeTas
   return post<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }>(
     '/task/list', { mediaType: kind.toUpperCase(), beforeTaskId }
   )
+}
+
+export function userSaveMediaWork(taskId: string, resultIndex: number) {
+  return post<UserSavedMediaWork>('/works/save', { taskId, resultIndex })
+}
+
+export function userSavedMediaWorks(mediaType: UserSavedMediaWork['mediaType'], query: string, beforeId?: string) {
+  return post<{ items: UserSavedMediaWork[]; nextCursor?: string }>('/works/list', { mediaType, query, beforeId })
 }

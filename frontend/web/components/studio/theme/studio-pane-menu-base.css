@@ -1,0 +1,13 @@
+.studio-pane-context-menu__root,
+.studio-pane-context-menu__flyout,
+.studio-pane-context-menu__nested { display: flex; flex-direction: column; gap: 3px; padding: 7px; border: 1px solid var(--studio-ui-border, rgba(184,192,204,.16)); border-radius: 12px; background: var(--studio-ui-surface, rgba(16,22,32,.96)); box-shadow: 0 18px 50px var(--studio-ui-shadow, rgba(0,0,0,.52)); }
+.studio-pane-context-menu__root > button,
+.studio-pane-context-menu__flyout > button,
+.studio-pane-context-menu__library > button,
+.studio-pane-context-menu__nested > button { align-items: center; padding: 5px 8px; color: var(--studio-ui-text, #cbd2dc); border: 0; border-radius: 7px; background: transparent; text-align: left; cursor: pointer; }
+.studio-pane-context-menu__root > button,
+.studio-pane-context-menu__library > button,
+.studio-pane-context-menu__nested > button { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 7px; }
+.studio-pane-context-menu__flyout > button { display: flex; flex: none; }
+.studio-pane-context-menu__root,
+.studio-pane-context-menu__flyout { box-sizing: border-box; max-height: var(--studio-context-menu-max-height); overflow-y: auto; overscroll-behavior: contain; }

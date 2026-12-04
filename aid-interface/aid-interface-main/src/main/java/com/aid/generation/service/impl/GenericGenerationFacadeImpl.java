@@ -22,6 +22,7 @@ import com.aid.generation.service.GenerationResourceResolver.ResolvedMessages;
 import com.aid.generation.service.GenerationResourceResolver.ResolvedResource;
 import com.aid.generation.service.GenerationStreamSink;
 import com.aid.generation.service.GenerationTargetBindingService;
+import com.aid.generation.service.SavedMediaWorkService;
 import com.aid.generation.service.StandaloneGenerationReferenceService;
 import com.aid.generation.service.IGenericGenerationFacade;
 import com.aid.generation.vo.GenerationResponse;
@@ -69,6 +70,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
     private final MediaBillingQuoteService mediaBillingQuoteService;
     private final GenerationResourceResolver resourceResolver;
     private final StandaloneGenerationReferenceService standaloneReferences;
+    private final SavedMediaWorkService savedWorks;
     private final com.aid.common.aid.oss.util.MediaUrlResolver mediaUrlResolver;
     private final GenerationConversationStore conversationStore;
     private final GenerationTargetBindingService targetBindingService;
@@ -252,6 +254,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
     private GenerationResponse image(GenerationRequests.Image request,
                                      GenerationInvocationContext context, boolean deferred) {
         GenerationInvocationContext trusted = canvasContext(request, requireContext(context), "IMAGE");
+        prepareLegacyMediaSession(request, trusted, "IMAGE");
         return withSessionLock(request, trusted, "IMAGE", () -> generateImageLocked(request, trusted, deferred));
     }
 
@@ -268,18 +271,19 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         if (existing != null) return existing;
         requireSessionIdle(session);
         List<ResolvedResource> resources = visualReferences(request, session.workspaceId(), projectId, request.getReferences(),
-                request.getReferenceUploadId(), trusted.getUserId(), "REFERENCE");
+                request.getReferenceUploadId(), request.getSavedWorkId(), trusted.getUserId(), "REFERENCE");
         List<ResolvedResource> storedResources = new ArrayList<>(resources);
         MediaImageGenerateRequest mediaRequest = imageRequest(request, trusted,
                 session.workspaceId(), projectId, session.episodeId(), resources, storedResources);
         String conversationPrompt = request.getImageEdit() == null
                 ? request.getPrompt() : mediaRequest.getPrompt();
-        validateConversationTurn(session, List.of(storedPrompt(conversationPrompt, storedResources)));
+        List<StoredMessage> messages = List.of(storedVisualPrompt(conversationPrompt, storedResources, session));
+        validateConversationTurn(session, messages);
         MediaTaskResponse task = submitNodeGeneration(request, trusted, "IMAGE", requestHash,
                 () -> deferred ? mediaGenerationService.submitImage(mediaRequest)
                         : mediaGenerationService.generateImage(mediaRequest));
         Turn turn = conversationStore.record(session, request.getClientRequestId(), requestHash,
-                List.of(storedPrompt(conversationPrompt, storedResources)), "IMAGE", task);
+                messages, "IMAGE", task);
         refreshConversationTask(session, task);
         return response(task, session.sessionId(), turn.assistantMessageId());
     }
@@ -288,7 +292,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
                                                     GenerationInvocationContext trusted,
                                                     Long workspaceId, Long projectId, Long episodeId) {
         List<ResolvedResource> resources = visualReferences(request, workspaceId, projectId, request.getReferences(),
-                request.getReferenceUploadId(), trusted.getUserId(), "REFERENCE");
+                request.getReferenceUploadId(), request.getSavedWorkId(), trusted.getUserId(), "REFERENCE");
         return imageRequest(request, trusted, workspaceId, projectId, episodeId, resources, null);
     }
 
@@ -726,6 +730,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
     private GenerationResponse video(GenerationRequests.Video request,
                                      GenerationInvocationContext context, boolean deferred) {
         GenerationInvocationContext trusted = canvasContext(request, requireContext(context), "VIDEO");
+        prepareLegacyMediaSession(request, trusted, "VIDEO");
         return withSessionLock(request, trusted, "VIDEO", () -> generateVideoLocked(request, trusted, deferred));
     }
 
@@ -745,12 +750,13 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
                 session.workspaceId(), projectId, session.episodeId());
         List<ResolvedResource> resources = invocation.resources();
         MediaVideoGenerateRequest mediaRequest = invocation.request();
-        validateConversationTurn(session, List.of(storedPrompt(request.getPrompt(), resources)));
+        List<StoredMessage> messages = List.of(storedVisualPrompt(request.getPrompt(), resources, session));
+        validateConversationTurn(session, messages);
         MediaTaskResponse task = submitNodeGeneration(request, trusted, "VIDEO", requestHash,
                 () -> deferred ? mediaGenerationService.submitVideo(mediaRequest)
                         : mediaGenerationService.generateVideo(mediaRequest));
         Turn turn = conversationStore.record(session, request.getClientRequestId(), requestHash,
-                List.of(storedPrompt(request.getPrompt(), resources)), "VIDEO", task);
+                messages, "VIDEO", task);
         refreshConversationTask(session, task);
         return response(task, session.sessionId(), turn.assistantMessageId());
     }
@@ -766,7 +772,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
                                          GenerationInvocationContext trusted,
                                          Long workspaceId, Long projectId, Long episodeId) {
         List<ResolvedResource> resources = visualReferences(request, workspaceId, projectId, request.getReferences(),
-                request.getReferenceUploadId(), trusted.getUserId(), "FIRST_FRAME");
+                request.getReferenceUploadId(), request.getSavedWorkId(), trusted.getUserId(), "FIRST_FRAME");
         MediaVideoGenerateRequest mediaRequest = new MediaVideoGenerateRequest();
         common(request, trusted, mediaRequest, projectId, episodeId);
         mediaRequest.setWorkspaceId(workspaceId);
@@ -778,13 +784,30 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         mediaRequest.setAudioType(request.getAudioType());
         mediaRequest.setVoiceId(request.getVoiceId());
         Map<String, Object> options = resourceResolver.sanitizeParameters(request.getParameters());
-        com.aid.generation.service.GenerationVideoReferences.apply(mediaRequest, resources, options, mediaUrlResolver);
+        boolean savedVideo = request.getSavedWorkId() != null && "reference_to_video".equals(request.getCapabilityCode());
+        if (savedVideo) mediaRequest.setSavedWorkVideoId(request.getSavedWorkId());
+        com.aid.generation.service.GenerationVideoReferences.apply(mediaRequest,
+                savedVideo ? List.of() : resources, options, mediaUrlResolver);
         return new VideoInvocation(mediaRequest, List.copyOf(resources));
     }
 
     private List<ResolvedResource> visualReferences(GenerationRequests.Base request, Long workspaceId,
             Long projectId, List<GenerationRequests.ResourceReference> references, String uploadId,
-            Long userId, String role) {
+            Long savedWorkId, Long userId, String role) {
+        if (savedWorkId != null) {
+            if (workspaceId != null || projectId != null || request.getCanvasNode() != null
+                    || CollectionUtil.isNotEmpty(references) || StrUtil.isNotBlank(uploadId)) {
+                throw new ServiceException("独立生成每次可选择一种参考素材");
+            }
+            if (("REFERENCE".equals(role) && "image_to_image".equals(request.getCapabilityCode()))
+                    || ("FIRST_FRAME".equals(role) && "image_to_video".equals(request.getCapabilityCode()))) {
+                return List.of(savedWorks.requireResource(userId, savedWorkId, role, "IMAGE"));
+            }
+            if ("FIRST_FRAME".equals(role) && "reference_to_video".equals(request.getCapabilityCode())) {
+                return List.of(savedWorks.requireResource(userId, savedWorkId, "REFERENCE", "VIDEO"));
+            }
+            throw new ServiceException("当前生成方式不支持此作品");
+        }
         if (StrUtil.isBlank(uploadId)) return resourceResolver.resolve(workspaceId, references, userId);
         String capability = "FIRST_FRAME".equals(role) ? "image_to_video" : "image_to_image";
         if (workspaceId != null || projectId != null || request.getCanvasNode() != null
@@ -814,6 +837,10 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         MediaTaskResponse task = mediaGenerationService.queryTaskByOwner(taskId, trusted.getUserId());
         conversationStore.complete(task);
         GenerationTaskView view = GenerationTaskView.from(task);
+        if (view.getPrompt() != null) {
+            Long sessionId = conversationStore.standaloneSessionIds(trusted.getUserId(), List.of(taskId)).get(taskId);
+            if (sessionId != null) view.setSessionId(sessionId.toString());
+        }
         TaskBinding canvasBinding = canvasMapper.selectTaskBinding(taskId);
         if (view != null && canvasBinding != null && "TEXT".equals(canvasBinding.getMediaType())
                 && view.getTextContent() != null) {
@@ -1143,7 +1170,16 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         }
     }
 
+    private static StoredMessage storedVisualPrompt(String prompt, List<ResolvedResource> resources, SessionState session) {
+        // Direct upload receipts have already been authorized. Their IDs are not canvas resource IDs.
+        return storedPrompt(prompt, resources, session.workspaceId() != null);
+    }
+
     private static StoredMessage storedPrompt(String prompt, List<ResolvedResource> resources) {
+        return storedPrompt(prompt, resources, true);
+    }
+
+    private static StoredMessage storedPrompt(String prompt, List<ResolvedResource> resources, boolean bindCanvasResources) {
         List<StoredPart> parts = new ArrayList<>(resources.size());
         for (ResolvedResource resource : resources) {
             Map<String, Object> metadata = new LinkedHashMap<>();
@@ -1152,7 +1188,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
                 try { metadata.putAll(com.alibaba.fastjson2.JSON.parseObject(resource.metadataJson())); }
                 catch (RuntimeException error) { throw new ServiceException("素材元数据无效"); }
             }
-            parts.add(new StoredPart(resource.mediaType(), null, resource.resourceId(), resource.role(),
+            parts.add(new StoredPart(resource.mediaType(), null, bindCanvasResources ? resource.resourceId() : null, resource.role(),
                     resource.url(), resource.mimeType(), metadata));
         }
         return new StoredMessage("user", prompt, null, parts);
@@ -1160,6 +1196,38 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
 
     private static String nodeObjectId(GenerationRequests.Base request) {
         return request.getCanvasNode() == null ? null : request.getCanvasNode().getObjectId();
+    }
+
+    /** Attach an existing standalone task as the first turn when the owner continues it. */
+    private void prepareLegacyMediaSession(GenerationRequests.Base request, GenerationInvocationContext context,
+                                           String mediaType) {
+        GenerationRequests.Session input = request.getSession();
+        if (input == null || input.getSourceTaskId() == null) return;
+        if (input.getSessionId() != null || request.getWorkspaceId() != null || request.getProjectId() != null
+                || request.getEpisodeId() != null || request.getCanvasNode() != null) {
+            throw new ServiceException("仅独立生成可以继续历史任务");
+        }
+        Long userId = context.getUserId();
+        Long sourceTaskId = input.getSourceTaskId();
+        String sourceKey = "legacy-media:" + userId + ":" + sourceTaskId;
+        Long sessionId = withGenerationLock(sourceKey, () -> {
+            MediaTaskResponse source = mediaGenerationService.queryTaskByOwner(sourceTaskId, userId);
+            if (source.getPrompt() == null || !mediaType.equals(source.getMediaType())) {
+                throw new ServiceException("历史任务不属于当前生成类型");
+            }
+            if (!List.of("SUCCEEDED", "FAILED", "CANCELLED").contains(source.getStatus())) {
+                throw new ServiceException("请等待上一轮生成完成");
+            }
+            Long existing = conversationStore.standaloneSessionIds(userId, List.of(sourceTaskId)).get(sourceTaskId);
+            if (existing != null) return existing;
+            SessionState session = conversationStore.open(input, userId, null, null, null,
+                    createKey(mediaType, sourceKey), null);
+            conversationStore.record(session, createKey(mediaType, sourceKey), createKey(mediaType, sourceKey),
+                    List.of(storedPrompt(source.getPrompt(), List.of())), mediaType, source);
+            return session.sessionId();
+        });
+        input.setSessionId(sessionId);
+        input.setSourceTaskId(null);
     }
 
     private static String createKey(String mediaType, String clientRequestId) {
@@ -1172,6 +1240,10 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         String scope = request.getSession().getSessionId() == null
                 ? "new:" + context.getUserId() + ":" + createKey(mediaType, request.getClientRequestId())
                 : "id:" + request.getSession().getSessionId();
+        return withGenerationLock(scope, action);
+    }
+
+    private <T> T withGenerationLock(String scope, Supplier<T> action) {
         RLock lock = redissonClient.getLock("generation:session:" + scope);
         if (!lock.tryLock()) throw new ServiceException("会话正在处理上一条消息");
         try {

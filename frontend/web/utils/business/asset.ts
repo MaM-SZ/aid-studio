@@ -23,6 +23,7 @@ UserAssetOfficialRow,
 UserAssetRow,
 UserAssetStyleCategoryItem
 } from '~/types/business-api'
+import type { UserSavedMediaWork } from '~/types/generation-api'
 import { request } from '~/utils/api'
 import { rpsRowToUserAssetRow,userAssetRpsList } from '~/utils/business/rps'
 import {
@@ -422,13 +423,14 @@ export async function ossRemoteUploadSingle(
   file: File,
   customDir?: string,
   onProgress?: (percent: number) => void,
-  options?: { generationReference?: boolean }
-): Promise<OssRemoteUploadResult & { referenceUploadId?: string }> {
+  options?: { generationReference?: boolean; savedMediaType?: UserSavedMediaWork['mediaType'] }
+): Promise<OssRemoteUploadResult & { referenceUploadId?: string; savedMediaWork?: UserSavedMediaWork }> {
   const fd = new FormData()
   fd.append('files', file)
   if (customDir != null && customDir !== '') fd.append('customDir', customDir)
   if (options?.generationReference) fd.append('generationReference', 'true')
-  const res = await request.post<ApiEnvelope<OssRemoteUploadResult[]> & { referenceUploadId?: string }>(
+  if (options?.savedMediaType) fd.append('savedMediaType', options.savedMediaType)
+  const res = await request.post<ApiEnvelope<OssRemoteUploadResult[]> & { referenceUploadId?: string; savedMediaWork?: UserSavedMediaWork }>(
     '/api/user/oss/upload',
     fd,
     {
@@ -445,7 +447,11 @@ export async function ossRemoteUploadSingle(
   const result = Array.isArray(data) ? data[0] : data
   if (!result && Array.isArray(data)) throw Object.assign(new Error('上传失败：未返回文件地址'), { code: 500 })
   if (!result || typeof result !== 'object') throw Object.assign(new Error('上传失败：返回数据格式异常'), { code: 500 })
-  return options?.generationReference && res.referenceUploadId ? { ...result, referenceUploadId: res.referenceUploadId } : result
+  return {
+    ...result,
+    ...(options?.generationReference && res.referenceUploadId ? { referenceUploadId: res.referenceUploadId } : {}),
+    ...(options?.savedMediaType && res.savedMediaWork ? { savedMediaWork: res.savedMediaWork } : {})
+  }
 }
 
 /** OSS 多文件上传（/api/user/oss/upload） */

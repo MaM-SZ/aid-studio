@@ -1,20 +1,22 @@
 'use client'
 
-import { DownloadOutlined, FileImageOutlined, VideoCameraOutlined } from '@ant-design/icons'
-import { Button, Empty, Image, Spin } from 'antd'
+import { FileImageOutlined, HistoryOutlined, PlusOutlined, VideoCameraOutlined } from '@ant-design/icons'
+import { Button, Empty, Spin } from 'antd'
 import Link from 'next/link'
 import NextImage from 'next/image'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useHomeTheme } from '@/components/home/theme/HomeThemeProvider'
+import type { HomeThemeId } from '@/components/home/theme/homeTheme'
 import { openLoginModal } from '@/stores/loginModal'
 import { useUserStore } from '@/stores/user'
-import type { UserGenerationTask } from '@/types/generation-api'
+import type { UserGenerationResponse, UserGenerationTask } from '@/types/generation-api'
 import { apiErrorMessage } from '@/utils/apiError'
 import {
-  userGenerationTaskStatus, userStandaloneGenerationTasks, type UserStandaloneGenerationTask
+  userStandaloneGenerationTasks, type UserStandaloneGenerationTask
 } from '@/utils/business/generation'
-import { downloadMediaFileWithToast } from '@/utils/mediaFileDownload'
 import { HomeMediaComposer } from './HomeMediaComposer'
+import { HomeMediaAgentReply, HomeMediaConversation, HomeMediaUserMessage, useHomeMediaTask } from './HomeMediaConversation'
 import { HOME_MEDIA, homeMediaTaskHref, isHomeMediaTaskActive, type HomeMediaKind } from './homeMediaGeneration'
 import './home-media-generation.css'
 
@@ -23,40 +25,72 @@ const taskStatusLabels: Record<string, string> = {
   WAIT_CALLBACK: '生成中', SUCCEEDED: '已完成', FAILED: '生成失败', CANCELLED: '已取消'
 }
 
+const welcomeCopy = {
+  image: { title: '今天想画点什么？', hint: '描述主体、场景和风格，也可以上传参考图。' },
+  video: { title: '想做一段什么样的视频？', hint: '描述画面、动作和运镜，也可以上传素材。' }
+} satisfies Record<HomeMediaKind, { title: string; hint: string }>
+
 export function HomeMediaTasksPage({ kind }: { kind: HomeMediaKind }) {
   const token = useUserStore(state => state.token)
+  const theme = useHomeTheme()
   const { label, path } = HOME_MEDIA[kind]
   if (!token) return (
-    <section className="home-media-page home-media-page--guest">
+    <section className="home-media-page home-media-page--guest" data-home-theme={theme}>
       <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`登录后查看${label}任务`}>
         <Button type="primary" onClick={() => openLoginModal({ redirect: path })}>登录</Button>
       </Empty>
     </section>
   )
-  return <HomeMediaTasks key={`${kind}:${token}`} kind={kind} token={token} />
+  return <HomeMediaTasks key={`${kind}:${token}`} kind={kind} token={token} theme={theme} />
 }
 
-function HomeMediaTasks({ kind, token }: { kind: HomeMediaKind; token: string }) {
+function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: string; theme: HomeThemeId }) {
   const { label } = HOME_MEDIA[kind]
   const router = useRouter()
-  const queryTaskId = useSearchParams().get('task')
+  const params = useSearchParams()
+  const queryTaskId = params.get('task')
+  const querySessionId = params.get('session')
+  const isNewTask = queryTaskId === 'new'
   const [tasks, setTasks] = useState<UserStandaloneGenerationTask[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [listLoading, setListLoading] = useState(true)
   const [listError, setListError] = useState('')
   const [listRevision, setListRevision] = useState(0)
   const listRevisionRef = useRef(0)
-  const resultRef = useRef<HTMLDivElement>(null)
-  const [detailRevision, setDetailRevision] = useState(0)
   const [draftRevision, setDraftRevision] = useState(0)
+  const draftRevisionRef = useRef(0)
+  const [historyRevision, setHistoryRevision] = useState(0)
+  const [detailRevision, setDetailRevision] = useState(0)
   const [pageLoading, setPageLoading] = useState(false)
-  const [detail, setDetail] = useState<{ id: string; task?: UserGenerationTask; error?: string } | null>(null)
-  const selectedId = queryTaskId ?? (tasks[0] ? String(tasks[0].taskId) : null)
+  const [replyStatus, setReplyStatus] = useState<Record<string, string>>({})
+  const [latestTurn, setLatestTurn] = useState<{ sessionId: string; id?: string; status?: string; unavailable?: boolean }>()
+  const defaultTask = !queryTaskId && !querySessionId ? tasks[0] : undefined
+  const selectedId = isNewTask || querySessionId ? null : queryTaskId ?? (defaultTask ? String(defaultTask.taskId) : null)
   const selectedRow = tasks.find(task => String(task.taskId) === selectedId)
-  const invalidId = Boolean(selectedId && !/^[1-9]\d{0,18}$/.test(selectedId))
-  const selectedDetail = detail?.id === selectedId ? detail : null
+  const invalidId = [selectedId, querySessionId].some(id => id != null && !/^[1-9]\d{0,18}$/.test(id))
+  const routeSessionId = querySessionId ?? (selectedRow?.sessionId ? String(selectedRow.sessionId) : null)
+  const selectedDetail = useHomeMediaTask(invalidId || routeSessionId ? null : selectedId, kind, detailRevision)
   const selected = selectedDetail?.task ?? selectedRow
+  const sessionId = routeSessionId ?? (selectedDetail?.task?.sessionId ? String(selectedDetail.task.sessionId) : null)
+  const currentTurn = latestTurn?.sessionId === sessionId ? latestTurn : undefined
+  const latestStatus = currentTurn?.id ? replyStatus[currentTurn.id] ?? currentTurn.status : undefined
+  const legacyPrompt = selectedDetail?.task?.prompt ?? selectedRow?.prompt ?? ''
   const Icon = kind === 'image' ? FileImageOutlined : VideoCameraOutlined
+  const welcome = welcomeCopy[kind]
+  const scopeKey = sessionId ? `session:${sessionId}` : `task:${selectedId ?? 'new'}`
+  const sessionHref = (id: string) => `${HOME_MEDIA[kind].path}?${new URLSearchParams({ session: id })}`
+  const blockedReason = invalidId ? '任务编号无效'
+    : sessionId && (!currentTurn || currentTurn.unavailable) ? '请先加载对话记录'
+      : selectedId && !sessionId && !selectedDetail?.task ? '请先加载任务详情'
+        : isHomeMediaTaskActive(latestStatus ?? (sessionId ? '' : selected?.status ?? '')) ? '请等待上一轮生成完成' : undefined
+  const visitedSessions = new Set<string>()
+  const threads = tasks.filter(task => {
+    if (!task.sessionId) return true
+    const id = String(task.sessionId)
+    if (visitedSessions.has(id)) return false
+    visitedSessions.add(id)
+    return true
+  })
 
   useEffect(() => {
     let active = true
@@ -71,32 +105,12 @@ function HomeMediaTasks({ kind, token }: { kind: HomeMediaKind; token: string })
     return () => { active = false }
   }, [kind, listRevision])
 
-  useEffect(() => {
-    if (resultRef.current) resultRef.current.scrollTop = 0
-  }, [selectedId])
-
-  useEffect(() => {
-    if (!selectedId || invalidId) return
-    let active = true
-    let timer: ReturnType<typeof setTimeout>
-    async function read(taskId: string) {
-      try {
-        const task = await userGenerationTaskStatus(taskId)
-        if (!active) return
-        if (task.mediaType !== kind.toUpperCase()) {
-          setDetail({ id: taskId, error: '此任务不属于当前页面' })
-          return
-        }
-        setDetail({ id: taskId, task })
-        setTasks(rows => rows.map(row => String(row.taskId) === taskId ? { ...row, ...task } : row))
-        if (isHomeMediaTaskActive(task.status)) timer = setTimeout(() => { void read(taskId) }, 3000)
-      } catch (error) {
-        if (active) setDetail({ id: taskId, error: apiErrorMessage(error, '任务状态加载失败') })
-      }
-    }
-    void read(selectedId)
-    return () => { active = false; clearTimeout(timer) }
-  }, [detailRevision, invalidId, kind, selectedId])
+  const onTask = useCallback((task: UserGenerationTask) => {
+    setReplyStatus(values => values[String(task.taskId)] === task.status ? values : { ...values, [String(task.taskId)]: task.status })
+  }, [])
+  const onHistory = useCallback((turn?: { id: string; status: string }, unavailable?: boolean) => {
+    if (sessionId) setLatestTurn({ sessionId, ...turn, unavailable })
+  }, [sessionId])
 
   function refreshList() {
     listRevisionRef.current += 1
@@ -124,71 +138,103 @@ function HomeMediaTasks({ kind, token }: { kind: HomeMediaKind; token: string })
     }
   }
 
-  function accepted(taskId: string) {
-    router.push(homeMediaTaskHref(kind, taskId), { scroll: false })
-    refreshList()
-    setDraftRevision(value => value + 1)
+  function resetDraft() {
+    draftRevisionRef.current += 1
+    setDraftRevision(draftRevisionRef.current)
   }
 
-  const url = selected?.status === 'SUCCEEDED' ? selected.ossUrl || selected.originUrl : undefined
-  const images = selected?.status === 'SUCCEEDED' && kind === 'image' ? selected.imageResults ?? [] : []
-  const resultUrls = images.length ? images.map(result => result.url) : url ? [url] : []
+  function startNewTask() {
+    resetDraft()
+    if (!isNewTask) router.push(homeMediaTaskHref(kind, 'new'), { scroll: false })
+  }
+
+  function accepted(response: UserGenerationResponse, selectResult: boolean) {
+    refreshList()
+    if (!selectResult || draftRevisionRef.current !== draftRevision) return
+    const nextSessionId = response.sessionId ? String(response.sessionId) : null
+    onTask(response.task)
+    if (nextSessionId) {
+      setLatestTurn({ sessionId: nextSessionId, id: String(response.task.taskId), status: response.task.status })
+      if (nextSessionId === sessionId) setHistoryRevision(value => value + 1)
+      else router.push(sessionHref(nextSessionId), { scroll: false })
+    } else {
+      router.push(homeMediaTaskHref(kind, String(response.task.taskId)), { scroll: false })
+    }
+    resetDraft()
+  }
+
   return (
-    <section className="home-media-page" aria-label={`${label}生成`}>
+    <section className="home-media-page" aria-label={`${label}生成`} data-home-theme={theme}>
       <header className="home-media-heading">
         <h1>{label}</h1>
       </header>
       <div className="home-media-columns">
         <aside className="home-media-history" aria-label={`${label}任务列表`}>
-          <h2>最近任务</h2>
-          {listLoading ? <div className="home-media-placeholder"><Spin aria-label="正在加载任务" /></div> : null}
-          {!listLoading && !tasks.length && !listError ? <p className="home-media-muted">暂无任务</p> : null}
-          <ul className="home-media-task-list">
-            {tasks.map(task => {
-              const id = String(task.taskId)
-              const thumbnail = kind === 'image' && task.status === 'SUCCEEDED' ? task.ossUrl : null
-              return <li key={id}>
-                <Link href={homeMediaTaskHref(kind, id)} prefetch={false} scroll={false} aria-current={id === selectedId ? 'true' : undefined}>
-                  <span className="home-media-thumbnail" aria-hidden="true">
-                    {thumbnail ? <NextImage unoptimized src={thumbnail} alt="" width={36} height={36} /> : <Icon />}
-                  </span>
-                  <span className="home-media-task-title">
-                    <strong title={task.prompt || undefined}>{task.prompt || task.modelName || `${label}任务`}</strong>
-                    <small>{taskStatusLabels[task.status] ?? task.status}{task.createTime ? ` · ${task.createTime}` : ''}</small>
-                  </span>
-                </Link>
-              </li>
-            })}
-          </ul>
-          {listError && <div role="alert" className="home-media-form-error">
-            {listError} <Button type="link" size="small" onClick={() => { setListLoading(true); refreshList() }}>重试</Button>
-          </div>}
-          {cursor && <Button block size="small" loading={pageLoading} onClick={() => { void loadMore() }}>加载更多</Button>}
+          <header className="home-media-panel-heading">
+            <h2>最近任务</h2>
+            <Button type="text" icon={<PlusOutlined />} aria-label="新增任务" title="新增任务" onClick={startNewTask} />
+          </header>
+          <div className="home-media-history-body">
+            {listLoading ? <div className="home-media-history-message"><Spin aria-label="正在加载任务" /></div> : null}
+            {!listLoading && !tasks.length && !listError && (
+              <div className="home-media-history-empty">
+                <span className="home-media-thumbnail" aria-hidden="true"><HistoryOutlined /></span>
+                <div>
+                  <p>还没有创作记录</p>
+                  <p>生成记录会保存在这里</p>
+                </div>
+              </div>
+            )}
+            <ul className="home-media-task-list">
+              {threads.map(task => {
+                const id = String(task.taskId)
+                const threadId = task.sessionId ? String(task.sessionId) : null
+                const current = threadId ? threadId === sessionId : id === selectedId && !sessionId
+                const thumbnail = kind === 'image' && task.status === 'SUCCEEDED' ? task.ossUrl : null
+                const taskStatus = replyStatus[id] ?? (current ? selectedDetail?.task?.status : undefined) ?? task.status
+                const status = taskStatusLabels[taskStatus] ?? taskStatus
+                return <li key={id}>
+                  <Link href={threadId ? sessionHref(threadId) : homeMediaTaskHref(kind, id)} prefetch={false} scroll={false} aria-current={current ? 'true' : undefined}>
+                    <span className="home-media-thumbnail" aria-hidden="true">
+                      {thumbnail ? <NextImage unoptimized src={thumbnail} alt="" width={36} height={36} /> : <Icon />}
+                    </span>
+                    <span className="home-media-task-title">
+                      <strong title={task.prompt || undefined}>{task.prompt || task.modelName || `${label}任务`}</strong>
+                      <small title={task.createTime ? `${status} · ${task.createTime}` : undefined}>
+                        {status}{task.createTime ? ` · ${task.createTime}` : ''}
+                      </small>
+                    </span>
+                  </Link>
+                </li>
+              })}
+            </ul>
+            {listError && <div role="alert" className="home-media-form-error">
+              {listError} <Button type="link" size="small" onClick={() => { setListLoading(true); refreshList() }}>重试</Button>
+            </div>}
+            {cursor && <Button block size="small" loading={pageLoading} onClick={() => { void loadMore() }}>加载更多</Button>}
+          </div>
         </aside>
         <div className="home-media-workspace">
-          <div ref={resultRef} className="home-media-result" aria-label={`${label}结果`}>
-            {invalidId ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="任务编号无效" /> : selectedDetail?.error ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={selectedDetail.error}>
-              <Button onClick={() => { setDetail(null); setDetailRevision(value => value + 1) }}>重新加载</Button>
-            </Empty> : selected ? <>
-              <header className="home-media-result-heading">
-                <h2>{selectedRow?.prompt || selected.modelName || `${label}任务`}</h2>
-                <p role="status">{taskStatusLabels[selected.status] ?? selected.status}</p>
-              </header>
-              {resultUrls.length ? <Image.PreviewGroup>
-                <div className="home-media-results">
-                  {resultUrls.map((result, index) => <div className="home-media-preview" key={`${index}:${result}`}>
-                    {kind === 'image' ? <Image src={result} alt={selectedRow?.prompt || '生成的图片'} />
-                      : <video src={result} controls playsInline preload="metadata" aria-label="生成的视频" />}
-                    <Button icon={<DownloadOutlined />} onClick={() => { void downloadMediaFileWithToast(result, undefined, label) }}>下载{label}</Button>
-                  </div>)}
-                </div>
-              </Image.PreviewGroup> : isHomeMediaTaskActive(selected.status)
-                ? <div className="home-media-placeholder"><Spin aria-label="生成中" /></div>
-                : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={selected.userMessage || selected.errorMessage || '暂无可预览的结果'} />}
-            </> : selectedId || listLoading ? <div className="home-media-placeholder"><Spin aria-label="正在加载任务" /></div>
-              : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`生成${label}后在这里查看结果`} />}
-          </div>
-          <HomeMediaComposer key={draftRevision} kind={kind} token={token} onAccepted={accepted} />
+          <section className="home-media-result" aria-label={`${label}结果`}>
+            {sessionId && !invalidId ? <HomeMediaConversation key={sessionId} kind={kind} sessionId={sessionId}
+              revision={historyRevision} onTask={onTask} onHistory={onHistory} />
+              : <div className={`home-media-result-body${selectedId && !invalidId ? ' home-media-dialogue home-media-dialogue--single' : ''}`}>
+                {invalidId ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="任务编号无效" />
+                  : selectedId ? <>
+                    <HomeMediaUserMessage prompt={legacyPrompt} />
+                    <HomeMediaAgentReply kind={kind} task={selected} error={selectedDetail?.error}
+                      onRetry={() => setDetailRevision(value => value + 1)} />
+                  </> : !isNewTask && listLoading ? <div className="home-media-result-message"><Spin aria-label="正在加载任务" /></div>
+                    : <div className="home-media-welcome">
+                      <span className="home-media-welcome-icon" aria-hidden="true"><Icon /></span>
+                      <h2>{welcome.title}</h2>
+                      <p>{welcome.hint}</p>
+                    </div>}
+              </div>}
+          </section>
+          <HomeMediaComposer key={`${scopeKey}:${draftRevision}`} kind={kind} token={token}
+            session={sessionId ? { sessionId } : selectedId ? { sourceTaskId: selectedId, title: Array.from(legacyPrompt).slice(0, 40).join('') } : undefined}
+            blockedReason={blockedReason} onAccepted={accepted} />
         </div>
       </div>
     </section>

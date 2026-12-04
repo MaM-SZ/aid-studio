@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
 import { useStore } from 'zustand'
 import { StudioCameraMovePanel } from '@/components/studio/composer/StudioCameraMovePanel'
@@ -16,19 +16,26 @@ import { useCanvasQuote } from '@/hooks/studio/useCanvasQuote'
 import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import { createStudioComposerDraft } from '@/stores/studioUi'
 import { useUserStore } from '@/stores/user'
-import type { UserImageGenerationRequest, UserVideoGenerationRequest } from '@/types/generation-api'
+import type { UserGenerationBaseRequest, UserGenerationResponse, UserImageGenerationRequest, UserVideoGenerationRequest } from '@/types/generation-api'
 import { apiErrorMessage } from '@/utils/apiError'
 import { ossRemoteUploadSingle } from '@/utils/business/asset'
 import { userGenerationImage, userGenerationQuote, userGenerationVideo } from '@/utils/business/generation'
-import { canvasGenerationCapability } from '@/utils/studio/canvasGenerationModels'
 import { canvasThemeFromSite } from '@/utils/studio/studioSiteTheme'
 import { useV10Theme } from '@/utils/v10ThemePreference'
-import { buildHomeMediaRequest, HOME_MEDIA, type HomeMediaKind } from './homeMediaGeneration'
+import { buildHomeMediaRequest, homeMediaCapability, HOME_MEDIA, type HomeMediaKind, type SavedWorkReference } from './homeMediaGeneration'
+import type { StudioComposerRef } from '@/types/studio'
+import { useSavedMediaWorks } from './useSavedMediaWorks'
 import '@/components/studio/composer/studio-composer.css'
 
-type Props = { kind: HomeMediaKind; token: string; onAccepted: (taskId: string) => void }
+type Props = {
+  kind: HomeMediaKind
+  token: string
+  session?: UserGenerationBaseRequest['session']
+  blockedReason?: string
+  onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void
+}
 
-export function HomeMediaComposer({ kind, token, onAccepted }: Props) {
+export function HomeMediaComposer({ kind, token, session, blockedReason, onAccepted }: Props) {
   const { label } = HOME_MEDIA[kind]
   const theme = useV10Theme()
   const [store] = useState(() => createStudioComposerDraft(kind))
@@ -44,17 +51,33 @@ export function HomeMediaComposer({ kind, token, onAccepted }: Props) {
   const mounted = useRef(false)
   const attempt = useRef<{ fingerprint: string; id: string } | null>(null)
   const referenceId = node.data.composerRefs?.find(ref => ref.kind === 'upload' && ref.channel === 'attachment')?.assetId
+  const [workFilter, setWorkFilter] = useState({ kind: 'image' as HomeMediaKind, query: '' })
+  const [showSavedWorks, setShowSavedWorks] = useState(false)
+  const onWorkFilter = useCallback((category: HomeMediaKind, query: string) => {
+    setShowSavedWorks(true)
+    setWorkFilter({ kind: category, query: query.slice(0, 120) })
+  }, [])
+  const savedWorks = useSavedMediaWorks(token, workFilter.kind === 'video' ? 'VIDEO' : 'IMAGE', workFilter.query, showSavedWorks)
+  const workRefs = new Map<string, SavedWorkReference>()
+  for (const ref of node.data.composerRefs ?? []) {
+    if (ref.channel === 'mention' && ref.sourceKey?.startsWith('saved-work:') && ref.assetId) {
+      workRefs.set(ref.assetId, { id: ref.assetId, mediaType: ref.mediaKind === 'video' ? 'VIDEO' : 'IMAGE' })
+    }
+  }
+  const savedWork = workRefs.values().next().value
+  const conflictingReferences = workRefs.size > 1 || Boolean(savedWork && referenceId)
   const options = node.data.generationOptions ?? {}
-  const capability = canvasGenerationCapability(kind, Boolean(referenceId))
+  const capability = homeMediaCapability(kind, referenceId, savedWork)
   const models = useStudioModels(kind, { generateMode: capability, enabled: Boolean(token) })
   const model = models.data.find(item => item.modelCode === node.data.model)
-  const requestFor = (prompt: string) => prompt.trim() && model
-    ? buildHomeMediaRequest(kind, prompt, model.modelCode, 'home-preview', options, model, referenceId)
+  const requestFor = (prompt: string) => prompt.trim() && model && !conflictingReferences
+    ? buildHomeMediaRequest(kind, prompt, model.modelCode, 'home-preview', options, model, referenceId, savedWork)
     : null
   const request = requestFor(promptDraft)
   const quote = useCanvasQuote(`home-${kind}`, request, (payload, signal) => userGenerationQuote(kind, payload, signal))
-  const disabledReason = uploading ? '正在上传参考图' : models.loading ? '正在读取模型'
-    : models.error || (!model ? '请选择生成模型' : null)
+  const disabledReason = blockedReason || (conflictingReferences ? '每次生成请选择一份参考素材' : null)
+    || (uploading ? '正在上传参考图' : models.loading ? '正在读取模型'
+      : models.error || (!model ? '请选择生成模型' : null))
 
   useEffect(() => {
     mounted.current = true
@@ -83,7 +106,8 @@ export function HomeMediaComposer({ kind, token, onAccepted }: Props) {
       const currentRefs = store.getState().nodes[0].data.composerRefs ?? []
       updateNode({ composerRefs: [
         { id: referenceUploadId, assetId: referenceUploadId, title: '参考图', kind: 'upload', mediaKind: 'image', channel: 'attachment', previewUrl: url },
-        ...currentRefs.filter(ref => ref.channel === 'mention').map(ref => ({ ...ref, assetId: referenceUploadId, previewUrl: url }))
+        ...currentRefs.filter(ref => ref.channel === 'mention').map(ref => ref.kind === 'upload'
+          ? { ...ref, assetId: referenceUploadId, previewUrl: url } : ref)
       ] })
     } catch (reason) {
       if (currentAccount()) setError(apiErrorMessage(reason, '参考图上传失败'))
@@ -94,7 +118,7 @@ export function HomeMediaComposer({ kind, token, onAccepted }: Props) {
   }
 
   async function send(prompt: string) {
-    if (sendingRef.current || uploadingRef.current || quote.status !== 'READY' || quote.quote?.matched === false) return
+    if (blockedReason || sendingRef.current || uploadingRef.current || quote.status !== 'READY' || quote.quote?.matched === false) return
     const body = requestFor(prompt)
     if (!body) return
     const fingerprint = JSON.stringify(body)
@@ -108,13 +132,14 @@ export function HomeMediaComposer({ kind, token, onAccepted }: Props) {
     try {
       const id = attempt.current?.fingerprint === fingerprint ? attempt.current.id : crypto.randomUUID()
       attempt.current = { fingerprint, id }
-      const payload = { ...body, clientRequestId: id }
+      const title = Array.from(prompt.trim().replace(/\s+/g, ' ')).slice(0, 40).join('')
+      const payload = { ...body, clientRequestId: id, session: session?.sessionId ? session : { ...session, title: session?.title || title } }
       const response = kind === 'image'
         ? await userGenerationImage(payload as UserImageGenerationRequest)
         : await userGenerationVideo(payload as UserVideoGenerationRequest)
-      if (!currentAccount()) return
+      if (useUserStore.getState().token !== token) return
       if (!response?.task?.taskId) throw new Error('未收到任务编号，请重试')
-      onAccepted(String(response.task.taskId))
+      onAccepted(response, mounted.current)
     } catch (reason) {
       if (currentAccount()) setError(apiErrorMessage(reason, '提交生成任务失败，请重试'))
     } finally {
@@ -138,6 +163,13 @@ export function HomeMediaComposer({ kind, token, onAccepted }: Props) {
               submitDisabledReason={disabledReason}
               onPromptDraftChange={setPromptDraft}
               onSubmit={send}
+              standaloneMentionAssets={{
+                ...savedWorks, allowVideo: kind === 'video', onFilter: onWorkFilter,
+                assets: savedWorks.items.map((work): StudioComposerRef => ({
+                  id: `saved-work:${work.id}`, sourceKey: `saved-work:${work.id}`, assetId: work.id,
+                  kind: 'asset', mediaKind: work.mediaType === 'VIDEO' ? 'video' : 'image', title: work.title, previewUrl: work.url
+                }))
+              }}
               topLeft={<>
                 {kind === 'image' && <StudioStylePicker node={node} />}
                 <StudioCameraMovePanel imageOnly={kind === 'image'} />

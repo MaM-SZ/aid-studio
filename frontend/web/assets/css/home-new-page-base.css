@@ -208,3 +208,9 @@ html.app-shell-create .home-new-sub-page.assets-library-figma .assets-library-fi
   grid-auto-rows: max-content;
   align-content: start;
 }
+
+.works-lib-grid--media .works-lib-card__cover :is(.ant-image, .ant-image-img, video) {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}

@@ -22,6 +22,7 @@ public interface GenerationConversationStore {
     GenerationHistoryResponse history(Long sessionId, Long beforeSeq, Integer limit, Long userId);
     GenerationSessionPage sessions(Integer pageNum, Integer pageSize, Long userId);
     GenerationSessionPage nodeSessions(Long workspaceId, String nodeObjectId, Integer pageNum, Integer pageSize, Long userId);
+    Map<Long, Long> standaloneSessionIds(Long userId, List<Long> taskIds);
     void complete(Long mediaTaskId, String content, String errorMessage);
     void complete(MediaTaskResponse task);
     Long activeTaskId(Long sessionId);

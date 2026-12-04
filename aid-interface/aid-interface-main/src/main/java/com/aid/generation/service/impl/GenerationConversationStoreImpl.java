@@ -298,6 +298,16 @@ public class GenerationConversationStoreImpl implements GenerationConversationSt
     }
 
     @Override
+    public Map<Long, Long> standaloneSessionIds(Long userId, List<Long> taskIds) {
+        if (taskIds.isEmpty()) return Map.of();
+        Map<Long, Long> bindings = new LinkedHashMap<>();
+        for (AidChatMessage row : messageMapper.selectStandaloneSessionBindings(userId, taskIds)) {
+            bindings.putIfAbsent(row.getMediaTaskId(), row.getSessionId());
+        }
+        return bindings;
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void complete(Long mediaTaskId, String content, String errorMessage) {
         complete(mediaTaskId, "TEXT", StrUtil.isBlank(errorMessage) ? "SUCCEEDED" : "FAILED",

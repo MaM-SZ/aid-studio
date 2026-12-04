@@ -18,6 +18,10 @@ public class MediaTaskResponse {
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private List<ImageResult> imageResults;
 
+    /** Saved prompt for the owner of a standalone image or video task. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String prompt;
+
     public record ImageResult(@MediaUrl String url) { }
 
     // 画布任务的绑定身份；其它媒体接口不填充这些字段。

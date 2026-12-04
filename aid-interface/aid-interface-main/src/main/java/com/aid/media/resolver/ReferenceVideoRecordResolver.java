@@ -29,6 +29,7 @@ import com.aid.enums.GenTypeEnum;
 import com.aid.media.dto.MediaVideoGenerateRequest;
 import com.aid.media.dto.ReferenceVideoInput;
 import com.aid.media.service.VerifiedMediaMetadataService;
+import com.aid.generation.service.SavedMediaWorkService;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -58,6 +59,7 @@ public class ReferenceVideoRecordResolver
     private final VerifiedMediaMetadataService verifiedMediaMetadataService;
     private final CanvasAccessService canvasAccessService;
     private final CanvasResourceService canvasResourceService;
+    private final SavedMediaWorkService savedWorks;
 
     /** 仅防止异常请求耗尽探测资源，模型实际数量上限仍由 capability 校验。 */
     @Value("${aid.media.reference-video-resolve-max:50}")
@@ -86,6 +88,22 @@ public class ReferenceVideoRecordResolver
             return;
         }
         request.setResolvedReferenceVideos(Collections.emptyList());
+        if (request.getSavedWorkVideoId() != null) {
+            if (request.getWorkspaceId() != null || request.getProjectId() != null
+                    || CollectionUtil.isNotEmpty(request.getReferenceVideoResourceIds())
+                    || CollectionUtil.isNotEmpty(request.getReferenceVideoRecordIds())) {
+                throw new ServiceException("作品视频仅用于独立生成");
+            }
+            var work = savedWorks.requireResource(userId, request.getSavedWorkVideoId(), "REFERENCE", "VIDEO");
+            var metadata = JSON.parseObject(work.metadataJson(), VerifiedMediaMetadataService.Metadata.class);
+            Long durationMs = metadata.durationSeconds() == null ? null : metadata.durationSeconds()
+                    .multiply(BigDecimal.valueOf(1000)).setScale(0, RoundingMode.CEILING).longValueExact();
+            List<ReferenceVideoInput> resolved = List.of(new ReferenceVideoInput(work.resourceId(), work.url(), durationMs,
+                    work.fileSize(), metadata.width(), metadata.height(), metadata.fps(), metadata.format()));
+            canonicalizeOptions(request, resolved);
+            request.setResolvedReferenceVideos(resolved);
+            return;
+        }
         if (CollectionUtil.isNotEmpty(request.getReferenceVideoResourceIds())) {
             if (CollectionUtil.isNotEmpty(request.getReferenceVideoRecordIds())) {
                 throw new ServiceException("视频来源不能同时选择画布资源和生成记录");

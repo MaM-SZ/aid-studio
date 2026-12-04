@@ -1721,7 +1721,7 @@ html[data-studio-free-theme] .studio-layer-split-panel__btn--ghost:hover {
 
 /* 所有浮层共用一块外壳：Portal 浮层继承 html 上的 token，发丝边与投影由 --studio-ui-popover-shadow 统一提供。
    自带背景的浮层（Skill 选择、创建菜单、悬停预览）直接列在这里，antd 容器保持透明。 */
-html[data-studio-free-theme] :is(
+:is(html[data-studio-free-theme], [data-studio-free-theme-scope] .studio-mention-panel) :is(
   .studio-canvas-menu-overlay--canvas .ant-dropdown-menu,
   .studio-canvas-menu-overlay--submenu .ant-dropdown-menu,
   .studio-toolbar-more-menu--canvas.ant-dropdown-menu,
@@ -1752,7 +1752,7 @@ html[data-studio-free-theme] :is(
   -webkit-backdrop-filter: var(--studio-ui-popover-blur);
 }
 
-html[data-studio-free-theme] :is(
+:is(html[data-studio-free-theme], [data-studio-free-theme-scope] .studio-mention-panel) :is(
   .studio-canvas-menu-overlay--canvas .ant-dropdown-menu,
   .studio-canvas-menu-overlay--submenu .ant-dropdown-menu,
   .studio-toolbar-more-menu--canvas.ant-dropdown-menu,

@@ -2374,14 +2374,18 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             throw new ServiceException("任务不存在");
         }
         MediaTaskResponse response = toResponse(task);
-        if (task.getProjectId() == null && "GENERIC_GENERATION".equals(task.getBizTaskType())
-                && MediaType.IMAGE.name().equals(task.getMediaType())
-                && MediaTaskStatus.SUCCEEDED.name().equals(response.getStatus())) {
-            response.setImageResults(selectOrderedTaskResults(taskId).stream()
-                    .map(result -> StrUtil.blankToDefault(result.getOssUrl(), result.getOriginUrl()))
-                    .filter(StrUtil::isNotBlank)
-                    .map(MediaTaskResponse.ImageResult::new)
-                    .toList());
+        if (task.getProjectId() == null && "GENERIC_GENERATION".equals(task.getBizTaskType())) {
+            boolean image = MediaType.IMAGE.name().equals(task.getMediaType());
+            if (image || MediaType.VIDEO.name().equals(task.getMediaType())) {
+                response.setPrompt(StrUtil.blankToDefault(task.getPrompt(), ""));
+            }
+            if (image && MediaTaskStatus.SUCCEEDED.name().equals(response.getStatus())) {
+                response.setImageResults(selectOrderedTaskResults(taskId).stream()
+                        .map(result -> StrUtil.blankToDefault(result.getOssUrl(), result.getOriginUrl()))
+                        .filter(StrUtil::isNotBlank)
+                        .map(MediaTaskResponse.ImageResult::new)
+                        .toList());
+            }
         }
         return response;
     }

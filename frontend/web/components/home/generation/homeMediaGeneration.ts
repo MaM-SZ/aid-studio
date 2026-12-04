@@ -1,5 +1,5 @@
 import type { UserModelListItem } from '@/types/business-api'
-import type { UserImageGenerationRequest, UserVideoGenerationRequest } from '@/types/generation-api'
+import type { UserImageGenerationRequest, UserVideoGenerationRequest, UserSavedMediaWork } from '@/types/generation-api'
 import type { StudioNodeData } from '@/types/studio'
 import { canvasGenerationCapability } from '@/utils/studio/canvasGenerationModels'
 import { studioCanvasImageParameters, studioCanvasImagePrompt, studioCanvasVideoParameters } from '@/utils/studio/studioCanvasGenerationParameters'
@@ -16,14 +16,22 @@ export function homeMediaTaskHref(kind: HomeMediaKind, taskId: string) {
   return `${HOME_MEDIA[kind].path}?${new URLSearchParams({ task: taskId })}`
 }
 
+export type SavedWorkReference = Pick<UserSavedMediaWork, 'id' | 'mediaType'>
+
+export function homeMediaCapability(kind: HomeMediaKind, uploadId?: string, work?: SavedWorkReference) {
+  if (kind === 'video' && work?.mediaType === 'VIDEO') return 'reference_to_video'
+  return canvasGenerationCapability(kind, Boolean(uploadId || work))
+}
+
 export function buildHomeMediaRequest(
   kind: HomeMediaKind, prompt: string, modelName: string, clientRequestId: string,
-  generationOptions: HomeMediaOptions, model?: UserModelListItem, referenceUploadId?: string
+  generationOptions: HomeMediaOptions, model?: UserModelListItem, referenceUploadId?: string, savedWork?: SavedWorkReference
 ): UserImageGenerationRequest | UserVideoGenerationRequest {
   const source = { data: { generationOptions } }
   const common = {
-    clientRequestId, modelName, capabilityCode: canvasGenerationCapability(kind, Boolean(referenceUploadId)),
-    ...(referenceUploadId ? { referenceUploadId } : {})
+    clientRequestId, modelName, capabilityCode: homeMediaCapability(kind, referenceUploadId, savedWork),
+    ...(referenceUploadId ? { referenceUploadId } : {}),
+    ...(savedWork ? { savedWorkId: savedWork.id } : {})
   }
   if (kind === 'video') return { ...common, ...studioCanvasVideoParameters(source, prompt.trim(), model) }
 

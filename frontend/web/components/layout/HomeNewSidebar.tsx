@@ -373,12 +373,12 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
               </button>
               {onImage && <button type="button" className={`home-new-nav-item${imageActive ? ' is-active' : ''}`}
                 aria-current={imageActive ? 'page' : undefined} onClick={onImage}>
-                <FileImageOutlined className="home-new-nav-ico" />
+                <FileImageOutlined className="home-new-nav-ico" aria-hidden="true" />
                 <span>图片</span>
               </button>}
               {onVideo && <button type="button" className={`home-new-nav-item${videoActive ? ' is-active' : ''}`}
                 aria-current={videoActive ? 'page' : undefined} onClick={onVideo}>
-                <VideoCameraOutlined className="home-new-nav-ico" />
+                <VideoCameraOutlined className="home-new-nav-ico" aria-hidden="true" />
                 <span>视频</span>
               </button>}
               <button

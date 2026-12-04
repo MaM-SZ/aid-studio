@@ -117,7 +117,12 @@ public class MediaVideoGenerateRequest {
     @JsonIgnore
     private Long backgroundImageResourceId;
 
+    /** Saved standalone work, re-authorized by its owner when a queued request is replayed. */
+    @JsonIgnore
+    private Long savedWorkVideoId;
+
     public List<Long> sourceVideoIds() {
+        if (savedWorkVideoId != null) return List.of(savedWorkVideoId);
         return referenceVideoResourceIds != null && !referenceVideoResourceIds.isEmpty()
                 ? referenceVideoResourceIds : referenceVideoRecordIds;
     }

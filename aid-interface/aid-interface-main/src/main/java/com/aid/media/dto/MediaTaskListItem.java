@@ -18,6 +18,10 @@ public class MediaTaskListItem {
     @JsonSerialize(using = ToStringSerializer.class)
     private Long taskId;
 
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long sessionId;
+
     private Long projectId;
 
     private Long episodeId;

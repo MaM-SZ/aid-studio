@@ -11,12 +11,15 @@ export type WorksPageTab =
   | typeof WORKS_PAGE_TAB_CANVAS
   | typeof WORKS_PAGE_TAB_SERIES
   | typeof WORKS_PAGE_TAB_SUBMISSION
+  | 'image'
+  | 'video'
 
 export function resolveWorksPageTab(
   tabRaw?: string | null,
   typeRaw?: string | null
 ): WorksPageTab {
   const raw = String(tabRaw || typeRaw || '').trim().toLowerCase()
+  if (raw === 'image' || raw === 'video') return raw
   if (raw === WORKS_PAGE_TAB_CANVAS) return WORKS_PAGE_TAB_CANVAS
   if (raw === WORKS_PAGE_TAB_SUBMISSION) return WORKS_PAGE_TAB_SUBMISSION
   if (raw === WORKS_PAGE_TAB_SERIES || raw === 'tv') return WORKS_PAGE_TAB_SERIES
@@ -29,15 +32,8 @@ export function buildWorksPageHref(currentSearch: string, tab: WorksPageTab): st
     currentSearch.startsWith('?') ? currentSearch.slice(1) : currentSearch
   )
   params.delete('type')
-  if (tab === WORKS_PAGE_TAB_CANVAS) {
-    params.set(WORKS_PAGE_TAB_QUERY_KEY, WORKS_PAGE_TAB_CANVAS)
-  } else if (tab === WORKS_PAGE_TAB_SERIES) {
-    params.set(WORKS_PAGE_TAB_QUERY_KEY, WORKS_PAGE_TAB_SERIES)
-  } else if (tab === WORKS_PAGE_TAB_SUBMISSION) {
-    params.set(WORKS_PAGE_TAB_QUERY_KEY, WORKS_PAGE_TAB_SUBMISSION)
-  } else {
-    params.delete(WORKS_PAGE_TAB_QUERY_KEY)
-  }
+  if (tab === WORKS_PAGE_TAB_FILM) params.delete(WORKS_PAGE_TAB_QUERY_KEY)
+  else params.set(WORKS_PAGE_TAB_QUERY_KEY, tab)
   const qs = params.toString()
   return qs ? `/works?${qs}` : '/works'
 }

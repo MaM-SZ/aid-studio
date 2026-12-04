@@ -85,10 +85,11 @@ public final class MediaTaskPayloadSanitizer {
             if (image.getStoredReferenceImages() != null && !image.getStoredReferenceImages().isEmpty())
                 payload.set(STORED_REFERENCE_IMAGES, image.getStoredReferenceImages());
             json = payload.toString();
-        } else if (request instanceof com.aid.media.dto.MediaVideoGenerateRequest) {
+        } else if (request instanceof com.aid.media.dto.MediaVideoGenerateRequest video) {
             // Hutool 不保证遵循 Jackson 的 JsonIgnore；内部可信对象只活在当前解析链路。
             cn.hutool.json.JSONObject payload = JSONUtil.parseObj(request);
             payload.remove("resolvedReferenceVideos");
+            if (video.getSavedWorkVideoId() != null) payload.set("savedWorkVideoId", video.getSavedWorkVideoId());
             json = payload.toString();
         } else {
             json = JSONUtil.toJsonStr(request);

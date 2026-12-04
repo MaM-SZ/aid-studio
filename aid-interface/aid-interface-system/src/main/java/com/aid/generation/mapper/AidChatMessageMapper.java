@@ -10,6 +10,17 @@ import java.util.List;
 /** 通用会话消息 Mapper。 */
 public interface AidChatMessageMapper extends BaseMapper<AidChatMessage> {
 
+    @Select({"<script>",
+            "SELECT m.media_task_id, m.session_id FROM aid_chat_message m",
+            "JOIN aid_chat_session s ON s.id = m.session_id",
+            "WHERE s.user_id = #{userId} AND s.session_type = 'GENERATION' AND s.status = 'ACTIVE'",
+            "AND s.project_id = 0 AND s.workspace_id IS NULL AND s.node_object_id IS NULL",
+            "AND s.del_flag = '0' AND m.del_flag = '0' AND m.role = 'ASSISTANT'",
+            "AND m.media_task_id IN <foreach collection='taskIds' item='taskId' open='(' separator=',' close=')'>#{taskId}</foreach>",
+            "ORDER BY m.id ASC", "</script>"})
+    List<AidChatMessage> selectStandaloneSessionBindings(@Param("userId") Long userId,
+                                                         @Param("taskIds") List<Long> taskIds);
+
     /**
      * 同时补偿未收口消息和已成功但仍保存上游临时地址的图片/视频消息。
      */
