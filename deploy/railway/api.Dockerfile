@@ -6,7 +6,9 @@ COPY aid-business/ aid-business/
 COPY aid-consumer/ aid-consumer/
 COPY aid-common/ aid-common/
 COPY aid-interface/ aid-interface/
-RUN mvn --batch-mode --no-transfer-progress clean package -DskipTests
+# Railway cache mounts require the literal aid-api service ID.
+RUN --mount=type=cache,id=s/0bc188be-d3ce-42f7-9f80-e5c7816cd38d-/root/.m2/repository,target=/root/.m2/repository,sharing=locked \
+    mvn --batch-mode --no-transfer-progress clean package -DskipTests
 
 FROM golang:1.22.12-bookworm AS migration-build
 WORKDIR /src
