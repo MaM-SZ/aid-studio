@@ -3,6 +3,10 @@ package com.aid.media.service.impl;
 import com.aid.aid.domain.media.AidMediaTask;
 import com.aid.aid.mapper.AidMediaTaskMapper;
 import com.aid.generation.vo.GenerationTaskView;
+import com.aid.common.exception.ServiceException;
+import com.aid.media.reconciliation.MediaSubmissionReconciliationService;
+import com.aid.media.service.TaskDispatchService;
+import com.aid.media.model.UpstreamVideoTaskStatus;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -10,6 +14,8 @@ import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -18,6 +24,10 @@ class StandaloneMediaTaskPromptTest {
     private AidMediaTaskMapper taskMapper;
     @Mock
     private com.aid.aid.mapper.AidMediaResultMapper resultMapper;
+    @Mock
+    private MediaSubmissionReconciliationService reconciliation;
+    @Mock
+    private TaskDispatchService dispatch;
     @InjectMocks
     private MediaGenerationServiceImpl service;
 
@@ -39,6 +49,29 @@ class StandaloneMediaTaskPromptTest {
                 var view = GenerationTaskView.from(service.queryTaskByOwner(42L, 7L));
                 assertEquals(prompt, new ObjectMapper().valueToTree(view).path("prompt").asText());
             }
+        }
+    }
+
+    @Test
+    void refreshesAnAcceptedStandaloneVideoOnlyWhenLocalQueryFailureIsProven() throws Exception {
+        try (var mocks = MockitoAnnotations.openMocks(this)) {
+            var task = new AidMediaTask();
+            task.setId(42L);
+            task.setUserId(7L);
+            task.setBizTaskType("GENERIC_GENERATION");
+            task.setMediaType("VIDEO");
+            task.setStatus("FAILED");
+            task.setProviderTaskId("256373165");
+            when(taskMapper.selectOne(any())).thenReturn(null);
+            assertThrows(ServiceException.class, () -> service.refreshStandaloneVideoStatus(42L, 8L));
+            when(taskMapper.selectOne(any())).thenReturn(task);
+            assertThrows(ServiceException.class, () -> service.refreshStandaloneVideoStatus(42L, 7L));
+            verifyNoInteractions(dispatch);
+
+            when(reconciliation.hasLocalUpstreamQueryFailure(task)).thenReturn(true);
+            when(dispatch.readVideoProviderStatus(task)).thenReturn(UpstreamVideoTaskStatus.SUCCEEDED);
+            assertEquals(UpstreamVideoTaskStatus.SUCCEEDED, service.refreshStandaloneVideoStatus(42L, 7L));
+            assertEquals("FAILED", task.getStatus());
         }
     }
 }

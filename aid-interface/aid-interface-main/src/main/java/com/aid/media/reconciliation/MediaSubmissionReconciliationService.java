@@ -15,6 +15,9 @@ public interface MediaSubmissionReconciliationService {
     /** An observed success/failure receipt or accepted task id must be recovered before local failure. */
     boolean hasRecoverableReceipt(AidMediaTask task);
 
+    /** The local scheduler ended an accepted task without a provider terminal response. */
+    boolean hasLocalUpstreamQueryFailure(AidMediaTask task);
+
     /**
      * Returns identity-checked, digest-checked terminal provider evidence for billing recovery.
      * No provider request is made by this read path.

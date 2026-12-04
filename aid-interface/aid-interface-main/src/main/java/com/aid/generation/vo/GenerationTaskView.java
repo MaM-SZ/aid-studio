@@ -17,6 +17,8 @@ import java.util.List;
 @Builder
 public class GenerationTaskView {
     private Object taskId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean canRefreshUpstreamStatus;
     /** Only populated when this generic generation task is bound to a canvas node. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String workspaceId;
@@ -67,6 +69,7 @@ public class GenerationTaskView {
         if (source == null) return null;
         return GenerationTaskView.builder()
                 .taskId(JsonSafeId.value(source.getTaskId()))
+                .canRefreshUpstreamStatus(source.getCanRefreshUpstreamStatus())
                 .workspaceId(source.getWorkspaceId())
                 .objectId(source.getObjectId())
                 .inputObjectVersion(source.getInputObjectVersion())

@@ -7,11 +7,12 @@ import type { UserGenerationResponse } from '@/types/generation-api'
 import type { UserGenerationSessionMessage, UserStandaloneGenerationTask } from '@/utils/business/generation'
 import { HomeMediaTasksPage } from './HomeMediaTasksPage'
 
-const { push, listTasks, readTask, readMessages, submitTask, saveWork } = vi.hoisted(() => ({
+const { push, listTasks, readTask, readMessages, submitTask, saveWork, refreshTask } = vi.hoisted(() => ({
   push: vi.fn((href: string) => window.history.pushState(null, '', href)),
   listTasks: vi.fn(async (_kind: string): Promise<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }> =>
     ({ items: [], nextCursor: null })),
   saveWork: vi.fn(),
+  refreshTask: vi.fn(),
   readTask: vi.fn<(id: string) => Promise<UserStandaloneGenerationTask>>(),
   readMessages: vi.fn<(sessionId: string) => Promise<{ sessionId: string; items: UserGenerationSessionMessage[]; hasMore: boolean }>>(),
   submitTask: vi.fn<(session: unknown) => Promise<UserGenerationResponse>>(async () => ({ task: { taskId: '123', status: 'SUCCEEDED', mediaType: 'IMAGE' } }))
@@ -31,7 +32,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/stores/user', () => ({
   useUserStore: (select: (state: { token: string }) => unknown) => select({ token: 'test-token' })
 }))
-vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork }))
+vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userRefreshVideoTaskStatus: refreshTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork }))
 vi.mock('./HomeMediaComposer', () => ({
   HomeMediaComposer: ({ kind, session, onAccepted }: { kind: 'image' | 'video'; session?: unknown; onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void }) =>
     createElement('section', { 'aria-label': `${kind === 'image' ? '图片' : '视频'}输入面板` },
@@ -86,6 +87,29 @@ describe('独立生成工作区', () => {
       expect(container.querySelector(`[aria-label="${label}输入面板"]`)).not.toBeNull()
     }
   )
+
+  it('查询中断后刷新原视频任务的上游状态，不提交生成', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const task = { taskId: '2128870936159895553', mediaType: 'VIDEO', status: 'FAILED',
+      userMessage: '任务已中断，重新发起', canRefreshUpstreamStatus: true }
+    readTask.mockResolvedValue(task)
+    refreshTask.mockResolvedValueOnce('PROCESSING').mockResolvedValueOnce('SUCCEEDED')
+    window.history.replaceState(null, '', `/videos?task=${task.taskId}`)
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind: 'video' })))
+    const refresh = [...container.querySelectorAll('button')].find(button => button.textContent === '刷新状态')
+    expect(refresh).toBeDefined()
+    expect(refreshTask).not.toHaveBeenCalled()
+    expect(container.textContent).not.toContain('任务已中断，重新发起')
+    await act(async () => refresh?.click())
+    expect(refreshTask).toHaveBeenCalledWith(task.taskId)
+    expect(container.textContent).toContain('上游仍在生成')
+    await act(async () => refresh?.click())
+    expect(container.textContent).toContain('上游已生成')
+    expect(submitTask).not.toHaveBeenCalled()
+  })
 
   it('将多图任务中点击的那一张保存为作品', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)

@@ -15,6 +15,9 @@ public class MediaTaskResponse {
     // 平台任务ID：前端轮询主键。
     private Long taskId;
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean canRefreshUpstreamStatus;
+
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     private List<ImageResult> imageResults;
 

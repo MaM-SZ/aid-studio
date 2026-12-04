@@ -4,6 +4,8 @@ import com.aid.common.aid.crypto.annotation.CryptoIgnore;
 import com.aid.common.aid.json.JsonSafeId;
 import com.aid.common.core.domain.AjaxResult;
 import com.aid.common.utils.SecurityUtils;
+import com.aid.common.annotation.RateLimiter;
+import com.aid.common.enums.LimitType;
 import com.aid.generation.dto.GenerationRequests;
 import com.aid.generation.service.GenerationConversationStore;
 import com.aid.generation.service.GenerationInvocationContext;
@@ -160,6 +162,14 @@ public class UserGenerationController {
     public AjaxResult task(@Valid @RequestBody GenerationRequests.TaskStatusQuery request) {
         return AjaxResult.success(generationFacade.task(request.getTaskId(),
                 GenerationInvocationContext.user(SecurityUtils.getUserId())));
+    }
+
+    @PostMapping("/task/refresh-video-status")
+    @RateLimiter(time = 30, count = 12, limitType = LimitType.IP)
+    @Operation(summary = "刷新本人独立视频任务的上游状态", description = "仅复查本地查询中断的原上游任务。")
+    public AjaxResult refreshVideoStatus(@Valid @RequestBody GenerationRequests.TaskStatusQuery request) {
+        return AjaxResult.success(mediaGenerationService.refreshStandaloneVideoStatus(
+                request.getTaskId(), SecurityUtils.getUserId()));
     }
 
     @PostMapping("/text/cancel")

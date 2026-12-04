@@ -29,6 +29,7 @@ import com.aid.media.service.TaskCompletionService;
 import com.aid.media.service.TaskDispatchService;
 import com.aid.media.service.MediaTaskAnomalyRegistry;
 import com.aid.media.model.TaskRecheckResult;
+import com.aid.media.model.UpstreamVideoTaskStatus;
 import com.aid.media.util.TaskLivenessDecider;
 import com.aid.media.util.MediaTaskPayloadSanitizer;
 import com.aid.service.IAiModelConfigService;
@@ -825,6 +826,29 @@ public class TaskDispatchServiceImpl implements TaskDispatchService {
             ScheduleStrategy strategy = parseStrategySnapshot(task);
             boolean terminal = queryTracker.record(task, result, strategy.getMaxConsecutiveQueryFailures());
             return new QueryAttempt(result, false, terminal);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override
+    public UpstreamVideoTaskStatus readVideoProviderStatus(AidMediaTask task) {
+        if (task == null || !MediaType.VIDEO.name().equals(task.getMediaType())
+                || StrUtil.isBlank(task.getProviderTaskId())) return UpstreamVideoTaskStatus.UNKNOWN;
+        var lock = queryLocks.getLock("aid:media:upstream-query:" + task.getId());
+        if (!lock.tryLock()) return UpstreamVideoTaskStatus.QUERY_IN_PROGRESS;
+        try {
+            ProviderTaskResult result = queryUpstreamCaptured(task);
+            if (result == null || !Boolean.TRUE.equals(result.getQuerySuccessful())) {
+                return UpstreamVideoTaskStatus.UNKNOWN;
+            }
+            if (!Boolean.TRUE.equals(result.getTerminalConfirmed())) return UpstreamVideoTaskStatus.PROCESSING;
+            return switch (StrUtil.blankToDefault(result.getStatus(), "")) {
+                case "SUCCEEDED" -> UpstreamVideoTaskStatus.SUCCEEDED;
+                case "FAILED" -> UpstreamVideoTaskStatus.FAILED;
+                case "CANCELLED" -> UpstreamVideoTaskStatus.CANCELLED;
+                default -> UpstreamVideoTaskStatus.UNKNOWN;
+            };
         } finally {
             lock.unlock();
         }

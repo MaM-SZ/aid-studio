@@ -100,6 +100,7 @@ import com.aid.media.service.IMediaGenerationService;
 import com.aid.media.service.MediaBillingQuotePreparer;
 import com.aid.media.service.MediaTextStreamSink;
 import com.aid.media.service.TaskDispatchService;
+import com.aid.media.model.UpstreamVideoTaskStatus;
 import com.aid.media.service.TaskCompletionService;
 import com.aid.media.service.VideoInputAspectRatioNormalizer;
 import com.aid.media.event.MediaQueueSlotReleasedEvent;
@@ -2362,18 +2363,9 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
     @Override
     @Transactional(readOnly = true)
     public MediaTaskResponse queryTaskByOwner(Long taskId, Long ownerUserId) {
-        if (taskId == null || ownerUserId == null || ownerUserId <= 0) {
-            throw new ServiceException("任务不存在");
-        }
-        AidMediaTask task = aidMediaTaskMapper.selectOne(new LambdaQueryWrapper<AidMediaTask>()
-                .eq(AidMediaTask::getId, taskId)
-                .eq(AidMediaTask::getUserId, ownerUserId)
-                .last("LIMIT 1"));
-        if (task == null) {
-            log.info("queryTaskByOwner 归属校验失败, ownerUserId={}, taskId={}", ownerUserId, taskId);
-            throw new ServiceException("任务不存在");
-        }
+        AidMediaTask task = requireOwnedTask(taskId, ownerUserId);
         MediaTaskResponse response = toResponse(task);
+        if (canRefreshStandaloneVideoStatus(task)) response.setCanRefreshUpstreamStatus(true);
         if (task.getProjectId() == null && "GENERIC_GENERATION".equals(task.getBizTaskType())) {
             boolean image = MediaType.IMAGE.name().equals(task.getMediaType());
             if (image || MediaType.VIDEO.name().equals(task.getMediaType())) {
@@ -2388,6 +2380,36 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             }
         }
         return response;
+    }
+
+    @Override
+    public UpstreamVideoTaskStatus refreshStandaloneVideoStatus(Long taskId, Long ownerUserId) {
+        AidMediaTask task = requireOwnedTask(taskId, ownerUserId);
+        if (!canRefreshStandaloneVideoStatus(task)) throw new ServiceException("此任务无法刷新上游状态");
+        return taskDispatchService.readVideoProviderStatus(task);
+    }
+
+    private boolean canRefreshStandaloneVideoStatus(AidMediaTask task) {
+        return task.getProjectId() == null && "GENERIC_GENERATION".equals(task.getBizTaskType())
+                && MediaType.VIDEO.name().equals(task.getMediaType())
+                && MediaTaskStatus.FAILED.name().equals(task.getStatus())
+                && StrUtil.isNotBlank(task.getProviderTaskId())
+                && mediaSubmissionReconciliationService.hasLocalUpstreamQueryFailure(task);
+    }
+
+    private AidMediaTask requireOwnedTask(Long taskId, Long ownerUserId) {
+        if (taskId == null || ownerUserId == null || ownerUserId <= 0) {
+            throw new ServiceException("任务不存在");
+        }
+        AidMediaTask task = aidMediaTaskMapper.selectOne(new LambdaQueryWrapper<AidMediaTask>()
+                .eq(AidMediaTask::getId, taskId)
+                .eq(AidMediaTask::getUserId, ownerUserId)
+                .last("LIMIT 1"));
+        if (task == null) {
+            log.info("queryTaskByOwner 归属校验失败, ownerUserId={}, taskId={}", ownerUserId, taskId);
+            throw new ServiceException("任务不存在");
+        }
+        return task;
     }
 
     @Override

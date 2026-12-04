@@ -1,12 +1,12 @@
 'use client'
 
-import { DownloadOutlined, SaveOutlined } from '@ant-design/icons'
+import { DownloadOutlined, ReloadOutlined, SaveOutlined } from '@ant-design/icons'
 import { App, Button, Empty, Image, Spin } from 'antd'
 import { useEffect, useState } from 'react'
 import AgentConversationViewport from '@/components/common/agent-conversation/AgentConversationViewport'
-import type { UserGenerationTask } from '@/types/generation-api'
+import type { UpstreamVideoTaskStatus, UserGenerationTask } from '@/types/generation-api'
 import { apiErrorMessage } from '@/utils/apiError'
-import { userSaveMediaWork, userGenerationSessionMessages, userGenerationTaskStatus, type UserGenerationSessionMessage } from '@/utils/business/generation'
+import { userSaveMediaWork, userGenerationSessionMessages, userGenerationTaskStatus, userRefreshVideoTaskStatus, type UserGenerationSessionMessage } from '@/utils/business/generation'
 import { downloadMediaFileWithToast } from '@/utils/mediaFileDownload'
 import { announceSavedMediaWork } from './useSavedMediaWorks'
 import { HOME_MEDIA, isHomeMediaTaskActive, type HomeMediaKind } from './homeMediaGeneration'
@@ -40,6 +40,38 @@ export function useHomeMediaTask(taskId: string | null, kind: HomeMediaKind, rev
 export function HomeMediaUserMessage({ prompt }: { prompt: string }) {
   if (!prompt) return null
   return <article className="home-media-user-message" aria-label="你"><span>你</span><p>{prompt}</p></article>
+}
+
+const upstreamStatusText: Record<UpstreamVideoTaskStatus, string> = {
+  PROCESSING: '上游仍在生成，稍后可再次刷新',
+  SUCCEEDED: '上游已生成。本站任务已结束，可联系管理员核对成片',
+  FAILED: '上游确认生成失败',
+  CANCELLED: '上游任务已取消',
+  UNKNOWN: '暂时无法确认上游状态，稍后可再次刷新',
+  QUERY_IN_PROGRESS: '正在查询此任务，稍后可再次刷新',
+}
+
+function InterruptedVideoStatus({ taskId }: { taskId: string }) {
+  const [refreshing, setRefreshing] = useState(false)
+  const [detail, setDetail] = useState('上游状态查询中断')
+
+  async function refresh() {
+    if (refreshing) return
+    setRefreshing(true)
+    try {
+      const status = await userRefreshVideoTaskStatus(taskId)
+      setDetail(upstreamStatusText[status] ?? upstreamStatusText.UNKNOWN)
+    } catch (error) {
+      setDetail(apiErrorMessage(error, upstreamStatusText.UNKNOWN))
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  return <p>
+    <span role="status">{detail}</span>{' '}
+    <Button type="link" size="small" icon={<ReloadOutlined />} loading={refreshing} onClick={() => { void refresh() }}>刷新状态</Button>
+  </p>
 }
 
 export function HomeMediaAgentReply({ kind, task, error, onRetry }: {
@@ -99,7 +131,9 @@ export function HomeMediaAgentReply({ kind, task, error, onRetry }: {
             })}
           </div>
           {saveError && <p role="alert">{saveError}</p>}
-        </Image.PreviewGroup> : <p>{task.userMessage || task.errorMessage || (task.status === 'CANCELLED' ? '任务已取消' : '暂无可预览的结果')}</p>}
+        </Image.PreviewGroup> : kind === 'video' && task.canRefreshUpstreamStatus
+          ? <InterruptedVideoStatus key={String(task.taskId)} taskId={String(task.taskId)} />
+          : <p>{task.userMessage || task.errorMessage || (task.status === 'CANCELLED' ? '任务已取消' : '暂无可预览的结果')}</p>}
   </article>
 }
 

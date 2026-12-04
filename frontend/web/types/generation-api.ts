@@ -100,6 +100,8 @@ export interface UserVideoGenerationRequest extends UserGenerationBaseRequest {
   nodeReferences?: UserGenerationNodeReference[]
 }
 
+export type UpstreamVideoTaskStatus = 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN' | 'QUERY_IN_PROGRESS'
+
 export interface UserGenerationTask {
   taskId: CanvasId
   mediaType: 'TEXT' | 'IMAGE' | 'VIDEO' | string
@@ -109,6 +111,7 @@ export interface UserGenerationTask {
   queuePosition?: number | null
   eta?: Record<string, unknown> | null
   providerTaskId?: string | null
+  canRefreshUpstreamStatus?: boolean
   originUrl?: string | null
   ossUrl?: string | null
   imageResults?: Array<{ url: string }>

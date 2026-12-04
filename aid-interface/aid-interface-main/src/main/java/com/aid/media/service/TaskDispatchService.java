@@ -2,6 +2,7 @@ package com.aid.media.service;
 
 import com.aid.aid.domain.media.AidMediaTask;
 import com.aid.domain.vo.AiModelConfigVo;
+import com.aid.media.model.UpstreamVideoTaskStatus;
 import com.aid.media.reconciliation.AuthoritativeProviderTaskQuery;
 
 /**
@@ -44,6 +45,9 @@ public interface TaskDispatchService {
 
     /** Routes an already-known provider task id through the same authoritative adapter used by normal polling. */
     AuthoritativeProviderTaskQuery queryAuthoritativeProviderTask(AidMediaTask task);
+
+    /** Queries the provider without advancing local state, retries or settlement. */
+    UpstreamVideoTaskStatus readVideoProviderStatus(AidMediaTask task);
 
     /** Attaches a provider task id proven by durable receipt evidence and initializes normal polling. */
     boolean attachAcceptedProviderTask(Long taskId, String providerTaskId);

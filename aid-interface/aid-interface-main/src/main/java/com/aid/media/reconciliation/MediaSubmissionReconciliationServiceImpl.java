@@ -550,6 +550,17 @@ public class MediaSubmissionReconciliationServiceImpl implements MediaSubmission
         });
     }
 
+    @Override
+    public boolean hasLocalUpstreamQueryFailure(AidMediaTask task) {
+        if (task == null || !MediaTaskStatus.FAILED.name().equals(task.getStatus())
+                || StrUtil.isBlank(task.getProviderTaskId())) return false;
+        var evidence = selectLatestEvidenceByVerdict(task.getId(), MediaSubmissionEvidenceVerdict.TERMINAL);
+        return evidence != null && "LOCAL_TASK_FAILURE".equals(evidence.getEvidenceType())
+                && "UPSTREAM_QUERY_UNAVAILABLE".equals(evidence.getProviderStatus())
+                && Objects.equals(task.getProviderTaskId(), evidence.getProviderTaskId())
+                && validEvidence(task, taskIdentity(task), evidence);
+    }
+
     private AidMediaSubmissionEvidence selectRecoveryEvidence(Long taskId) {
         AidMediaSubmissionEvidence terminal = selectLatestEvidenceByVerdict(
                 taskId, MediaSubmissionEvidenceVerdict.TERMINAL);
