@@ -30,6 +30,8 @@ import com.volcengine.ark.runtime.model.content.generation.CreateContentGenerati
 import com.volcengine.ark.runtime.model.content.generation.GetContentGenerationTaskResponse;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.core.type.TypeReference;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -55,6 +57,12 @@ public class VolcengineVideoProviderClient implements VideoProviderClient {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
             .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+
+    static {
+        // 部分兼容渠道在没有错误时返回空字符串。仅对查询错误 DTO 将其视为 null。
+        OBJECT_MAPPER.coercionConfigFor(GetContentGenerationTaskResponse.ContentGenerationError.class)
+                .setCoercion(CoercionInputShape.EmptyString, CoercionAction.AsNull);
+    }
 
     /** Seedance 2.0 多模态参考图官方上限 9；运营可在 capability_json.maxReferenceImages 覆盖。 */
     private static final int DEFAULT_MAX_REFERENCE_IMAGES = 9;
