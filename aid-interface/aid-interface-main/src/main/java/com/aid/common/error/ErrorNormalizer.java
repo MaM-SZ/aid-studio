@@ -179,6 +179,10 @@ public class ErrorNormalizer {
                             rule.getId(), rule.getErrorCode());
                     continue;
                 }
+                // 用户余额只能由本站计费模块的结构化错误确认，供应商关键词不作依据。
+                if (TaskErrorPresentation.isUserBalanceError(code.name())) {
+                    continue;
+                }
                 if (contractResult != null && !code.name().equals(contractResult.getErrorCode())) {
                     continue;
                 }
@@ -297,7 +301,7 @@ public class ErrorNormalizer {
         if (containsAny(lower, "insufficient credits", "insufficient user quota", "remaining quota",
                 "quota exhausted", "quota exceeded", "reached the set inference limit",
                 "safe experience mode", "模型服务额度不足", "模型余额不足")
-                || Objects.equals(lower.trim(), "余额不足")) {
+                || lower.trim().matches("(?:http [45]\\d{2}: )?余额不足")) {
             return TaskErrorResult.of(TaskErrorCode.PROVIDER_QUOTA_EXHAUSTED, rawMessage);
         }
         if (containsAny(lower, "not available for your current group", "model access denied",

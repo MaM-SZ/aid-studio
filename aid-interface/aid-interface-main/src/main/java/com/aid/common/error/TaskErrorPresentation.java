@@ -118,7 +118,7 @@ public final class TaskErrorPresentation
             case "USER_INPUT_EMPTY" -> "请补充生成内容";
             case "USER_INPUT_TOO_LONG" -> "内容过长，请精简";
             case "MERCHANT_QUOTA_EXHAUSTED", "PROVIDER_FREE_TIER_EXHAUSTED",
-                    "PROVIDER_BALANCE_INSUFFICIENT", "PROVIDER_QUOTA_EXHAUSTED" -> "模型额度不足";
+                    "PROVIDER_BALANCE_INSUFFICIENT", "PROVIDER_QUOTA_EXHAUSTED" -> "当前模型暂不可用";
             case "UPSTREAM_MODEL_ACCESS_DENIED" -> "所选模型未获授权，请更换模型";
             case "UPSTREAM_MODEL_UNAVAILABLE" -> "所选模型暂无可用渠道";
             case "UPSTREAM_AUTH_INVALID", "UPSTREAM_SERVICE_NOT_OPEN",
@@ -140,7 +140,7 @@ public final class TaskErrorPresentation
         return StrUtil.sub(message, 0, EXCEPTION_MESSAGE_MAX_LENGTH);
     }
 
-    private static boolean isUserBalanceError(String errorCode)
+    public static boolean isUserBalanceError(String errorCode)
     {
         return TaskErrorCode.USER_BALANCE_NOT_ENOUGH.name().equals(errorCode)
                 || TaskErrorCode.USER_PREHOLD_BALANCE_NOT_ENOUGH.name().equals(errorCode);

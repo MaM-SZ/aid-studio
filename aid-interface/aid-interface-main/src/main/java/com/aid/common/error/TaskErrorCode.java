@@ -47,16 +47,16 @@ public enum TaskErrorCode {
     /** 输入内容长度超出模型上下文限制 */
     USER_INPUT_TOO_LONG("USER", "USER_INPUT", "生成内容过长，精简后重试", false, null, false),
     /** 商户/平台额度不足 */
-    MERCHANT_QUOTA_EXHAUSTED("MERCHANT", "QUOTA", "模型额度不足，请联系管理员", true, "MERCHANT", false),
+    MERCHANT_QUOTA_EXHAUSTED("MERCHANT", "QUOTA", "当前模型暂不可用，请稍后重试或更换模型", true, "MERCHANT", false),
 
     /** 上游供应商免费层耗尽（如 "The free tier of the model has been exhausted"） */
-    PROVIDER_FREE_TIER_EXHAUSTED("PROVIDER", "QUOTA", "模型额度不足，请联系管理员", true, "MERCHANT", false),
+    PROVIDER_FREE_TIER_EXHAUSTED("PROVIDER", "QUOTA", "当前模型暂不可用，请稍后重试或更换模型", true, "MERCHANT", false),
 
     /** 上游供应商付费额度不足 */
-    PROVIDER_QUOTA_EXHAUSTED("PROVIDER", "QUOTA", "模型额度不足，请联系管理员", true, "MERCHANT", false),
+    PROVIDER_QUOTA_EXHAUSTED("PROVIDER", "QUOTA", "当前模型暂不可用，请稍后重试或更换模型", true, "MERCHANT", false),
 
     /** 上游供应商明确返回账户余额/点数不足，可触发供应商余额监控 */
-    PROVIDER_BALANCE_INSUFFICIENT("PROVIDER", "QUOTA", "模型额度不足，请联系管理员", true, "MERCHANT", false),
+    PROVIDER_BALANCE_INSUFFICIENT("PROVIDER", "QUOTA", "当前模型暂不可用，请稍后重试或更换模型", true, "MERCHANT", false),
     /** 上游认证/授权失败（HTTP 401/403） */
     UPSTREAM_AUTH_INVALID("PROVIDER", "UPSTREAM_TECH", "当前生成服务暂不可用", false, null, false),
 

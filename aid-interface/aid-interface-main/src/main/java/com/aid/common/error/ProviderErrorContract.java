@@ -40,7 +40,7 @@ final class ProviderErrorContract {
             }
             TaskErrorCode type = switch (key) {
                 case "creditinsufficient", "insufficient_quota" -> TaskErrorCode.PROVIDER_QUOTA_EXHAUSTED;
-                case "arrearage" -> TaskErrorCode.MERCHANT_QUOTA_EXHAUSTED;
+                case "accountoverdueerror", "arrearage" -> TaskErrorCode.MERCHANT_QUOTA_EXHAUSTED;
                 case "unauthorized", "invalid_api_key", "authenticationerror" -> TaskErrorCode.UPSTREAM_AUTH_INVALID;
                 case "quotaexceeded", "toomanyrequests", "systemthrottling", "rate_limit_exceeded" -> TaskErrorCode.UPSTREAM_RATE_LIMITED;
                 case "fieldlacking", "fieldunwanted", "fieldinvalid", "fielditemcountoutofrange" -> TaskErrorCode.MODEL_PARAMETER_INCOMPATIBLE;

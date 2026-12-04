@@ -1,7 +1,9 @@
 package com.aid.media.service.impl;
 
-import com.aid.common.error.TaskErrorResult;
 import com.aid.common.error.ErrorNormalizer;
+import com.aid.common.error.TaskErrorCode;
+import com.aid.common.error.TaskErrorPresentation;
+import com.aid.common.error.TaskErrorResult;
 import com.aid.common.error.TaskErrorSnapshot;
 import com.aid.common.exception.ServiceException;
 import cn.hutool.core.util.StrUtil;
@@ -180,11 +182,20 @@ public class TaskCompletionServiceImpl implements TaskCompletionService {
         if (snapshot == null || !snapshot.hasTerminalFailure())
             throw new ServiceException("MEDIA_SUBMISSION_FAILURE_EVIDENCE_REQUIRED");
         var safe = snapshot.restore();
+        TaskErrorResult error = TaskErrorSnapshot.read(safe.getErrorDetailJson());
+        if (error != null && TaskErrorPresentation.isUserBalanceError(error.getErrorCode())) {
+            // 旧供应商回执可能保存了错误的本站余额分类，重放时按回执来源修正。
+            String raw = safe.getSubmissionErrorMessage();
+            TaskErrorResult classified = ErrorNormalizer.classifyByMessage(raw);
+            TaskErrorCode code = TaskErrorCode.MERCHANT_QUOTA_EXHAUSTED.name().equals(classified.getErrorCode())
+                    ? TaskErrorCode.MERCHANT_QUOTA_EXHAUSTED : TaskErrorCode.PROVIDER_BALANCE_INSUFFICIENT;
+            error = TaskErrorResult.of(code, raw);
+        }
         return ProviderTaskResult.builder()
                 .status(MediaTaskStatus.FAILED.name())
                 .errorMessage(com.aid.media.provider.ProviderErrorSanitizer.safeMessage(
                         safe.getSubmissionErrorMessage(), "媒体处理失败：" + safe.getConfirmedFailureCode()))
-                .taskError(TaskErrorSnapshot.read(safe.getErrorDetailJson()))
+                .taskError(error)
                 .errorDetailJson(safe.getErrorDetailJson())
                 .usage(safe.getUsage())
                 .providerStatus(safe.getConfirmedFailureCode())
