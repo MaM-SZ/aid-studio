@@ -2,6 +2,7 @@
 package dbexec
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"io"
@@ -21,11 +22,15 @@ import (
 // 使用一次性客户端镜像；手动部署直接调用宿主机客户端。密码始终走 MYSQL_PWD
 // 环境变量，不出现在命令行参数中。
 func buildDBCommand(db config.Database, tool string, toolArgs ...string) *exec.Cmd {
+	return buildDBCommandContext(context.Background(), db, tool, toolArgs...)
+}
+
+func buildDBCommandContext(ctx context.Context, db config.Database, tool string, toolArgs ...string) *exec.Cmd {
 	var cmd *exec.Cmd
 	if strings.TrimSpace(db.ExecContainer) != "" {
 		args := []string{"exec", "-i", "-e", "MYSQL_PWD", strings.TrimSpace(db.ExecContainer), tool}
 		args = append(args, toolArgs...)
-		cmd = exec.Command("docker", args...)
+		cmd = exec.CommandContext(ctx, "docker", args...)
 	} else if strings.TrimSpace(db.ClientImage) != "" {
 		args := []string{"run", "--rm", "-i"}
 		if network := strings.TrimSpace(db.DockerNetwork); network != "" {
@@ -35,9 +40,9 @@ func buildDBCommand(db config.Database, tool string, toolArgs ...string) *exec.C
 			"--add-host", "host.docker.internal:host-gateway",
 			"-e", "MYSQL_PWD", strings.TrimSpace(db.ClientImage), tool)
 		args = append(args, toolArgs...)
-		cmd = exec.Command("docker", args...)
+		cmd = exec.CommandContext(ctx, "docker", args...)
 	} else {
-		cmd = exec.Command(tool, toolArgs...)
+		cmd = exec.CommandContext(ctx, tool, toolArgs...)
 	}
 	cmd.Env = append(os.Environ(), "MYSQL_PWD="+db.Password)
 	return cmd
@@ -45,13 +50,18 @@ func buildDBCommand(db config.Database, tool string, toolArgs ...string) *exec.C
 
 // ExecuteScript 执行单个 SQL 文件。
 func ExecuteScript(db config.Database, scriptPath string) error {
+	return executeScript(context.Background(), db, scriptPath)
+}
+
+func executeScript(ctx context.Context, db config.Database, scriptPath string) error {
 	f, err := os.Open(scriptPath)
 	if err != nil {
 		return fmt.Errorf("打开SQL脚本失败: %w", err)
 	}
 	defer f.Close()
 
-	cmd := buildDBCommand(db, "mysql",
+	cmd := buildDBCommandContext(ctx, db, "mysql",
+		"--batch", "--skip-reconnect",
 		"--host", db.Host,
 		"--port", fmt.Sprintf("%d", db.Port),
 		"--user", db.User,
@@ -123,14 +133,18 @@ func PlanUpgrade(dir, sourceVersion, targetVersion string) ([]string, error) {
 // ExecuteMigrations executes the selected scripts in order. History records
 // prevent retries from replaying scripts that already succeeded.
 func ExecuteMigrations(db config.Database, dir string, scripts []string) (int, error) {
+	return executeMigrations(context.Background(), db, dir, scripts)
+}
+
+func executeMigrations(ctx context.Context, db config.Database, dir string, scripts []string) (int, error) {
 	if len(scripts) == 0 {
 		return 0, nil
 	}
 
-	if err := ensureHistoryTable(db); err != nil {
+	if err := ensureHistoryTable(ctx, db); err != nil {
 		return 0, err
 	}
-	history, err := loadHistory(db)
+	history, err := loadHistory(ctx, db)
 	if err != nil {
 		return 0, err
 	}
@@ -151,14 +165,14 @@ func ExecuteMigrations(db config.Database, dir string, scripts []string) (int, e
 			continue
 		}
 		log.Printf("执行SQL脚本: %s", name)
-		if err := ExecuteScript(db, scriptPath); err != nil {
+		if err := executeScript(ctx, db, scriptPath); err != nil {
 			// 失败也落记录：便于页面排查与下次重试
-			if markErr := markScript(db, name, checksum, "FAILED", err.Error()); markErr != nil {
+			if markErr := markScript(ctx, db, name, checksum, "FAILED", err.Error()); markErr != nil {
 				log.Printf("记录脚本失败状态出错: %v", markErr)
 			}
 			return executed, err
 		}
-		if err := markScript(db, name, checksum, "SUCCESS", ""); err != nil {
+		if err := markScript(ctx, db, name, checksum, "SUCCESS", ""); err != nil {
 			return executed, err
 		}
 		executed++
@@ -297,7 +311,7 @@ func RestoreClean(db config.Database, dumpFile string) error {
 	if info, err := os.Stat(dumpFile); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
 		return fmt.Errorf("数据库快照不可读或为空: %s", dumpFile)
 	}
-	objects, err := runQuery(db, `SELECT object_name, kind FROM (
+	objects, err := Query(db, `SELECT object_name, kind FROM (
 		SELECT TABLE_NAME AS object_name, IF(TABLE_TYPE='VIEW','VIEW','TABLE') AS kind, 1 AS sort_key
 		FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE()
 		UNION ALL SELECT ROUTINE_NAME, ROUTINE_TYPE, 0 FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA=DATABASE()
@@ -346,7 +360,7 @@ func SchemaFingerprint(db config.Database) (string, error) {
 	}
 	hash := sha256.New()
 	for _, query := range queries {
-		output, err := runQuery(db, query)
+		output, err := Query(db, query)
 		if err != nil {
 			return "", fmt.Errorf("计算数据库结构指纹失败: %w", err)
 		}

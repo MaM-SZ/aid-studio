@@ -114,3 +114,25 @@ func TestPlanUpgradeStopsWhenVersionRangeIsUnknown(t *testing.T) {
 		}
 	}
 }
+
+func TestPlanDeploymentMigrationsSelectsOnlyNewVersionedScripts(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{
+		"aid-init.sql", "custom.sql", "v3.0.2.sql", "v3.0.3.sql", "v3.0.4.sql", "v3.0.9.sql", "v3.0.10.sql",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := PlanDeploymentMigrations(dir, "3.0.3")
+	want := []string{"v3.0.4.sql", "v3.0.9.sql", "v3.0.10.sql"}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("PlanDeploymentMigrations = %v, %v; want %v", got, err, want)
+	}
+	if _, err := PlanDeploymentMigrations(dir, ""); err == nil {
+		t.Fatal("expected an error for a missing migration baseline")
+	}
+	if _, err := PlanDeploymentMigrations(filepath.Join(dir, "missing"), "3.0.3"); err == nil {
+		t.Fatal("expected an error for a missing migration directory")
+	}
+}

@@ -8,9 +8,21 @@ COPY aid-common/ aid-common/
 COPY aid-interface/ aid-interface/
 RUN mvn --batch-mode --no-transfer-progress clean package -DskipTests
 
-FROM eclipse-temurin:17-jre-jammy
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk && rm -rf /var/lib/apt/lists/*
+FROM golang:1.22.12-bookworm AS migration-build
+WORKDIR /src
+COPY deploy/updater/go.mod ./
+COPY deploy/updater/cmd/aid-db-migrate/ cmd/aid-db-migrate/
+COPY deploy/updater/internal/config/ internal/config/
+COPY deploy/updater/internal/dbexec/ internal/dbexec/
+RUN CGO_ENABLED=0 go build -trimpath -o /out/aid-db-migrate ./cmd/aid-db-migrate
+
+FROM eclipse-temurin:17-jre-jammy AS api-runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk mysql-client && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+COPY --from=migration-build /out/aid-db-migrate /app/aid-db-migrate
+COPY sql/v*.sql /app/sql/
+
+FROM api-runtime
 COPY --from=build /src/aid-admin/target/aid-admin.jar /app/aid-admin.jar
 COPY deploy/railway/start-api.sh /app/start-api.sh
 ENV PORT=8080 SERVER_PORT=8080 AID_PROFILE=/data/uploads \

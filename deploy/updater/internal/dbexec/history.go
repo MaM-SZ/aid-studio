@@ -6,6 +6,7 @@
 package dbexec
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"log"
@@ -34,8 +35,8 @@ type scriptRecord struct {
 }
 
 // runQuery 执行一条 SQL 并返回原始输出（批处理模式，制表符分隔）。
-func runQuery(db config.Database, query string) (string, error) {
-	cmd := buildDBCommand(db, "mysql",
+func runQuery(ctx context.Context, db config.Database, query string) (string, error) {
+	cmd := buildDBCommandContext(ctx, db, "mysql",
 		"--host", db.Host,
 		"--port", fmt.Sprintf("%d", db.Port),
 		"--user", db.User,
@@ -53,12 +54,12 @@ func runQuery(db config.Database, query string) (string, error) {
 
 // Query 执行只读检查语句并返回批处理结果，供配置切换前验证外部数据库使用。
 func Query(db config.Database, query string) (string, error) {
-	return runQuery(db, query)
+	return runQuery(context.Background(), db, query)
 }
 
 // ensureHistoryTable 确保执行记录表存在（幂等）。
-func ensureHistoryTable(db config.Database) error {
-	if _, err := runQuery(db, historyTableDDL); err != nil {
+func ensureHistoryTable(ctx context.Context, db config.Database) error {
+	if _, err := runQuery(ctx, db, historyTableDDL); err != nil {
 		return fmt.Errorf("创建脚本执行记录表失败: %w", err)
 	}
 	return nil
@@ -67,12 +68,12 @@ func ensureHistoryTable(db config.Database) error {
 // EnsureHistoryTable 在升级快照创建前确保迁移历史表存在，使历史记录与业务结构
 // 一起进入同一数据库备份，并在失败恢复时保持一致。
 func EnsureHistoryTable(db config.Database) error {
-	return ensureHistoryTable(db)
+	return ensureHistoryTable(context.Background(), db)
 }
 
 // loadHistory 读取全部执行记录，key 为脚本文件名。
-func loadHistory(db config.Database) (map[string]scriptRecord, error) {
-	output, err := runQuery(db, "SELECT script_name, checksum, status FROM aid_schema_history")
+func loadHistory(ctx context.Context, db config.Database) (map[string]scriptRecord, error) {
+	output, err := runQuery(ctx, db, "SELECT script_name, checksum, status FROM aid_schema_history")
 	if err != nil {
 		return nil, fmt.Errorf("读取脚本执行记录失败: %w", err)
 	}
@@ -91,7 +92,7 @@ func loadHistory(db config.Database) (map[string]scriptRecord, error) {
 }
 
 // markScript 写入/覆盖一条执行记录。
-func markScript(db config.Database, name, checksum, status, errMessage string) error {
+func markScript(ctx context.Context, db config.Database, name, checksum, status, errMessage string) error {
 	// 按字符截断，避免切坏多字节 UTF-8 导致写库失败
 	if runes := []rune(errMessage); len(runes) > 400 {
 		errMessage = string(runes[:400])
@@ -102,7 +103,7 @@ func markScript(db config.Database, name, checksum, status, errMessage string) e
 			" ON DUPLICATE KEY UPDATE checksum=VALUES(checksum), status=VALUES(status),"+
 			" error_message=VALUES(error_message), executed_at=VALUES(executed_at)",
 		escapeSQL(name), checksum, status, escapeSQL(errMessage))
-	if _, err := runQuery(db, query); err != nil {
+	if _, err := runQuery(ctx, db, query); err != nil {
 		return fmt.Errorf("写入脚本执行记录失败: %w", err)
 	}
 	return nil
