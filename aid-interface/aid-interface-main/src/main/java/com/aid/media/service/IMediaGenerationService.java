@@ -10,7 +10,7 @@ import com.aid.media.dto.MediaTaskListRequest;
 import com.aid.media.dto.MediaTaskResponse;
 import com.aid.media.dto.MediaTextGenerateRequest;
 import com.aid.media.dto.MediaVideoGenerateRequest;
-import com.aid.media.model.UpstreamVideoTaskStatus;
+import com.aid.media.model.VideoTaskRefreshResult;
 
 /**
  * 统一媒体生成服务。
@@ -78,7 +78,7 @@ public interface IMediaGenerationService {
      */
     MediaTaskResponse queryTaskByOwner(Long taskId, Long ownerUserId);
 
-    UpstreamVideoTaskStatus refreshStandaloneVideoStatus(Long taskId, Long ownerUserId);
+    VideoTaskRefreshResult refreshStandaloneVideoStatus(Long taskId, Long ownerUserId);
 
     /**
      * 查询任务当前状态（仅读本地 DB，不触发远端轮询、不累加重试计数）。

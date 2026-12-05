@@ -1,3 +1,4 @@
+import { serviceCopy } from '@/utils/serviceCopy';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, DatePicker, Descriptions, Input, Modal, Select, Space, Spin, Table, Tabs, Tag, Typography } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -161,7 +162,7 @@ export default function ProviderOperationsModal({ open, provider, capabilities, 
       setNextCursor(pageHasMore && data.nextCursor ? data.nextCursor : '');
     } catch (e: any) {
       if (requestGateRef.current.isCurrent(token, requestScopeRef.current)) {
-        setTaskError(e?.message || '上游任务查询失败，请重试');
+        setTaskError(e?.message || '查询任务状态失败，请重试');
       }
     } finally {
       if (requestGateRef.current.isCurrent(token, requestScopeRef.current)) {
@@ -189,7 +190,7 @@ export default function ProviderOperationsModal({ open, provider, capabilities, 
   if (capabilities.balance) tabs.push({
     key: 'balance', label: resourcePackages ? '资源包余量' : capabilities.balanceKind === 'characters' ? '字符额度' : '账户额度', children: (
       <>
-        <Alert type="info" showIcon message={capabilities.balanceDelayNotice || balance?.delayNotice || '上游余额可能存在统计延迟'} style={{ marginBottom: 12 }} />
+        <Alert type="info" showIcon message={serviceCopy(capabilities.balanceDelayNotice || balance?.delayNotice || '服务商余额可能存在统计延迟')} style={{ marginBottom: 12 }} />
         {balanceError && <Alert role="alert" type="error" showIcon message={balanceError} description={balance ? '以下保留上次查询结果，并非本次最新余额。' : '未取得有效余额，不会将查询失败视为余额为零。'} style={{ marginBottom: 12 }} />}
         <Space wrap style={{ marginBottom: 12 }}>
           {resourcePackages && <>
@@ -213,11 +214,11 @@ export default function ProviderOperationsModal({ open, provider, capabilities, 
     )
   });
   if (capabilities.upstreamTasks) tabs.push({
-    key: 'tasks', label: '上游任务', children: (
+    key: 'tasks', label: '服务商任务', children: (
       <>
         <Alert type="info" showIcon message={capabilities.recentDays
           ? `官方仅提供最近 ${capabilities.recentDays} 天的视频任务，不包含更早的历史记录。`
-          : '查询最近 30 天的上游任务；默认显示全部状态，也可使用任务 ID 精确查询。'} style={{ marginBottom: 12 }} />
+          : '查询最近 30 天的服务商任务；默认显示全部状态，也可使用任务 ID 精确查询。'} style={{ marginBottom: 12 }} />
         {taskError && <Alert role="alert" type="error" showIcon message={taskError} description="本次查询失败，以下数据如有显示，仍为上次成功查询的页面。" style={{ marginBottom: 12 }} />}
         <Space wrap style={{ marginBottom: 12 }}>
           <Select value={statusScope} onChange={setStatusScope} options={[{ value: 'running', label: '运行中' }, { value: 'all', label: '全部' }]} style={{ width: 110 }} />
@@ -244,7 +245,7 @@ export default function ProviderOperationsModal({ open, provider, capabilities, 
   });
 
   return (
-    <Modal open={open} title={`${provider?.providerName || ''} · 上游运营`} onCancel={onClose} footer={null} width={1100} destroyOnClose
+    <Modal open={open} title={`${provider?.providerName || ''} · 服务商运维`} onCancel={onClose} footer={null} width={1100} destroyOnClose
       styles={{ body: { maxHeight: '74vh', overflowY: 'auto' } }}>
       <Descriptions size="small" column={2} style={{ marginBottom: 8 }} items={[
         { key: 'code', label: '服务商编码', children: provider?.providerCode || '-' },

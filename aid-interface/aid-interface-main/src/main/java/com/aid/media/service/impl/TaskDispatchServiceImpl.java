@@ -17,6 +17,7 @@ import com.aid.media.enums.MediaType;
 import com.aid.media.model.ScheduleStrategy;
 import com.aid.media.provider.ImageProviderClient;
 import com.aid.media.provider.ProviderTaskResult;
+import com.aid.media.provider.ProviderMediaAddress;
 import com.aid.media.provider.TextProviderClient;
 import com.aid.media.provider.ViduCallbackSupport;
 import com.aid.media.provider.KlingCallbackSupport;
@@ -30,6 +31,7 @@ import com.aid.media.service.TaskDispatchService;
 import com.aid.media.service.MediaTaskAnomalyRegistry;
 import com.aid.media.model.TaskRecheckResult;
 import com.aid.media.model.UpstreamVideoTaskStatus;
+import com.aid.media.model.VideoTaskRefreshResult;
 import com.aid.media.util.TaskLivenessDecider;
 import com.aid.media.util.MediaTaskPayloadSanitizer;
 import com.aid.service.IAiModelConfigService;
@@ -832,22 +834,28 @@ public class TaskDispatchServiceImpl implements TaskDispatchService {
     }
 
     @Override
-    public UpstreamVideoTaskStatus readVideoProviderStatus(AidMediaTask task) {
+    public VideoTaskRefreshResult readVideoProviderStatus(AidMediaTask task) {
         if (task == null || !MediaType.VIDEO.name().equals(task.getMediaType())
-                || StrUtil.isBlank(task.getProviderTaskId())) return UpstreamVideoTaskStatus.UNKNOWN;
+                || StrUtil.isBlank(task.getProviderTaskId())) {
+            return new VideoTaskRefreshResult(UpstreamVideoTaskStatus.UNKNOWN);
+        }
         var lock = queryLocks.getLock("aid:media:upstream-query:" + task.getId());
-        if (!lock.tryLock()) return UpstreamVideoTaskStatus.QUERY_IN_PROGRESS;
+        if (!lock.tryLock()) return new VideoTaskRefreshResult(UpstreamVideoTaskStatus.QUERY_IN_PROGRESS);
         try {
             ProviderTaskResult result = queryUpstreamCaptured(task);
             if (result == null || !Boolean.TRUE.equals(result.getQuerySuccessful())) {
-                return UpstreamVideoTaskStatus.UNKNOWN;
+                return new VideoTaskRefreshResult(UpstreamVideoTaskStatus.UNKNOWN);
             }
-            if (!Boolean.TRUE.equals(result.getTerminalConfirmed())) return UpstreamVideoTaskStatus.PROCESSING;
+            if (!Boolean.TRUE.equals(result.getTerminalConfirmed())) {
+                return new VideoTaskRefreshResult(UpstreamVideoTaskStatus.PROCESSING);
+            }
             return switch (StrUtil.blankToDefault(result.getStatus(), "")) {
-                case "SUCCEEDED" -> UpstreamVideoTaskStatus.SUCCEEDED;
-                case "FAILED" -> UpstreamVideoTaskStatus.FAILED;
-                case "CANCELLED" -> UpstreamVideoTaskStatus.CANCELLED;
-                default -> UpstreamVideoTaskStatus.UNKNOWN;
+                case "SUCCEEDED" -> ProviderMediaAddress.isWebAddress(result.getResultUrl(), false, false)
+                        ? new VideoTaskRefreshResult(UpstreamVideoTaskStatus.SUCCEEDED, result.getResultUrl())
+                        : new VideoTaskRefreshResult(UpstreamVideoTaskStatus.UNKNOWN);
+                case "FAILED" -> new VideoTaskRefreshResult(UpstreamVideoTaskStatus.FAILED);
+                case "CANCELLED" -> new VideoTaskRefreshResult(UpstreamVideoTaskStatus.CANCELLED);
+                default -> new VideoTaskRefreshResult(UpstreamVideoTaskStatus.UNKNOWN);
             };
         } finally {
             lock.unlock();
@@ -952,7 +960,7 @@ public class TaskDispatchServiceImpl implements TaskDispatchService {
                 .querySuccessful(false).message("任务正在查询中").build();
         if (attempt.localTerminal()) return TaskRecheckResult.builder().taskId(taskId)
                 .taskStatus(currentTaskStatus(taskId, task.getStatus())).outcome("TERMINATED")
-                .terminal(true).querySuccessful(false).message("上游连续查询失败，任务已结束并退还积分").build();
+                .terminal(true).querySuccessful(false).message("连续查询任务状态失败，任务已结束并退还积分").build();
         ProviderTaskResult result = attempt.result();
         if (result != null && Boolean.TRUE.equals(result.getQuerySuccessful())) {
             if (Boolean.TRUE.equals(result.getTerminalConfirmed())) {
@@ -972,13 +980,13 @@ public class TaskDispatchServiceImpl implements TaskDispatchService {
             markUpstreamProgress(task);
             return TaskRecheckResult.builder().taskId(taskId).outcome("UPSTREAM_PROCESSING")
                     .taskStatus(task.getStatus()).providerStatus(result.getProviderStatus())
-                    .terminal(false).querySuccessful(true).message("上游仍在处理").build();
+                    .terminal(false).querySuccessful(true).message("任务仍在处理").build();
         }
         if (!confirmFailure) {
             return TaskRecheckResult.builder().taskId(taskId).outcome("QUERY_UNAVAILABLE")
                     .taskStatus(task.getStatus()).providerStatus(result == null ? null : result.getProviderStatus())
                     .terminal(false).querySuccessful(false)
-                    .message(result == null ? "上游查询无响应" : result.getErrorMessage()).build();
+                    .message("任务状态暂未确认，请稍后刷新").build();
         }
         boolean won = taskCompletionService.completeManualFailure(taskId, task.getUpdateTime(), operatorId, reason);
         String finalStatus = won ? MediaTaskStatus.FAILED.name()

@@ -39,7 +39,7 @@ public class VoiceWorkbenchController {
 
     @PostMapping("/create")
     @PreAuthorize("@ss.hasPermi('aid:voice-library:add')")
-    @Operation(summary = "确认上游费用后创建统一音色任务")
+    @Operation(summary = "确认生成费用后创建统一音色任务")
     public AjaxResult create(@Valid @RequestBody VoiceWorkbenchRequest request) {
         return AjaxResult.success(workbench.create(request, SecurityUtils.getUserId()));
     }
@@ -53,7 +53,7 @@ public class VoiceWorkbenchController {
 
     @GetMapping("/tasks/{taskId}")
     @PreAuthorize("@ss.hasPermi('aid:voice-library:query')")
-    @Operation(summary = "只读查询本人后台音色任务，不触发上游轮询或重建")
+    @Operation(summary = "只读查询本人后台音色任务，不触发任务轮询或重建")
     public AjaxResult task(@PathVariable Long taskId) { return AjaxResult.success(workbench.task(taskId, SecurityUtils.getUserId())); }
 
     @PostMapping("/publish")

@@ -7,6 +7,7 @@ import com.aid.common.exception.ServiceException;
 import com.aid.media.reconciliation.MediaSubmissionReconciliationService;
 import com.aid.media.service.TaskDispatchService;
 import com.aid.media.model.UpstreamVideoTaskStatus;
+import com.aid.media.model.VideoTaskRefreshResult;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -69,8 +70,9 @@ class StandaloneMediaTaskPromptTest {
             verifyNoInteractions(dispatch);
 
             when(reconciliation.hasLocalUpstreamQueryFailure(task)).thenReturn(true);
-            when(dispatch.readVideoProviderStatus(task)).thenReturn(UpstreamVideoTaskStatus.SUCCEEDED);
-            assertEquals(UpstreamVideoTaskStatus.SUCCEEDED, service.refreshStandaloneVideoStatus(42L, 7L));
+            var result = new VideoTaskRefreshResult(UpstreamVideoTaskStatus.SUCCEEDED, "https://media.example.test/video.mp4");
+            when(dispatch.readVideoProviderStatus(task)).thenReturn(result);
+            assertEquals(result, service.refreshStandaloneVideoStatus(42L, 7L));
             assertEquals("FAILED", task.getStatus());
         }
     }

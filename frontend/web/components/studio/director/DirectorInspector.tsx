@@ -413,7 +413,7 @@ function ObjectPropertiesPanel({
       {object.referenceImageUrl ? (
         <figure className="director-reference-preview">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={object.referenceImageUrl} alt={`${object.name} 上游参考`} />
+          <img src={object.referenceImageUrl} alt={`${object.name}的参考图`} />
           <figcaption>来自画布节点的参考图</figcaption>
         </figure>
       ) : null}

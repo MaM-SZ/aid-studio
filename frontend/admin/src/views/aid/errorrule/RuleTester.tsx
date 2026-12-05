@@ -44,7 +44,7 @@ export default function RuleTester({ providers, models }: Props) {
   return (
     <div className="rule-tester">
       <div className="help-text" style={{ marginBottom: 12 }}>
-        贴入上游返回的原始错误体，试运行将展示命中的规则与归一化结果（dryRun，不写入错误日志）。
+        粘贴服务商返回的原始错误响应，试运行将展示命中的规则与归一化结果（dryRun，不写入错误日志）。
       </div>
       <Form
         form={form}

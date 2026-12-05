@@ -188,7 +188,7 @@ export default function ModelCapabilitiesEditor({ value, modelType, upstreamMode
             <Row gutter={12}>
               <Col span={12}><Form.Item label="协议"><Select showSearch value={route.protocol || undefined} options={protocols} onChange={(protocol) => routeUpdate(ri, { protocol })} /></Form.Item></Col>
               <Col span={12}><Form.Item label="绑定编码"><Input value={route.code} onChange={(e) => routeUpdate(ri, { code: e.target.value })} /></Form.Item></Col>
-              <Col span={12}><Form.Item label="上游调用标识" tooltip="按渠道填写模型 ID 或 Endpoint ID；真实模型身份在基本信息中维护。"><Input value={route.upstreamModel} onChange={(e) => routeUpdate(ri, { upstreamModel: e.target.value })} /></Form.Item></Col>
+              <Col span={12}><Form.Item label="模型调用标识" tooltip="按渠道填写模型 ID 或 Endpoint ID；真实模型身份在基本信息中维护。"><Input value={route.upstreamModel} onChange={(e) => routeUpdate(ri, { upstreamModel: e.target.value })} /></Form.Item></Col>
               <Col span={12}><Form.Item label="接口版本"><Input value={route.apiVersion} onChange={(e) => routeUpdate(ri, { apiVersion: e.target.value })} /></Form.Item></Col>
               <Col span={12}><Form.Item label="提交接口路径"><Input value={route.apiSuffix} onChange={(e) => routeUpdate(ri, { apiSuffix: e.target.value })} placeholder="如 /v1/chat/completions" /></Form.Item></Col>
               <Col span={12}><Form.Item label="查询接口路径"><Input value={route.taskQuerySuffix} onChange={(e) => routeUpdate(ri, { taskQuerySuffix: e.target.value })} /></Form.Item></Col>

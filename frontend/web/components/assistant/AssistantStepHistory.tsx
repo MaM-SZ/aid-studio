@@ -39,7 +39,7 @@ function StepList({ snapshot, store, runId, onLocateTarget }: { snapshot: Assist
         {assistantOperationTitle(step.operationKind || step.stepKind)} · {assistantExecutionStatus(step.status)} · 第 {step.attemptNo} 次尝试
         {step.toolCode ? <span className="block">工具：{step.toolCode}</span> : null}
         {state.runStatus === 'STOPPED' && step.status === 'PREPARING' && step.providerAcceptanceState === 'NOT_SUBMITTED' && !step.mediaTaskId && !step.approvalId ? <p role="status">此轮已停止。以上为停止前的准备记录，未提交生成任务。</p> : null}
-        {step.providerAcceptanceState === 'UNKNOWN' ? <p role="status">上游是否受理尚待核实，请勿重复生成。</p> : null}
+        {step.providerAcceptanceState === 'UNKNOWN' ? <p role="status">正在核实任务是否已提交，请勿重复生成。</p> : null}
         {step.safeMessage ? <p role="alert">{step.safeMessage}</p> : null}
         {savedArtifactCount ? <span className="block">已保存 {savedArtifactCount} 项产物，可在产物列表打开。</span> : null}
         {step.effects?.map((effect) => <AssistantEffectAction key={effect.effectId} effect={effect} onLocateTarget={onLocateTarget} />)}

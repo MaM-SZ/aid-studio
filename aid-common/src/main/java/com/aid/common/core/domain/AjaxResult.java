@@ -141,7 +141,7 @@ public class AjaxResult extends HashMap<String, Object>
      */
     public static AjaxResult warn(String msg, Object data)
     {
-        return new AjaxResult(HttpStatus.WARN, msg, data);
+        return new AjaxResult(HttpStatus.WARN, hideInternalWording(msg), data);
     }
 
     /**
@@ -213,7 +213,12 @@ public class AjaxResult extends HashMap<String, Object>
                 return PROVIDER_UNAVAILABLE_MESSAGE;
             }
         }
-        return message;
+        return hideInternalWording(message);
+    }
+
+    private static String hideInternalWording(String message)
+    {
+        return message != null && message.contains("上游") ? PROVIDER_UNAVAILABLE_MESSAGE : message;
     }
 
     /**

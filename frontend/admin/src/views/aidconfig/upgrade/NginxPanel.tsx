@@ -173,7 +173,7 @@ export default function NginxPanel({ config, ready, busy, loading, lastTask, onS
               <Form.Item
                 name="backendOrigin"
                 label="后端服务地址"
-                extra="填写 Nginx 所在环境能够访问的地址，不包含 /aid 等路径。支持分机部署；HTTPS 会验证上游证书。"
+                extra="填写 Nginx 所在环境能够访问的地址，不包含 /aid 等路径。支持分机部署；HTTPS 会验证目标服务的证书。"
                 rules={[
                   { required: true, message: '请输入后端服务地址' },
                   {

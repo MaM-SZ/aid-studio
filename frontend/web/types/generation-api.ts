@@ -102,6 +102,11 @@ export interface UserVideoGenerationRequest extends UserGenerationBaseRequest {
 
 export type UpstreamVideoTaskStatus = 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN' | 'QUERY_IN_PROGRESS'
 
+export interface VideoTaskRefreshResult {
+  status: UpstreamVideoTaskStatus
+  videoUrl?: string | null
+}
+
 export interface UserGenerationTask {
   taskId: CanvasId
   mediaType: 'TEXT' | 'IMAGE' | 'VIDEO' | string

@@ -32,7 +32,7 @@ export function useModelGenerationTest() {
     };
     const poll = async () => {
       if (Date.now() >= deadline) {
-        finish({ success: false, message: '等待测试结果超时，请查看上游任务状态。', elapsedMs: 0, mediaStatus: 'failed' });
+        finish({ success: false, message: '等待测试结果超时，请查看任务状态。', elapsedMs: 0, mediaStatus: 'failed' });
         return;
       }
       try {
@@ -43,7 +43,7 @@ export function useModelGenerationTest() {
       } catch {
         if (!active) return;
         if (++failures >= 3) {
-          finish({ success: false, message: '暂时无法获取上游任务状态。', elapsedMs: 0, mediaStatus: 'failed' });
+          finish({ success: false, message: '暂时无法获取任务状态。', elapsedMs: 0, mediaStatus: 'failed' });
           return;
         }
       }

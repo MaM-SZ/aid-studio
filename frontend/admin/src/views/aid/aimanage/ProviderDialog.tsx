@@ -312,7 +312,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                           <Form.Item name="apiKey" label="API 密钥" rules={[{ required: (!data?.id && !(isNewApi && useSystemToken))
                             || (isNewApi && !useSystemToken && !!data?.newApiSystemTokenEnabled && !data?.newApiTokenId), message: '请输入模型 API Key' }]}
                             extra={isNewApi && useSystemToken ? '可暂不填写；保存后在“账户与模型”中选择或创建本站 API Key。' : undefined}>
-                            <Input.Password placeholder={data?.id ? '已配置（不显示，留空不修改）' : isNewApi && useSystemToken ? '选填，保存后可从上游账户绑定' : '官方 API 密钥(加密存储)'} visibilityToggle={false} />
+                            <Input.Password placeholder={data?.id ? '已配置（不显示，留空不修改）' : isNewApi && useSystemToken ? '选填，保存后可从服务商账户绑定' : '官方 API 密钥(加密存储)'} visibilityToggle={false} />
                           </Form.Item>
                           {apiKeyApplyUrl && (
                             <Button
@@ -351,9 +351,9 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                     {isNewApi && <>
                       <Col span={24}><Form.Item name="newApiSystemTokenEnabled" label="使用系统访问令牌" valuePropName="checked" extra="关闭时只使用模型 API Key，手动添加模型；开启后可读取本站账户分组及动态模型目录。"><Switch /></Form.Item></Col>
                       {useSystemToken && <>
-                        <Col span={24}><Alert type="info" showIcon message="使用普通用户访问令牌即可，无需账号密码" description="先在上游站点完成 GitHub 等登录，再从个人设置或安全设置生成访问令牌。该令牌与调用模型的 API Key 不同。" style={{ marginBottom: 16 }} /></Col>
-                        <Col span={16}><Form.Item name="newApiAccessToken" label="系统访问令牌" rules={[{ required: !data?.newApiSystemTokenEnabled, message: '请输入上游访问令牌' }]}><Input.Password autoComplete="new-password" visibilityToggle={false} placeholder={data?.newApiSystemTokenEnabled ? '留空保留，变更站点地址须重新填写' : '上游个人设置中的访问令牌'} /></Form.Item></Col>
-                        <Col span={8}><Form.Item name="newApiUserId" label="上游用户 ID" tooltip="仅旧版站点要求填写；新版可自动识别。"><InputNumber min={1} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
+                        <Col span={24}><Alert type="info" showIcon message="使用普通用户访问令牌即可，无需账号密码" description="先在服务商网站完成 GitHub 等登录，再从个人设置或安全设置生成访问令牌。该令牌与调用模型的 API Key 不同。" style={{ marginBottom: 16 }} /></Col>
+                        <Col span={16}><Form.Item name="newApiAccessToken" label="系统访问令牌" rules={[{ required: !data?.newApiSystemTokenEnabled, message: '请输入服务商访问令牌' }]}><Input.Password autoComplete="new-password" visibilityToggle={false} placeholder={data?.newApiSystemTokenEnabled ? '留空保留，变更站点地址须重新填写' : '服务商网站个人设置中的访问令牌'} /></Form.Item></Col>
+                        <Col span={8}><Form.Item name="newApiUserId" label="服务商用户 ID" tooltip="仅旧版站点要求填写；新版可自动识别。"><InputNumber min={1} precision={0} style={{ width: '100%' }} /></Form.Item></Col>
                       </>}
                     </>}
                     <Col span={24}><Form.Item name="remark" label="备注"><Input.TextArea rows={2} placeholder="备注信息（选填）" /></Form.Item></Col>
@@ -448,7 +448,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                     <Col span={6}>
                       <Form.Item
                         label="最大存活(秒)"
-                        tooltip="从上游受理起算的存活复查阈值。达到后主动查询上游；仍为排队或处理中则继续等待，不因等待时长判失败。"
+                        tooltip="从服务商受理时起算的存活复查阈值。达到后主动复查任务状态。仍为排队或处理中则继续等待，不因等待时长判失败。"
                       >
                         <InputNumber value={strategy.maxLifeSeconds} onChange={(v) => S('maxLifeSeconds', v)} min={60} max={7200} style={{ width: '100%' }} />
                       </Form.Item>
@@ -456,7 +456,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                     <Col span={6}>
                       <Form.Item
                         label="无进展超时(秒)"
-                        tooltip="从最近一次有效进展起算的复查阈值；超时后查询上游，不单凭时间退款。连续查询失败达到独立上限才按本地失败结束。"
+                        tooltip="从最近一次有效进展起算的复查阈值；超时后复查任务状态，不单凭时间退款。连续查询失败达到独立上限才按本地失败结束。"
                       >
                         <InputNumber
                           value={strategy.progressTimeoutSeconds ?? undefined}
@@ -471,7 +471,7 @@ export default function ProviderDialog({ open, title, data, onCancel, onOk }: Pr
                     <Col span={6}>
                       <Form.Item
                         label="供应商并发上限"
-                        tooltip="该供应商（同一 API Key）下所有模型同时在途的上游请求总数上限，即厂商任务列表里同时处理中的任务数。留空 = 不限（仍受全局上限约束）。保存时会校验：不得超过全局上限，也不得小于其下任一模型已配的上限。"
+                        tooltip="该供应商（同一 API Key）下所有模型同时处理的请求总数上限，即厂商任务列表里同时处理中的任务数。留空 = 不限（仍受全局上限约束）。保存时会校验：不得超过全局上限，也不得小于其下任一模型已配的上限。"
                       >
                         <InputNumber
                           value={strategy.maxConcurrency ?? undefined}

@@ -48,7 +48,7 @@ export function canvasTaskState(task: CanvasTaskProjection): { status: StudioTas
     const ahead = task.queuePosition && task.queuePosition > 1 ? ` · 同模型前方 ${task.queuePosition - 1} 个` : ''
     return { status: 'queued', nodeStatus: 'queued', stage: reason + ahead + suffix }
   }
-  if (task.executionPhase === 'UPSTREAM_PROCESSING') return { status: 'running', nodeStatus: 'generating', stage: '上游处理中' + suffix }
-  if (task.executionPhase === 'SUBMITTING') return { status: 'running', nodeStatus: 'generating', stage: '正在提交上游' + suffix }
+  if (task.executionPhase === 'UPSTREAM_PROCESSING') return { status: 'running', nodeStatus: 'generating', stage: '生成中' + suffix }
+  if (task.executionPhase === 'SUBMITTING') return { status: 'running', nodeStatus: 'generating', stage: '正在提交任务' + suffix }
   return { status: status === 'SUBMITTING' ? 'waiting' : 'running', nodeStatus: 'generating', stage: (status === 'SUBMITTING' ? '提交中' : '生成中') + suffix }
 }

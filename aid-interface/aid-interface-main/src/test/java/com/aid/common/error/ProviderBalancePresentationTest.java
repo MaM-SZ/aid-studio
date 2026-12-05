@@ -61,6 +61,16 @@ class ProviderBalancePresentationTest {
     }
 
     @Test
+    void historicalQueryErrorUsesCurrentPublicWording() {
+        TaskErrorResult error = TaskErrorSnapshot.read("""
+                {"errorCode":"UPSTREAM_QUERY_NOT_FOUND","userMessage":"上游查询接口不存在或任务已失效，请联系管理员"}
+                """);
+        assertNotNull(error);
+        assertEquals(TaskErrorCode.UPSTREAM_QUERY_NOT_FOUND.name(), error.getErrorCode());
+        assertEquals("暂时无法查询任务状态，任务可能已失效", error.getUserMessage());
+    }
+
+    @Test
     void plainProviderBalanceMessageCannotBecomeAUserRechargeRequest() {
         var receipt = ProviderSubmissionFailures.httpResponse(403, "{\"message\":\"余额不足\"}", MODEL);
 

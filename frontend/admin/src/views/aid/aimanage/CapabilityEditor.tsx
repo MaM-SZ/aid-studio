@@ -613,9 +613,9 @@ export default function CapabilityEditor({ modelType, form, cap, onCapChange, on
 
       {configurableAsyncVideo && (
         <div style={{ marginBottom: 14 }}>
-          <GroupLabel text="上游分辨率映射" keyName="upstreamResolutionMap" />
+          <GroupLabel text="分辨率参数映射" keyName="upstreamResolutionMap" />
           {cap.sizeOptions.length === 0 ? (
-            <div className="help-text">请先配置规格选项，再填写对应的上游参数值。</div>
+            <div className="help-text">请先配置规格选项，再填写对应的接口参数值。</div>
           ) : (
             <Space direction="vertical" size={6}>
               {cap.sizeOptions.map((source) => (
@@ -634,7 +634,7 @@ export default function CapabilityEditor({ modelType, form, cap, onCapChange, on
             </Space>
           )}
           <div className="help-text" style={{ marginTop: 6, maxWidth: 620 }}>
-            按上游接口实际枚举逐项填写，例如业务规格 <code>2K</code> 可映射为 <code>2k</code> 或 <code>1440p</code>。
+            按接口支持的参数值逐项填写，例如业务规格 <code>2K</code> 可映射为 <code>2k</code> 或 <code>1440p</code>。
             保存后自动写入能力配置，不需要手工编辑 JSON；留空继续使用协议默认换算。
           </div>
         </div>
@@ -712,7 +712,7 @@ export default function CapabilityEditor({ modelType, form, cap, onCapChange, on
             </span>
           </Space>
           <div style={{ marginTop: 6, color: '#94a3b8', fontSize: 12 }}>
-            仅当上游要求参考音频与音画同出开关同时开启时勾选。
+            仅当模型要求参考音频与音画同出开关同时开启时勾选。
           </div>
           <div style={{ marginTop: 8 }}>
             <Space size={8} wrap>
@@ -978,7 +978,7 @@ export default function CapabilityEditor({ modelType, form, cap, onCapChange, on
             }}
           />
           <span className="help-text" style={{ maxWidth: 520 }}>
-            <b>留空 / 0</b>=不要求带图（纯文生可用）；<b>N≥1</b>=必须至少带 N 张输入图，缺图请求在建任务/扣费前被拦截（提示「至少传N张图」），避免到上游才失败空转一轮冻结-退款。
+            <b>留空 / 0</b>=不要求带图（纯文生可用）；<b>N≥1</b>=必须至少带 N 张输入图，缺图请求在建任务/扣费前被拦截（提示「至少传N张图」），避免请求失败后再退还已冻结的积分。
             配置参考：图生图 / 图生视频 / 参考图生视频=1；首尾帧=2（首帧+尾帧）；多帧=2（首帧+至少1个关键帧）。
           </span>
         </Space>
@@ -1006,7 +1006,7 @@ export default function CapabilityEditor({ modelType, form, cap, onCapChange, on
             </span>
             {configurableAsyncVideo && (
               <>
-                <span style={{ fontSize: 12, color: '#64748b' }}>上游音频开关</span>
+                <span style={{ fontSize: 12, color: '#64748b' }}>接口音频开关</span>
                 <Select
                   size="small"
                   style={{ width: 220 }}
@@ -1016,7 +1016,7 @@ export default function CapabilityEditor({ modelType, form, cap, onCapChange, on
                   options={[
                     { value: 'generate_audio', label: 'generate_audio' },
                     { value: 'audio', label: 'audio' },
-                    { value: 'none', label: '不下发（上游隐式处理）' }
+                    { value: 'none', label: '不发送（由模型处理）' }
                   ]}
                 />
               </>
@@ -1067,7 +1067,7 @@ export default function CapabilityEditor({ modelType, form, cap, onCapChange, on
           <div className="help-text" style={{ marginTop: 4, maxWidth: 560 }}>
             两个开关都关 = 该模型走 URL 传图（默认）。<b>官方支持</b>按模型文档勾选（这是接口事实，不是随意开）：支持时右侧「启用」才可点；不支持时「启用」灰置并提示「只允许 URL 传图」。
             <br />
-            打开<b>启用</b>后，系统把参考图下载转 Base64 内联下发，用于上游网关无法回源业务 CDN（如 gpt-image-2 拉不到内网图 404）的场景。当前仅 gpt-image-2、Agnes 图片系已接入 Base64 内联。
+            打开<b>启用</b>后，系统把参考图下载转 Base64 内联下发，用于模型服务无法访问素材 CDN（如 gpt-image-2 拉不到内网图 404）的场景。当前仅 gpt-image-2、Agnes 图片系已接入 Base64 内联。
           </div>
         </div>
       )}

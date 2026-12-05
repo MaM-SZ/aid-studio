@@ -13,7 +13,9 @@ nextEnv.loadEnvConfig(root, true)
 const listenPort = canvasWsDevProxyPort()
 const nextPort = nextDevPort(process.argv.slice(2))
 let server
+let runtimeEnv
 try {
+  runtimeEnv = prepareNodeRuntime(root)
   await releasePreviousDevSession({ proxyPort: listenPort, nextPort })
   server = await createCanvasWsDevProxy({
     listenPort,

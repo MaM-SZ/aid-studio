@@ -1,3 +1,4 @@
+import { serviceCopy } from '@/utils/serviceCopy';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
@@ -259,8 +260,8 @@ export default function MediaTaskAnomalyPage() {
         title: `复查结果 · 任务 ${values.taskId.trim()}`,
         content: (
           <Space direction="vertical">
-            <Text>{result.terminal ? '任务已到终态' : result.querySuccessful ? '上游仍在处理' : '上游状态暂未确认'}</Text>
-            <Text type="secondary">{result.message || result.taskStatus || '请查看任务详情'}</Text>
+            <Text>{result.terminal ? '任务已到终态' : result.querySuccessful ? '任务仍在处理' : '任务状态暂未确认'}</Text>
+            <Text type="secondary">{serviceCopy(result.message || result.taskStatus || '请查看任务详情')}</Text>
             {data.anomaly && <Text>已关联异常记录，可在列表查看详情并按证据继续处置。</Text>}
           </Space>
         )
@@ -315,7 +316,7 @@ export default function MediaTaskAnomalyPage() {
             type="error"
             showIcon
             message={`确认终止任务 ${target.taskId}？`}
-            description="服务端会先复查上游；仍在处理的任务不会被确认失败。可关闭时统一处理原账户账务、资源占用和业务状态，以实际返回结果为准。终态处理不能在此页撤回。"
+            description="系统会先复查任务状态。仍在处理的任务不会被确认失败。可关闭时统一处理原账户账务、资源占用和业务状态，以实际返回结果为准。终态处理不能在此页撤回。"
           />
           <Paragraph><Text type="secondary">处理原因：</Text>{values.reason.trim()}</Paragraph>
         </div>
@@ -430,7 +431,10 @@ export default function MediaTaskAnomalyPage() {
       dataIndex: 'anomalyReason',
       width: 240,
       ellipsis: true,
-      render: (value) => <Tooltip title={value}><span>{text(value)}</span></Tooltip>
+      render: (value?: string) => {
+        const reason = serviceCopy(value || '');
+        return <Tooltip title={reason}><span>{reason || '-'}</span></Tooltip>;
+      }
     },
     {
       title: '操作',
@@ -617,10 +621,10 @@ export default function MediaTaskAnomalyPage() {
               <Descriptions.Item label="下次复查">{text(detail.nextReviewTime)}</Descriptions.Item>
               <Descriptions.Item label="处理人">{text(detail.handler)}</Descriptions.Item>
               <Descriptions.Item label="处理时间">{text(detail.handledAt)}</Descriptions.Item>
-              <Descriptions.Item label="上游任务号" span={2}>{text(detail.providerTaskId)}</Descriptions.Item>
-              <Descriptions.Item label="上游最近状态">{text(detail.lastProviderStatus)}</Descriptions.Item>
+              <Descriptions.Item label="服务商任务编号" span={2}>{text(detail.providerTaskId)}</Descriptions.Item>
+              <Descriptions.Item label="服务商最近状态">{text(detail.lastProviderStatus)}</Descriptions.Item>
               <Descriptions.Item label="关闭原因">{text(detail.resolutionType)}</Descriptions.Item>
-              <Descriptions.Item label="上游受理时间">{text(detail.upstreamAcceptTime)}</Descriptions.Item>
+              <Descriptions.Item label="服务商受理时间">{text(detail.upstreamAcceptTime)}</Descriptions.Item>
               <Descriptions.Item label="最近进度时间">{text(detail.lastProgressTime)}</Descriptions.Item>
               <Descriptions.Item label="任务终态时间">{text(detail.terminalTime)}</Descriptions.Item>
               <Descriptions.Item label="账务状态">{text(detail.billingStatus)}</Descriptions.Item>
@@ -632,7 +636,7 @@ export default function MediaTaskAnomalyPage() {
               </Descriptions.Item>
             </Descriptions>
             <div className="form-section-title">异常原因</div>
-            <Paragraph className="readonly-preview">{text(detail.anomalyReason)}</Paragraph>
+            <Paragraph className="readonly-preview">{serviceCopy(detail.anomalyReason || '-')}</Paragraph>
             <div className="form-section-title">最近查询结果</div>
             <Paragraph className="readonly-preview">{text(detail.lastCheckMessage)}</Paragraph>
             {detail.handlingReason && (
@@ -682,7 +686,7 @@ export default function MediaTaskAnomalyPage() {
             label="继续等待原因"
             rules={[{ required: true, whitespace: true, message: '请输入继续等待原因' }, { max: 500, message: '原因不能超过500字' }]}
           >
-            <Input.TextArea rows={4} maxLength={500} showCount placeholder="例如：上游任务仍在执行，预计稍后返回终态" />
+            <Input.TextArea rows={4} maxLength={500} showCount placeholder="例如：服务商任务仍在执行，预计稍后返回终态" />
           </Form.Item>
           <Form.Item
             name="nextReviewTime"
@@ -783,8 +787,8 @@ export default function MediaTaskAnomalyPage() {
         onOk={handleTaskRecheck}
         onCancel={() => !taskRecheckSaving && setTaskRecheckOpen(false)}
       >
-        <Alert type="info" showIcon message="查询已提交上游的媒体任务"
-          description="适用于尚未进入异常列表的卡住任务。先查询上游真实状态；状态不明时进入待处理，确认失败仍需单独审查。"
+        <Alert type="info" showIcon message="查询已提交的媒体任务"
+          description="适用于尚未进入异常列表的卡住任务。先查询服务商返回的任务状态。状态不明时进入待处理，确认失败仍需单独审查。"
           style={{ marginBottom: 18 }} />
         {taskRecheckError && <Alert type="error" showIcon message={taskRecheckError} style={{ marginBottom: 18 }} />}
         <Form name="media-task-anomaly-recheck" form={taskRecheckForm} layout="vertical" disabled={taskRecheckSaving}>

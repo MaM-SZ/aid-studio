@@ -56,14 +56,14 @@ export default function ModelRouteCapabilityEditor({ definition, route, modelTyp
       </Space>
     </section>}
     {modelType === 'audio' && typeof route.capability?.officialAudioOperation === 'string' && <section aria-label="官方音频资源授权">
-      <Alert showIcon type="info" message="共享上游账号中的个人素材按用户归属校验。下列资源仅在显式开放后可供前台用户选择；后台资源管理操作仍受管理员权限控制。" style={{ marginBottom: 16 }} />
+      <Alert showIcon type="info" message="共享服务商账户中的个人素材按用户归属校验。下列资源仅在显式开放后可供前台用户选择；后台资源管理操作仍受管理员权限控制。" style={{ marginBottom: 16 }} />
       {[
         ['officialSharedVoiceIds', 'ElevenLabs 共享音色 ID'],
         ['officialSharedDictionaryIds', 'ElevenLabs 共享发音词典 ID'],
         ['officialSharedVocalIds', 'Mureka 共享参考音色 ID'],
         ['officialSharedSeedSpeakerIds', 'Seed 共享 speaker ID']
       ].filter(([field]) => route.protocol === 'elevenlabs-audio' ? field.includes('Voice') || field.includes('Dictionary') : route.protocol === 'mureka-audio' ? field.includes('Vocal') : route.protocol === 'seed-audio' ? field.includes('Seed') : false)
-        .map(([field, label]) => <Form.Item key={field} label={label} extra="填写已在当前上游账号核验、允许本站用户使用的资源标识。">
+        .map(([field, label]) => <Form.Item key={field} label={label} extra="填写已在当前服务商账户核验、允许本站用户使用的资源标识。">
           <Select mode="tags" aria-label={label} value={Array.isArray(route.capability?.[field]) ? route.capability[field] as string[] : []}
             onChange={(values) => patchCapability({ [field]: Array.from(new Set(values.map((value) => value.trim()).filter(Boolean))) })} />
         </Form.Item>)}
@@ -85,7 +85,7 @@ export default function ModelRouteCapabilityEditor({ definition, route, modelTyp
                   ...cap.sizeOptions.filter((value) => values.includes(value)),
                   ...values.filter((value) => !cap.sizeOptions.includes(value))
                 ] })} />}
-        {!customResolution && <small>按模型实际支持范围勾选；自定义尺寸和上游映射在下方完整配置中维护。</small>}
+        {!customResolution && <small>按模型实际支持范围勾选；自定义尺寸和接口参数映射在下方完整配置中维护。</small>}
       </div>
       {route.capability?.supportsAspectRatio === true && <div className="model-capability-quick__field">
         <strong>画面比例</strong>

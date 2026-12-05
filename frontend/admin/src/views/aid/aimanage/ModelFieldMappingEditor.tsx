@@ -32,9 +32,9 @@ export default function ModelFieldMappingEditor({ value, sources, fixedParameter
   }, [paths, value, fixedParameters]);
   const update = (index: number, patch: Partial<Mapping>) => onChange(value.map((mapping, i) => i === index ? { ...mapping, ...patch } : mapping));
   return <Space direction="vertical" style={{ width: '100%' }}>
-    <Card size="small" title="上游字段树">
+    <Card size="small" title="接口字段树">
       <Form.Item label="所在分组"><TreeSelect allowClear treeDefaultExpandAll value={parent} treeData={tree} placeholder="留空表示请求体根级" onChange={setParent} /></Form.Item>
-      <Space.Compact style={{ width: '100%' }}><Input aria-label="上游字段名称" value={name} placeholder="填写官方参数名称，例如 duration" onChange={(event) => setName(event.target.value)} /><Button onClick={() => {
+      <Space.Compact style={{ width: '100%' }}><Input aria-label="接口字段名称" value={name} placeholder="填写官方参数名称，例如 duration" onChange={(event) => setName(event.target.value)} /><Button onClick={() => {
         if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) || ['constructor', 'prototype', '__proto__'].includes(name)) { message.error('请输入合法的单个字段名称'); return; }
         const path = parent ? `${parent}.${name}` : name;
         setPaths((previous) => [...new Set([...previous, path])]); setName('');
@@ -42,7 +42,7 @@ export default function ModelFieldMappingEditor({ value, sources, fixedParameter
     </Card>
     {value.map((mapping, index) => <Card key={index} size="small" title={`映射 ${index + 1}`} extra={<Button onClick={() => onChange(value.filter((_, i) => i !== index))}>删除映射</Button>}>
       <Form.Item label="参数来源"><Select value={mapping.source || undefined} options={sources.map((value) => ({ value, label: value }))} onChange={(source) => update(index, { source })} /></Form.Item>
-      <Form.Item label="上游目标字段"><TreeSelect treeDefaultExpandAll value={mapping.target || undefined} treeData={tree} onChange={(target) => update(index, { target })} /></Form.Item>
+      <Form.Item label="接口目标字段"><TreeSelect treeDefaultExpandAll value={mapping.target || undefined} treeData={tree} onChange={(target) => update(index, { target })} /></Form.Item>
       <Form.Item label="目标类型"><Select value={mapping.type || 'preserve'} options={types} onChange={(type) => update(index, { type })} /></Form.Item>
     </Card>)}
     <Button onClick={() => onChange([...value, { source: '', target: '', type: 'preserve' }])}>添加参数映射</Button>

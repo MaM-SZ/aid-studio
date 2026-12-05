@@ -88,12 +88,13 @@ describe('独立生成工作区', () => {
     }
   )
 
-  it('查询中断后刷新原视频任务的上游状态，不提交生成', async () => {
+  it('刷新中断的原任务后直接展示成片，不提交生成', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const task = { taskId: '2128870936159895553', mediaType: 'VIDEO', status: 'FAILED',
       userMessage: '任务已中断，重新发起', canRefreshUpstreamStatus: true }
     readTask.mockResolvedValue(task)
-    refreshTask.mockResolvedValueOnce('PROCESSING').mockResolvedValueOnce('SUCCEEDED')
+    refreshTask.mockResolvedValueOnce('PROCESSING')
+      .mockResolvedValueOnce({ status: 'SUCCEEDED', videoUrl: 'https://media.example.test/recovered.mp4' })
     window.history.replaceState(null, '', `/videos?task=${task.taskId}`)
     container = document.createElement('div')
     document.body.append(container)
@@ -105,10 +106,30 @@ describe('独立生成工作区', () => {
     expect(container.textContent).not.toContain('任务已中断，重新发起')
     await act(async () => refresh?.click())
     expect(refreshTask).toHaveBeenCalledWith(task.taskId)
-    expect(container.textContent).toContain('上游仍在生成')
+    expect(container.textContent).toContain('仍在生成')
     await act(async () => refresh?.click())
-    expect(container.textContent).toContain('上游已生成')
+    const video = container.querySelector('video[aria-label="生成的视频"]')
+    expect(video?.getAttribute('src')).toBe('https://media.example.test/recovered.mp4')
+    expect(video?.hasAttribute('controls')).toBe(true)
+    expect(container.textContent).not.toMatch(/上游|联系管理员/)
+    await act(async () => video?.dispatchEvent(new Event('error')))
+    expect(container.textContent).toContain('视频暂时无法播放，请刷新状态')
+    expect(container.querySelector('video')).toBeNull()
     expect(submitTask).not.toHaveBeenCalled()
+  })
+
+  it('打开旧任务时用面向用户的文案显示失败原因', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const task = { taskId: '123', mediaType: 'IMAGE', status: 'FAILED',
+      userMessage: '上游连续查询失败，本次任务已结束并退还积分' }
+    readTask.mockResolvedValueOnce(task)
+    window.history.replaceState(null, '', `/images?task=${task.taskId}`)
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind: 'image' })))
+    expect(container.textContent).toContain('连续查询任务状态失败，本次任务已结束并退还积分')
+    expect(container.textContent).not.toContain('上游')
   })
 
   it('将多图任务中点击的那一张保存为作品', async () => {

@@ -27,14 +27,14 @@ public class AidAiProviderOperationsController extends BaseController {
 
     @PreAuthorize("@ss.hasPermi('aid:aidprovider:query')")
     @GetMapping("/capabilities")
-    @Operation(summary = "查询上游运维能力", description = "返回当前供应商声明支持的余额和任务查询能力")
+    @Operation(summary = "查询服务商运维能力", description = "返回当前供应商声明支持的余额和任务查询能力")
     public AjaxResult capabilities(@PathVariable Long providerId) {
         return success(operationsService.capabilities(providerId));
     }
 
     @PreAuthorize("@ss.hasPermi('aid:aidprovider:query')")
     @GetMapping("/balance")
-    @Operation(summary = "查询上游余额", description = "按时间范围查询供应商资源包余额")
+    @Operation(summary = "查询服务商余额", description = "按时间范围查询供应商资源包余额")
     public AjaxResult balance(@PathVariable Long providerId,
                               @RequestParam(required = false) Long startTime,
                               @RequestParam(required = false) Long endTime,
@@ -44,7 +44,7 @@ public class AidAiProviderOperationsController extends BaseController {
 
     @PreAuthorize("@ss.hasPermi('aid:aidprovider:list')")
     @PostMapping("/tasks")
-    @Operation(summary = "查询上游任务", description = "按精确任务编号或游标筛选查询供应商任务")
+    @Operation(summary = "查询服务商任务", description = "按精确任务编号或游标筛选查询供应商任务")
     public AjaxResult tasks(@PathVariable Long providerId,
                             @RequestBody(required = false) ProviderUpstreamTaskQuery query) {
         return success(operationsService.tasks(providerId, query));

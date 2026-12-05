@@ -1085,7 +1085,7 @@ public class ProviderBalanceService {
             case "API" -> "RESOURCE_UNITS".equals(unit) ? "官方资源包余量（汇总估算）" : "官方余额";
             case "SIMULATED" -> "模拟余额（估算）";
             case "FORECAST" -> "预计耗尽（估算）";
-            case "ERROR_RULE" -> "上游余额不足拒单";
+            case "ERROR_RULE" -> "因服务商余额不足被拒绝";
             default -> "未取得余额";
         };
     }
@@ -1224,7 +1224,7 @@ public class ProviderBalanceService {
             String time = config.getLastCheckTime() == null ? "尚未检查"
                     : DateUtils.parseDateToStr("yyyy-MM-dd HH:mm:ss", config.getLastCheckTime());
             String status = isOfficialPaused(config) ? "官方接口异常，检查配置后在供应商余额监控中恢复查询"
-                    : "ERROR_RULE".equals(config.getCurrentSource()) ? "上游余额不足拒单"
+                    : "ERROR_RULE".equals(config.getCurrentSource()) ? "因服务商余额不足被拒绝"
                     : unlimited ? "不限额" : amount == null ? "余额未知" : severityName(config.getCurrentStatus());
             html.append("<tr><td>").append(HtmlUtils.htmlEscape(provider.getProviderName()))
                     .append("</td><td>").append(official ? "官方接口" : "按用量估算")

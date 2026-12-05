@@ -173,11 +173,11 @@ public class AiModelConnectivityTester implements ConfigConnectivityTester {
             result = client.chatSync(config, request);
         } catch (RuntimeException failure) {
             if (config.getOfficialRelayCredentialId() == null) throw failure;
-            return relayTextFailure(config, safeTextFailure(config, failure.getMessage(), "上游文本测试失败"));
+            return relayTextFailure(config, safeTextFailure(config, failure.getMessage(), "文本生成测试失败"));
         }
         if (result == null || StrUtil.isBlank(result.getDirectText())) {
             String reason = result == null ? null : result.getSubmissionErrorMessage();
-            return relayTextFailure(config, safeTextFailure(config, reason, "上游未返回有效文本"));
+            return relayTextFailure(config, safeTextFailure(config, reason, "未收到有效文本"));
         }
         if (relay != null) relay.recordCapabilityTest(config, null);
         ConfigTestResult success = ConfigTestResult.ok("实际生成成功", OfficialRelayService.effectiveProviderCode(config));

@@ -133,7 +133,7 @@ export function AssistantExecutionPanel({ snapshot, capabilities, budget, clock,
               const source = sourceIndex >= 0 ? plan.steps[sourceIndex] : null
               return <li key={index} className="break-all">{source ? `第 ${sourceIndex + 1} 步${source.title ? '「' + source.title + '」' : ''}` : '待核验来源步骤'}（{binding.sourceStableStepId}）的「{binding.logicalArtifactId}」 · {assistantArtifactLabel(binding.artifactType)}</li>
             })}</ul>
-            {!dependencyFailed ? <p>{step.inputResolutionErrorCode ? '该步骤的依赖产物无法核验，需要重新规划。' : step.inputsResolved === true ? '具体产物版本已由服务端核验。' : '等待上游产物归档；服务端只会绑定以上已批准的来源和类型。'}</p> : null}
+            {!dependencyFailed ? <p>{step.inputResolutionErrorCode ? '该步骤的依赖产物无法核验，需要重新规划。' : step.inputsResolved === true ? '具体产物版本已由服务端核验。' : '等待前置步骤的结果归档；服务端只会绑定以上已批准的来源和类型。'}</p> : null}
           </div> : null}
           {(step.inputArtifactRefs || []).length ? <details><summary className="cursor-pointer">批准读取的已有产物版本</summary><ul>{step.inputArtifactRefs.map((ref) => <li key={ref} className="break-all">{ref}</li>)}</ul></details> : null}
           {step.inputsResolved === true && (step.resolvedInputArtifactRefs || []).length ? <details><summary className="cursor-pointer">实际绑定的输入版本</summary><ul>{step.resolvedInputArtifactRefs.map((ref) => <li key={ref} className="break-all">{ref}</li>)}</ul></details> : null}

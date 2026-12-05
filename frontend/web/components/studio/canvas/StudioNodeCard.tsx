@@ -993,7 +993,7 @@ function StudioNodeCardComponent({ id, data, selected, isConnectable, positionAb
         position={Position.Left}
         className="studio-node-handle studio-node-handle--left"
         data-studio-connection-anchor="target"
-        aria-label={manualInputAllowed ? '从左侧添加上游节点' : '音频节点不接收连线'}
+        aria-label={manualInputAllowed ? '从左侧添加来源节点' : '音频节点不接收连线'}
         onClick={(event) => openConnectedNodeMenu('target', event)}
       >
         <StudioConnectionHandleGlyph />

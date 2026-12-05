@@ -1,3 +1,4 @@
+import { serviceCopy } from '@/utils/serviceCopy';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Button, Card, Checkbox, Col, Descriptions, Divider, Empty, Form, Input,
@@ -577,7 +578,7 @@ export default function VoiceWorkbenchWizard({ open, modelOptions, onClose, onPu
         type={quote.pricingStatus === 'MISSING' ? 'error' : quote.pricingStatus === 'FREE' ? 'success' : 'info'}
         showIcon
         message={quote.pricingStatus === 'MISSING' ? '缺少费用配置，禁止提交'
-          : quote.pricingStatus === 'FREE' ? '本次权威报价为免费' : `预计上游成本 ${formatMoney(quote.totalCost, quote.currency)}`}
+          : quote.pricingStatus === 'FREE' ? '本次权威报价为免费' : `预计服务费用 ${formatMoney(quote.totalCost, quote.currency)}`}
         description="本操作由站长账户承担 TokenDance/供应商成本，不扣 C 端用户积分；最终成本以任务结算为准。"
       />
       <Table
@@ -602,7 +603,7 @@ export default function VoiceWorkbenchWizard({ open, modelOptions, onClose, onPu
       ]} />
       <Checkbox checked={chargeConfirmed} disabled={quote.pricingStatus === 'MISSING'}
         onChange={(event) => setChargeConfirmed(event.target.checked)} style={{ marginTop: 14 }}>
-        我已核对参数与报价，确认由站长账户承担本次上游费用。
+        我已核对参数与报价，确认由站长账户承担本次生成费用。
       </Checkbox>
     </>
   ) : <Empty description="请重新获取权威报价" />;
@@ -626,9 +627,9 @@ export default function VoiceWorkbenchWizard({ open, modelOptions, onClose, onPu
       {!TASK_TERMINAL.has(task.status) && <Progress percent={Math.max(0, Math.min(99, task.progress || 0))} status="active" style={{ marginTop: 14 }} />}
       {task.status === 'FAILED' && <Alert type="error" showIcon style={{ marginTop: 12 }} message="任务失败"
         description={<div>
-          <div>{task.failureReason || '上游未返回失败原因'}</div>
+          <div>{serviceCopy(task.failureReason || '暂无失败详情')}</div>
           <div style={{ marginTop: 4 }}>
-            任务可能已经提交上游并产生费用，系统不会自动重新生成。若需再次制作，请关闭工作台后重新获取报价并再次确认费用。
+            任务可能已提交并产生费用，系统不会自动重新生成。若需再次制作，请关闭工作台后重新获取报价并再次确认费用。
           </div>
         </div>} />}
       {task.status === 'SUCCEEDED' && (
@@ -697,7 +698,7 @@ export default function VoiceWorkbenchWizard({ open, modelOptions, onClose, onPu
       maskClosable={false}
     >
       <Alert type="warning" showIcon style={{ marginBottom: 14 }}
-        message="本工作台的上游费用由站长承担，不扣除任何 C 端用户积分。" />
+        message="本工作台的生成费用由站长承担，不扣除任何 C 端用户积分。" />
       <Steps current={step} size="small" style={{ marginBottom: 20 }} items={[
         { title: '模型与操作' }, { title: '参数与样本' }, { title: '成本确认' }, { title: '任务与发布' }
       ]} />

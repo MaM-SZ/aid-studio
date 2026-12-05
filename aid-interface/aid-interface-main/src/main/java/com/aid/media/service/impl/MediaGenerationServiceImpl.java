@@ -100,7 +100,7 @@ import com.aid.media.service.IMediaGenerationService;
 import com.aid.media.service.MediaBillingQuotePreparer;
 import com.aid.media.service.MediaTextStreamSink;
 import com.aid.media.service.TaskDispatchService;
-import com.aid.media.model.UpstreamVideoTaskStatus;
+import com.aid.media.model.VideoTaskRefreshResult;
 import com.aid.media.service.TaskCompletionService;
 import com.aid.media.service.VideoInputAspectRatioNormalizer;
 import com.aid.media.event.MediaQueueSlotReleasedEvent;
@@ -2038,7 +2038,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             }
             if (!Boolean.TRUE.equals(result.getQuerySuccessful())
                     || !Boolean.TRUE.equals(result.getTerminalConfirmed())) {
-                throw new ServiceException("上游尚未确认取消，请刷新任务状态");
+                throw new ServiceException("取消结果暂未确认，请刷新任务状态");
             }
             taskCompletionService.completeTask(taskId, result);
             return toResponse(aidMediaTaskMapper.selectById(taskId));
@@ -2053,7 +2053,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
             var options = payload == null ? null : payload.getJSONObject("options");
             if (com.aid.media.provider.OpenAiResponsesProtocol.backgroundRequested(options)
                     || com.aid.media.provider.OpenAiResponsesProtocol.batchRequested(options)) {
-                throw new ServiceException("等待上游返回任务编号后才能确认取消");
+                throw new ServiceException("任务提交结果待确认，暂时无法取消");
             }
         }
 
@@ -2383,9 +2383,9 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
     }
 
     @Override
-    public UpstreamVideoTaskStatus refreshStandaloneVideoStatus(Long taskId, Long ownerUserId) {
+    public VideoTaskRefreshResult refreshStandaloneVideoStatus(Long taskId, Long ownerUserId) {
         AidMediaTask task = requireOwnedTask(taskId, ownerUserId);
-        if (!canRefreshStandaloneVideoStatus(task)) throw new ServiceException("此任务无法刷新上游状态");
+        if (!canRefreshStandaloneVideoStatus(task)) throw new ServiceException("此任务无法刷新视频状态");
         return taskDispatchService.readVideoProviderStatus(task);
     }
 
@@ -6219,7 +6219,7 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         String userMessage = protectedResultPending ? null : task.getErrorMessage();
         if (submissionAwaitingVerification) {
             errorCode = "SUBMISSION_RESULT_UNKNOWN";
-            userMessage = "上游提交结果待核实，请勿重复生成";
+            userMessage = "正在核实任务是否已提交，请勿重复生成";
         } else if (!protectedResultPending
                 && (StringUtils.isNotBlank(task.getErrorMessage()) || StringUtils.isNotBlank(task.getErrorDetailJson()))) {
             TaskErrorResult normalized = TaskErrorSnapshot.fromTask(task);

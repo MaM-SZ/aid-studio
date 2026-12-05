@@ -41,7 +41,7 @@ const BALANCE_SOURCE_LABEL: Record<string, string> = {
   API: '官方接口',
   API_UNLIMITED: '官方接口 · 不限额',
   SIMULATED: '按用量估算',
-  ERROR_RULE: '上游拒单',
+  ERROR_RULE: '服务商拒绝请求',
   FORECAST: '历史耗尽预测'
 }
 
@@ -322,7 +322,7 @@ function ProviderPanel({ providers, loading, moduleEnabled, notificationSwitch, 
       if (row.officialPaused) return <Tag color="error">官方接口异常</Tag>
       if (row.notificationEnabled === false) return <Tag>监控已暂停</Tag>
       if (row.currentSource === 'API_UNLIMITED') return <Tag color="success">不限额</Tag>
-      if (row.currentSource === 'ERROR_RULE') return <Tag color="error">上游余额不足拒单</Tag>
+      if (row.currentSource === 'ERROR_RULE') return <Tag color="error">因服务商余额不足被拒绝</Tag>
       if (!row.apiSupported && !row.manualBalanceConfigured) return <Tag>待录入金额</Tag>
       if (row.currentBalance == null) {
         return <Space direction="vertical" size={0}>
@@ -400,7 +400,7 @@ function ProviderPanel({ providers, loading, moduleEnabled, notificationSwitch, 
             className="form-alert" />}
           <Row gutter={18}>
             <Col span={12}><Form.Item name="enabled" label="选择此供应商进行监控" valuePropName="checked"><Switch /></Form.Item></Col>
-            <Col span={12}><Form.Item name="errorRuleEnabled" label="上游余额不足错误提醒" valuePropName="checked"><Switch /></Form.Item></Col>
+            <Col span={12}><Form.Item name="errorRuleEnabled" label="服务商余额不足提醒" valuePropName="checked"><Switch /></Form.Item></Col>
           </Row>
           {editing?.apiSupported ? (
             <Form.Item name="currency" label="余额与阈值单位" rules={[{ required: true }]}>
@@ -414,7 +414,7 @@ function ProviderPanel({ providers, loading, moduleEnabled, notificationSwitch, 
               <Form.Item name="manualBalanceAmount" label="此刻金额"
                 extra={editing?.manualBalanceConfigured
                   ? '留空保留当前基准。充值或核对余额后，输入供应商显示的新金额。'
-                  : '填入供应商账户现在的余额，系统按之后记录到的实际用量和上游单价估算剩余金额。'}>
+                  : '填入供应商账户现在的余额，系统按之后记录到的实际用量和服务商单价估算剩余金额。'}>
                 <InputNumber min={0} max={999999999999} precision={8} addonAfter="CNY"
                   placeholder={editing?.currentBalance != null ? numberText(editing.currentBalance) : '输入供应商账户余额'}
                   style={{ width: '100%' }} />

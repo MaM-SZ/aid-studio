@@ -278,6 +278,17 @@
   font-size: 13px;
   line-height: 20px;
 }
+.studio-mention-panel .studio-mention-panel__secondary > button:has(> i) {
+  gap: 8px;
+  padding: 8px 10px;
+}
+.studio-mention-panel__secondary > button > i + span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .studio-mention-panel .studio-pane-context-menu__root > button:hover,
 .studio-mention-panel .studio-pane-context-menu__flyout > button:hover,
 .studio-mention-panel .studio-pane-context-menu__root > button:focus-visible,
@@ -295,10 +306,15 @@
 }
 .studio-mention-panel .studio-pane-context-menu__flyout small {
   overflow: hidden;
-  font-size: 10px;
-  line-height: 15px;
+  color: var(--studio-ui-muted, #8995a3);
+  font-size: 11px;
+  line-height: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.studio-mention-panel__secondary > button > span > strong {
+  font-weight: 600;
+  line-height: 16px;
 }
 .studio-mention-panel__heading {
   padding: 4px 8px 2px;
@@ -364,6 +380,11 @@
   background: transparent;
   color: var(--studio-ui-muted, #8995a3);
   font-style: normal;
+}
+.studio-mention-panel__secondary > button > i {
+  flex: none;
+  width: 28px;
+  height: 28px;
 }
 .studio-mention-panel__primary > button > i img,
 .studio-mention-panel__primary > button > i video,

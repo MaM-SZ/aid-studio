@@ -1,3 +1,4 @@
+import { serviceCopy } from '@/utils/serviceCopy';
 import React, { useEffect, useMemo, useState } from 'react'
 import { Button, Card, Col, Form, Input, Modal, Popconfirm, Row, Select, Space, Switch, Table, Tooltip, message } from 'antd'
 import {
@@ -215,7 +216,7 @@ export default function ErrorRulePage() {
       width: 280,
       render: (v: string, r: ProviderErrorRule) => (
         <span className="rule-name">
-          {v}
+          {r.isBuiltin === 1 ? serviceCopy(v) : v}
           {r.isBuiltin === 1 && <span className="builtin-tag">内置</span>}
         </span>
       )
@@ -299,7 +300,7 @@ export default function ErrorRulePage() {
     <div className="crud-page errorrule-page">
       <PageHeader
         title={<><BugOutlined />错误识别规则</>}
-        desc="把上游各厂商错误统一映射成平台错误码，运营无需改代码"
+        desc="把各服务商的错误统一映射成平台错误码，运营无需改代码"
         extra={(
           <Space>
             <Button icon={<ExperimentOutlined />} onClick={() => setTesterOpen(true)}>

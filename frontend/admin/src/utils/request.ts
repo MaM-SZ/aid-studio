@@ -1,3 +1,4 @@
+import { serviceCopy } from '@/utils/serviceCopy';
 import axios, {
   AxiosInstance,
   AxiosRequestConfig,
@@ -123,7 +124,7 @@ service.interceptors.response.use(
   (res: AxiosResponse<ApiResponse>) => {
     const code = res.data.code || 200;
     // 优先使用后端返回的 msg，仅在 msg 缺失时回退到默认映射
-    const msg = res.data.msg || errorCode[String(code)] || errorCode.default;
+    const msg = serviceCopy(res.data.msg || errorCode[String(code)] || errorCode.default);
 
     // 二进制数据直通
     if (
@@ -202,9 +203,10 @@ service.interceptors.response.use(
     if (error?.response?.status === 409) {
       const body = error.response.data as ApiResponse<ApiErrorDetails> | undefined;
       const suppressToast = (error.config as ApiRequestConfig | undefined)?.suppressConflictToast || callerFeedback(error?.config);
-      if (!suppressToast) message.error(body?.msg || '当前内容仍被使用');
+      const msg = serviceCopy(body?.msg || '当前内容仍被使用');
+      if (!suppressToast) message.error(msg);
       return Promise.reject(markRequestErrorReported(
-        new ApiBusinessError(body?.msg || '当前内容仍被使用', 409, body?.data),
+        new ApiBusinessError(msg, 409, body?.data),
         !suppressToast
       ));
     }
@@ -212,13 +214,13 @@ service.interceptors.response.use(
     const preserveBusinessError = (error.config as ApiRequestConfig | undefined)?.preserveBusinessError;
     if (preserveBusinessError && responseStatus >= 400 && responseStatus < 500) {
       const body = error.response?.data as ApiResponse<ApiErrorDetails> | undefined;
-      const msg = body?.msg || `系统接口 ${responseStatus} 异常`;
+      const msg = serviceCopy(body?.msg || `系统接口 ${responseStatus} 异常`);
       if (!callerFeedback(error?.config)) message.error({ content: msg, duration: 3 });
       return Promise.reject(markRequestErrorReported(
         new ApiBusinessError(msg, responseStatus, body?.data), !callerFeedback(error?.config)
       ));
     }
-    let msg = error?.message || '请求失败';
+    let msg = serviceCopy(error?.message || '请求失败');
     if (msg === 'Network Error') msg = '后端接口连接异常';
     else if (msg.includes('timeout')) msg = '系统接口请求超时';
     else if (error?.response?.status) {

@@ -2,6 +2,7 @@
 
 function isSegmented(presentation?: 'canvas' | 'segmented') { return presentation === 'canvas' || presentation === 'segmented' }
 
+import { apiErrorMessage } from '@/utils/apiError'
 import { AssistantTaskEta } from './AssistantTaskEta'
 import { Fragment, type ReactNode, memo, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Button } from 'antd'
@@ -255,7 +256,7 @@ function ThinkingProgress({ snapshot, block, store, presentation, expanded, onTo
       tabIndex={scrollThinking && expanded ? 0 : undefined} role={scrollThinking ? 'region' : undefined}
       aria-label={scrollThinking ? '思考记录' : undefined} onScroll={!useInnerViewport ? undefined : (event) => { const view = event.currentTarget; follow.current = view.scrollHeight - view.scrollTop - view.clientHeight < 36 }}>
       {!showArchive && block.summaries.map((summary, index) => <div key={summary.streamId || index} className="assistant-model-reasoning">{summary.text}</div>)}
-      {!segment && reasons.map(reason => <p key={reason} className="assistant-inline-error" role="alert">{reason}</p>)}
+      {!segment && reasons.map(reason => <p key={reason} className="assistant-inline-error" role="alert">{apiErrorMessage(reason, '执行失败')}</p>)}
       {loadingFailure ? <p className="assistant-inline-loading" role="status">正在读取失败原因…</p> : null}
       {remoteCurrent.error ? <p className="assistant-inline-error" role="alert">{remoteCurrent.error}</p> : null}
       {missingFailure ? <p className="assistant-thinking-placeholder">这次失败没有返回具体原因。</p> : null}
@@ -267,11 +268,11 @@ function ThinkingProgress({ snapshot, block, store, presentation, expanded, onTo
       {emptyThinking && !showArchive && !block.live && block.state === 'complete' ? <p className="assistant-thinking-placeholder">本阶段处理已结束，当前记录中没有可展示的思考内容。</p> : null}
     </div> : null}
   </details>
-    {segment && reasons.map(reason => <p key={reason} className="assistant-inline-error" role="alert">{reason}</p>)}
+    {segment && reasons.map(reason => <p key={reason} className="assistant-inline-error" role="alert">{apiErrorMessage(reason, '执行失败')}</p>)}
     {tasks.map((task) => {
       const value = assistantConversationProgress(task, snapshot.steps)
       const reconciling = assistantConversationTaskReconciling(task, snapshot.steps)
-      return <div className="assistant-generation-progress" key={task.taskId}><span>{assistantConversationTaskTitle(task, snapshot.steps)}</span><span className={isSegmented(presentation) && block.live && !assistantConversationTerminal(task.status) ? 'canvas-assistant-status-shimmer' : undefined}>{assistantConversationTaskStatus(task, snapshot.steps)}{value !== null && !assistantConversationTerminal(task.status) ? ` · ${value}%` : ''}</span>{value !== null && !assistantConversationTerminal(task.status) ? <progress value={value} max={100} aria-label={assistantConversationTaskTitle(task, snapshot.steps) + '进度'} /> : null}<AssistantTaskEta task={task} hidden={reconciling} />{reconciling ? <p role="status">上游是否受理尚未确认，请勿重复生成。</p> : null}{task.errorMessage && !reasons.includes(task.errorMessage) ? <p className="assistant-inline-error" role="alert">{task.errorMessage}</p> : null}</div>
+      return <div className="assistant-generation-progress" key={task.taskId}><span>{assistantConversationTaskTitle(task, snapshot.steps)}</span><span className={isSegmented(presentation) && block.live && !assistantConversationTerminal(task.status) ? 'canvas-assistant-status-shimmer' : undefined}>{assistantConversationTaskStatus(task, snapshot.steps)}{value !== null && !assistantConversationTerminal(task.status) ? ` · ${value}%` : ''}</span>{value !== null && !assistantConversationTerminal(task.status) ? <progress value={value} max={100} aria-label={assistantConversationTaskTitle(task, snapshot.steps) + '进度'} /> : null}<AssistantTaskEta task={task} hidden={reconciling} />{reconciling ? <p role="status">正在核实任务是否已提交，请勿重复生成。</p> : null}{task.errorMessage && !reasons.includes(task.errorMessage) ? <p className="assistant-inline-error" role="alert">{apiErrorMessage(task.errorMessage, '生成失败')}</p> : null}</div>
     })}
   </section>
 }

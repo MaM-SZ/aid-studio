@@ -8,25 +8,37 @@ function nonEmptyText(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+/** 兼容历史记录和旧版接口保存的系统提示。仅用于展示错误。 */
+function publicErrorText(message: string, fallback: string): string {
+  if (!message.includes('上游')) return message || fallback
+  const updated = message
+    .replace(/^上游连续(\d+次)?查询失败(?=[，。]|$)/, '连续$1查询任务状态失败')
+    .replace(/^上游提交结果待核实(?=[，。]|$)/, '正在核实任务是否已提交')
+    .replace(/^上游查询接口不存在或任务已失效，请联系管理员[。]?$/, '暂时无法查询任务状态，任务可能已失效')
+    .replace(/^(?:暂时)?无法确认上游状态(?=[，。]|$)/, '暂时无法确认任务状态')
+    .replace(/^上游状态待确认(?=[：:，。]|$).*/, '任务状态暂未确认，请稍后刷新')
+  return updated.includes('上游') ? fallback : updated
+}
+
 /**
  * 统一读取业务错误、Axios 错误和原生 Error 的可展示文案。
  * 永远不对普通对象执行 String(error)，避免向用户展示 `[object Object]`。
  */
 export function apiErrorMessage(error: unknown, fallback = '请求失败'): string {
-  if (typeof error === 'string') return error.trim() || fallback
+  if (typeof error === 'string') return publicErrorText(error.trim(), fallback)
 
   const detail = asRecord(error)
   if (!detail) return fallback
 
   const directMessage = nonEmptyText(detail.msg)
-  if (directMessage) return directMessage
+  if (directMessage) return publicErrorText(directMessage, fallback)
 
   const response = asRecord(detail.response)
   const responseData = asRecord(response?.data)
   const responseMessage = nonEmptyText(responseData?.msg) || nonEmptyText(responseData?.message)
-  if (responseMessage) return responseMessage
+  if (responseMessage) return publicErrorText(responseMessage, fallback)
 
-  return nonEmptyText(detail.message) || fallback
+  return publicErrorText(nonEmptyText(detail.message), fallback)
 }
 
 /**

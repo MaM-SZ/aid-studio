@@ -61,10 +61,10 @@ const ROUTE_PHASE = {
 };
 
 function routeReason(reason?: string | null) {
-  if (reason === 'TRANSPORT_INTERRUPTED') return '上游连接中断';
-  if (reason === 'STREAM_INTERRUPTED') return '上游回复中断';
+  if (reason === 'TRANSPORT_INTERRUPTED') return '模型服务连接中断';
+  if (reason === 'STREAM_INTERRUPTED') return '模型回复中断';
   const code = reason?.match(/^HTTP_(500|502|503|504)$/)?.[1];
-  return code ? `上游服务异常（${code}）` : '上游服务暂不可用';
+  return code ? `模型服务异常（${code}）` : '模型服务暂不可用';
 }
 
 function RouteHealthPopover({ modelCode }: { modelCode: string }) {
@@ -578,7 +578,7 @@ export default function ModelQueueMonitorPage() {
           label="排队总长"
           value={totalWaiting}
           color={totalWaiting > 0 ? '#3b82f6' : undefined}
-          tip="等待上游名额的请求总数，按 model_name 精确统计，无抽样"
+          tip="等待模型服务名额的请求总数，按 model_name 精确统计，无抽样"
         />
         <StatText
           label="已饱和模型"

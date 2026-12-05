@@ -238,7 +238,7 @@ export function diagnoseStudioGraph(
         nodeId: node.id,
         title: `${node.data.title} 生成失败`,
         reason: node.data.errorMessage || 'Mock 生成任务未得到有效结果',
-        action: '保留上游内容，仅重跑当前节点'
+        action: '保留来源节点的内容，仅重跑当前节点'
       })
       continue
     }
@@ -270,7 +270,7 @@ export function diagnoseStudioGraph(
         nodeId: node.id,
         title: `${node.data.title} 尚未连线`,
         reason: '该节点不在任何生产或引用链路中',
-        action: '连接到相关上游或下游节点'
+        action: '连接到相关的前置或后续节点'
       })
     }
   }

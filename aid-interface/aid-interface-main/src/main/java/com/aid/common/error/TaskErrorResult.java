@@ -46,12 +46,24 @@ public class TaskErrorResult {
 
     /** 退款状态：NONE / PENDING / DONE / PARTIAL / NOT_REQUIRED */
     private String refundStatus;
+    /** 历史快照及自定义规则可能包含旧的系统措辞，此时展示该错误码的默认提示。 */
+    public String getUserMessage() {
+        if (userMessage == null || !userMessage.contains("上游")) {
+            return userMessage;
+        }
+        try {
+            return errorCode == null ? TaskErrorCode.UNKNOWN.getUserMessage() : TaskErrorCode.valueOf(errorCode).getUserMessage();
+        } catch (IllegalArgumentException ignored) {
+            return TaskErrorCode.UNKNOWN.getUserMessage();
+        }
+    }
+
     /**
      * 兼容旧版 errorMessage 字段。
      * 旧前端只读 errorMessage，新前端读结构化字段。
      */
     public String getErrorMessage() {
-        return userMessage;
+        return getUserMessage();
     }
     /**
      * 从枚举 + 原始错误信息构建结果。

@@ -1,5 +1,6 @@
 import type {
   UpstreamVideoTaskStatus,
+  VideoTaskRefreshResult,
   UserGenerationResponse,
   UserGenerationKind,
   UserGenerationTask,
@@ -50,7 +51,7 @@ export function userGenerationTaskStatus(taskId: string) {
 }
 
 export function userRefreshVideoTaskStatus(taskId: string) {
-  return post<UpstreamVideoTaskStatus>('/task/refresh-video-status', { taskId })
+  return post<VideoTaskRefreshResult | UpstreamVideoTaskStatus>('/task/refresh-video-status', { taskId })
 }
 
 export interface UserGenerationSessionMessage {

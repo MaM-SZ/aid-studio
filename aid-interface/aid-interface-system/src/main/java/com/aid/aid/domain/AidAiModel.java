@@ -57,11 +57,11 @@ public class AidAiModel extends BaseEntity implements Serializable
     private String modelCode;
 
     /**
-     * 映射后的真实上游模型名（发给厂商 API 请求体 model 字段的值）。
+     * 映射后的服务商模型名（发给厂商 API 请求体 model 字段的值）。
      * 可重复：多个展示码（如 gpt5.4_a、gpt5.4_b）可映射到同一真实模型（gpt5.4）。
      * 为空/空白时回退使用 {@link #modelCode}。
      */
-    @Excel(name = "真实上游模型名 (如: gpt-4o, 为空则用模型代码)")
+    @Excel(name = "服务商模型名 (如: gpt-4o, 为空则用模型代码)")
     private String realModelCode;
 
     /** 前端展示名称 */

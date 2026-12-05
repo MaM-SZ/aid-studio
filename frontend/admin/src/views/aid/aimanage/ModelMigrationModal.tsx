@@ -56,7 +56,7 @@ export default function ModelMigrationModal({ open, onClose, onComplete }: { ope
   };
   return <Modal open={open} title="模型统一迁移预检" width={1120} onCancel={() => { if (!flight.current) onClose(); }} onOk={apply} okText="应用已核验的迁移" confirmLoading={busy} destroyOnClose maskClosable={false}>
     <Space direction="vertical" style={{ width: '100%' }}>
-      <Alert type="info" showIcon message="相同上游标识仅作为候选分组，须核对实际模型及版本。不同供应商始终独立。" description="选择统一配置来源后，该记录的启停、倍率、优先级、调度与免费状态用于合并后的模型。协议、能力和计费规则分别保留；默认能力及默认协议需要明确选择。" />
+      <Alert type="info" showIcon message="相同的模型标识仅作为候选分组，须核对实际模型及版本。不同供应商始终独立。" description="选择统一配置来源后，该记录的启停、倍率、优先级、调度与免费状态用于合并后的模型。协议、能力和计费规则分别保留；默认能力及默认协议需要明确选择。" />
       {error && <Alert type="error" message={error} />}
       <Collapse items={groups.map((group, index) => ({ key: String(index), label: <Space><Checkbox checked={decisions[index]?.selected} onClick={(e) => e.stopPropagation()} onChange={(e) => update(index, { selected: e.target.checked })} /><span>{group.upstreamIdentity || group.models[0].modelCode}</span><Tag>供应商 {group.providerId}</Tag><Tag>{group.models.length} 条记录</Tag>{group.conflicts.length > 0 && <Tag color="warning">配置有差异</Tag>}</Space>, children: <>
         {group.identityNote && <Alert type="info" message={group.identityNote} />}

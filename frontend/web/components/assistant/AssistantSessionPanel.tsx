@@ -158,7 +158,7 @@ export interface AssistantSessionPanelProps {
 
 const emptyDocumentRefs: AssistantContextRef[] = []
 
-const pauseLabels: Record<string, string> = { USER_REQUEST: '用户暂停', INPUT_CANCELLED: '已取消提问', INPUT_DISMISSED: '已取消提问', INPUT_SUSPENDED: '问答已暂停', USER_SUSPEND: '问答已暂停', BUDGET_EXCEEDED: '预算不足', WAITING_RECONCILIATION: '正在核实上游结果', OPERATION_FAILED: '本步执行失败', OPERATION_PREPARATION_REJECTED: '执行条件未满足' }
+const pauseLabels: Record<string, string> = { USER_REQUEST: '用户暂停', INPUT_CANCELLED: '已取消提问', INPUT_DISMISSED: '已取消提问', INPUT_SUSPENDED: '问答已暂停', USER_SUSPEND: '问答已暂停', BUDGET_EXCEEDED: '预算不足', WAITING_RECONCILIATION: '正在核实任务结果', OPERATION_FAILED: '本步执行失败', OPERATION_PREPARATION_REJECTED: '执行条件未满足' }
 const runLabels: Record<string, string> = { READY: '等待执行', WAITING_APPROVAL: '等待确认', WAITING_INPUT: '等待回答', RUNNING: '运行中', STOPPING: '正在停止后续执行', PAUSING: '正在暂停后续执行', RECONCILING: '正在核实在途结果', PAUSED: '已暂停', STOPPED: '已停止', CANCELLED: '已取消', COMPLETED: '已完成', SUCCEEDED: '已完成', FAILED: '运行失败', PLANNING: '正在规划' }
 
 export function AssistantSessionPanel(props: AssistantSessionPanelProps) {

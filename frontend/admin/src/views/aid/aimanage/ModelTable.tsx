@@ -130,7 +130,7 @@ export default function ModelTable({ provider, list, loading, failed, onRetry, p
               />
             </Tooltip>}
             {hasPermi('aid:aidmodel:edit') && <Button type="link" size="small" icon={<EditOutlined />} onClick={() => onEdit(r)}>修改</Button>}
-            <Tooltip title={provider?.integrationType === 'NEW_API' && r.protocol === 'openai-compatible-text' ? '向上游实际生成一条短文本，会消耗少量额度' : undefined}>
+            <Tooltip title={provider?.integrationType === 'NEW_API' && r.protocol === 'openai-compatible-text' ? '实际生成一条短文本，会消耗少量额度' : undefined}>
               <Button type="link" size="small" icon={<ExperimentOutlined />} loading={testingId === r.id} onClick={() => handleTestModel(r)}>
                 {provider?.integrationType === 'NEW_API' && ['openai-compatible-text', 'newapi-image'].includes(r.protocol || '') ? '实际测试' : '测试'}
               </Button>

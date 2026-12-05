@@ -110,13 +110,13 @@ export default function NewApiAccountModal({ open, provider, onClose, onChanged 
   return <Modal open={open} title={`${provider?.providerName || 'New API'} · 账户与模型`} width={1000} footer={null} onCancel={onClose} destroyOnClose>
     {!enabled ? <Alert type="info" showIcon message="系统访问令牌已关闭" description="可使用地址和模型 API Key 手动添加模型；如需读取账户分组与目录，请在供应商配置中开启账户授权。" /> : <>
       {account && <Descriptions size="small" column={3} items={[
-        { key: 'user', label: '上游账户', children: account.username },
+        { key: 'user', label: '服务商账户', children: account.username },
         { key: 'id', label: '用户 ID', children: account.userId },
         { key: 'bound', label: '已绑定分组', children: provider?.newApiGroup || '尚未绑定' }
       ]} />}
       <Space style={{ margin: '16px 0' }} wrap>
         <span>分组</span>
-        <Select aria-label="上游分组" value={group || undefined} style={{ minWidth: 260 }} loading={loading}
+        <Select aria-label="服务商分组" value={group || undefined} style={{ minWidth: 260 }} loading={loading}
           disabled={loading || binding !== null} options={account?.groups.map(g => ({ value: g.name, label: `${g.name}${g.description ? ` · ${g.description}` : ''}` }))}
           onChange={(value) => { setGroup(value); setModels([]); setPreviews({}); setSelected([]); }} />
         <Button icon={<ReloadOutlined />} loading={loading} disabled={!group} onClick={() => { void refreshCatalog().catch(() => {}); }}>获取当前分组模型</Button>
@@ -136,12 +136,12 @@ export default function NewApiAccountModal({ open, provider, onClose, onChanged 
             ]} />
         </> },
         { key: 'models', label: `分组模型${models.length ? ` (${models.length})` : ''}`, children: <>
-          <Space style={{ marginBottom: 12 }}><Button type="primary" loading={importing} disabled={!selected.length || selected.length > 20 || group !== provider?.newApiGroup || !provider?.newApiTokenId} onClick={() => { void importModels().catch(() => {}); }}>添加所选模型{selected.length ? ` (${selected.length})` : ''}</Button><span>每次最多 20 个；新增模型会按类型逐个实际生成并消耗上游额度，成功后才保存。</span></Space>
+          <Space style={{ marginBottom: 12 }}><Button type="primary" loading={importing} disabled={!selected.length || selected.length > 20 || group !== provider?.newApiGroup || !provider?.newApiTokenId} onClick={() => { void importModels().catch(() => {}); }}>添加所选模型{selected.length ? ` (${selected.length})` : ''}</Button><span>每次最多 20 个；新增模型会按类型逐个实际生成并消耗服务商额度，成功后才保存。</span></Space>
           <Select showSearch value={keyword || undefined} allowClear placeholder="搜索模型" style={{ width: '100%', marginBottom: 12 }}
             options={models.map(m => ({ value: m.id, label: m.id }))} onChange={value => setKeyword(value || '')} />
           <Table<NewApiCatalogModel> size="small" rowKey="id" loading={loading} dataSource={models.filter(m => !keyword || m.id === keyword)}
             rowSelection={{ selectedRowKeys: selected, onChange: setSelected, getCheckboxProps: m => ({ disabled: !previews[m.id]?.fingerprint || !!previews[m.id]?.blockers.length || importing }) }}
-            pagination={{ pageSize: 15 }} columns={[{ title: '上游模型', dataIndex: 'id' },
+            pagination={{ pageSize: 15 }} columns={[{ title: '服务商模型', dataIndex: 'id' },
               { title: '可用接口', render: (_, m) => m.endpoints.map(e => <Tag key={e}>{e}</Tag>) },
               { title: '计价方式', render: (_, m) => previews[m.id]?.pricingLabel || (m.pricing?.billing_mode || (m.pricing ? m.pricing.quota_type === 0 ? 'Token' : '按次' : '未返回价格')) },
               { title: '添加检查', render: (_, m) => previews[m.id]?.blockers.length ? previews[m.id].blockers.join('；') : <Tag color="success">配置完整</Tag> }

@@ -42,31 +42,51 @@ export function HomeMediaUserMessage({ prompt }: { prompt: string }) {
   return <article className="home-media-user-message" aria-label="你"><span>你</span><p>{prompt}</p></article>
 }
 
-const upstreamStatusText: Record<UpstreamVideoTaskStatus, string> = {
-  PROCESSING: '上游仍在生成，稍后可再次刷新',
-  SUCCEEDED: '上游已生成。本站任务已结束，可联系管理员核对成片',
-  FAILED: '上游确认生成失败',
-  CANCELLED: '上游任务已取消',
-  UNKNOWN: '暂时无法确认上游状态，稍后可再次刷新',
-  QUERY_IN_PROGRESS: '正在查询此任务，稍后可再次刷新',
+const videoRefreshText: Record<UpstreamVideoTaskStatus, string> = {
+  PROCESSING: '视频仍在生成，稍后可再次刷新',
+  SUCCEEDED: '暂未获取到成片，请稍后刷新',
+  FAILED: '视频生成失败',
+  CANCELLED: '任务已取消',
+  UNKNOWN: '暂时无法查询视频状态，请稍后刷新',
+  QUERY_IN_PROGRESS: '正在查询视频状态，请稍候',
+}
+
+function GeneratedVideo({ url, onError }: { url: string; onError?: () => void }) {
+  return <video src={url} controls playsInline preload="metadata" aria-label="生成的视频" onError={onError} />
 }
 
 function InterruptedVideoStatus({ taskId }: { taskId: string }) {
   const [refreshing, setRefreshing] = useState(false)
-  const [detail, setDetail] = useState('上游状态查询中断')
+  const [detail, setDetail] = useState('视频状态查询中断')
+  const [videoUrl, setVideoUrl] = useState<string>()
 
   async function refresh() {
     if (refreshing) return
     setRefreshing(true)
     try {
-      const status = await userRefreshVideoTaskStatus(taskId)
-      setDetail(upstreamStatusText[status] ?? upstreamStatusText.UNKNOWN)
-    } catch (error) {
-      setDetail(apiErrorMessage(error, upstreamStatusText.UNKNOWN))
+      const result = await userRefreshVideoTaskStatus(taskId)
+      // Older deployments return only the status.
+      const status = typeof result === 'string' ? result : result?.status
+      if (typeof result === 'object' && status === 'SUCCEEDED' && result.videoUrl) {
+        setVideoUrl(result.videoUrl)
+        return
+      }
+      setDetail(status ? videoRefreshText[status] ?? videoRefreshText.UNKNOWN : videoRefreshText.UNKNOWN)
+    } catch {
+      setDetail(videoRefreshText.UNKNOWN)
     } finally {
       setRefreshing(false)
     }
   }
+
+  if (videoUrl) return <div className="home-media-results">
+    <div className="home-media-preview">
+      <GeneratedVideo url={videoUrl} onError={() => {
+        setVideoUrl(undefined)
+        setDetail('视频暂时无法播放，请刷新状态')
+      }} />
+    </div>
+  </div>
 
   return <p>
     <span role="status">{detail}</span>{' '}
@@ -117,7 +137,7 @@ export function HomeMediaAgentReply({ kind, task, error, onRetry }: {
               return (
                 <div className="home-media-preview" key={key}>
                   {kind === 'image' ? <Image src={result} alt="生成的图片" />
-                    : <video src={result} controls playsInline preload="metadata" aria-label="生成的视频" />}
+                    : <GeneratedVideo url={result} />}
                   <div className="home-media-result-actions">
                     <Button size="small" icon={<SaveOutlined />} disabled={isSaved || Boolean(saving && saving !== key)}
                       loading={saving === key} onClick={() => { void saveWork(String(task.taskId), index) }}>
@@ -133,7 +153,7 @@ export function HomeMediaAgentReply({ kind, task, error, onRetry }: {
           {saveError && <p role="alert">{saveError}</p>}
         </Image.PreviewGroup> : kind === 'video' && task.canRefreshUpstreamStatus
           ? <InterruptedVideoStatus key={String(task.taskId)} taskId={String(task.taskId)} />
-          : <p>{task.userMessage || task.errorMessage || (task.status === 'CANCELLED' ? '任务已取消' : '暂无可预览的结果')}</p>}
+          : <p>{apiErrorMessage(task.userMessage || task.errorMessage, task.status === 'CANCELLED' ? '任务已取消' : task.status === 'FAILED' ? '生成失败' : '暂无可预览的结果')}</p>}
   </article>
 }
 

@@ -1,3 +1,4 @@
+import { serviceCopy } from '@/utils/serviceCopy';
 export interface MutationFeedback {
   type: 'success' | 'info' | 'warning';
   message: string;
@@ -23,7 +24,7 @@ export function failureConfirmationFeedback(response: unknown): MutationFeedback
     return { type: 'info', message: '任务已成功，未改为失败', completed: false };
   if (result.terminal === true && result.taskStatus === 'CANCELLED')
     return { type: 'info', message: '任务已取消，请查看当前处理结果', completed: false };
-  const detail = typeof result.message === 'string' ? result.message.trim() : '';
+  const detail = typeof result.message === 'string' ? serviceCopy(result.message.trim()) : '';
   return {
     type: 'warning',
     message: detail ? `未确认失败：${detail}` : '未取得确认失败结果，请查看任务详情',

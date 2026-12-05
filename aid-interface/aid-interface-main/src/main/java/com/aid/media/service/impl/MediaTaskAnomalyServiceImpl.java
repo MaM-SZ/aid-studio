@@ -138,7 +138,7 @@ public class MediaTaskAnomalyServiceImpl implements MediaTaskAnomalyAdminService
             } else {
                 if (a == null) {
                     if (!Boolean.TRUE.equals(currentConfig().getEnabled())) {
-                        throw new ServiceException("上游状态无法确认；请先启用异常治理后重新复查");
+                        throw new ServiceException("任务状态暂未确认，请启用异常治理后重新复查");
                     }
                     anomalyRegistry.recordQueryFailure(currentTask, result.getMessage(), null);
                     a = findByTaskId(taskId);

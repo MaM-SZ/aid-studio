@@ -139,7 +139,7 @@ public class AdminMediaModelTest {
             return ConfigTestResult.fail("模型配置或报价已变化，请重新获取报价");
         }
         String runId = UUID.randomUUID().toString();
-        ConfigTestResult pending = result(plan, "running", "正在请求上游生成");
+        ConfigTestResult pending = result(plan, "running", "正在提交生成测试");
         pending.setTestRunId(runId);
         Run run = new Run(operator, modelId, pending);
         synchronized (runs) {
@@ -257,7 +257,7 @@ public class AdminMediaModelTest {
             ProviderSubmitResult submitted = plan.submit().get();
             if (submitted == null || submitted.getConfirmedFailureCode() != null || submitted.isCapacityRejected()) {
                 return failure(plan, submitted == null || blank(submitted.getSubmissionErrorMessage())
-                        ? "上游未接受生成请求，请检查模型配置和额度" : testMessage(plan, submitted.getSubmissionErrorMessage()));
+                        ? "生成请求未被受理，请检查模型配置和额度" : testMessage(plan, submitted.getSubmissionErrorMessage()));
             }
             var direct = new ArrayList<String>();
             direct.add(submitted.getOssUrl());
@@ -268,7 +268,7 @@ public class AdminMediaModelTest {
             String url = preview(direct);
             if (url != null) return complete(plan, url);
             if (blank(submitted.getProviderTaskId())) return failure(plan, blank(submitted.getSubmissionErrorMessage())
-                    ? "上游未返回可预览结果或任务" : testMessage(plan, submitted.getSubmissionErrorMessage()));
+                    ? "未收到可预览结果或任务编号" : testMessage(plan, submitted.getSubmissionErrorMessage()));
             long end = deadline(Duration.ofMinutes(5));
             while (!expired(end) && !Thread.currentThread().isInterrupted()) {
                 TimeUnit.SECONDS.sleep(5);
@@ -276,7 +276,7 @@ public class AdminMediaModelTest {
                 if (response == null || Boolean.FALSE.equals(response.getQuerySuccessful())) continue;
                 if ("FAILED".equals(response.getStatus()) && !Boolean.FALSE.equals(response.getTerminalConfirmed())) {
                     return failure(plan, blank(response.getRawErrorMessage())
-                            ? "上游任务生成失败，请检查供应商任务记录" : testMessage(plan, response.getRawErrorMessage()));
+                            ? "测试生成失败，请检查供应商任务记录" : testMessage(plan, response.getRawErrorMessage()));
                 }
                 if ("SUCCEEDED".equals(response.getStatus())) {
                     var results = new ArrayList<String>();
@@ -287,12 +287,12 @@ public class AdminMediaModelTest {
                     if (url != null) return complete(plan, url);
                 }
             }
-            return failure(plan, "测试等待超时，上游任务可能仍在运行");
+            return failure(plan, "测试等待超时，任务可能仍在运行");
         } catch (InterruptedException cancelled) {
             Thread.currentThread().interrupt();
             return failure(plan, "测试已中断");
         } catch (RuntimeException upstream) {
-            return failure(plan, "上游请求失败，请检查模型连接或查看请求日志");
+            return failure(plan, "测试请求失败，请检查模型连接或查看请求日志");
         }
     }
 
@@ -384,7 +384,7 @@ public class AdminMediaModelTest {
 
     private static String testMessage(Plan plan, String message) {
         String safe = message.replace(plan.config().getApiKey(), "[凭据已隐藏]");
-        return com.aid.media.provider.ProviderErrorSanitizer.safeMessage(safe, "上游测试失败");
+        return com.aid.media.provider.ProviderErrorSanitizer.safeMessage(safe, "模型测试失败");
     }
 
     private static boolean blank(String value) { return value == null || value.isBlank(); }

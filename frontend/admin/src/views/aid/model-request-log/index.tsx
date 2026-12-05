@@ -16,7 +16,7 @@ const types = [
   { value: 'music', label: '音乐' }, { value: 'asr', label: '语音识别' },
 ];
 const operations: Record<string, string> = {
-  submit: '提交', query: '查询上游任务', chatSync: '同步对话', streamChat: '流式对话',
+  submit: '提交', query: '查询服务商任务', chatSync: '同步对话', streamChat: '流式对话',
 };
 const statuses: Record<string, { text: string; color?: string }> = {
   RESPONDED: { text: '已响应', color: 'processing' },

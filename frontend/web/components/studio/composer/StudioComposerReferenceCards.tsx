@@ -133,7 +133,7 @@ export function StudioComposerReferenceCards({
   if (!cards.length) return null
 
   return (
-    <div className="studio-composer-reference-cards studio-canvas-popover-scroll" aria-label="上游引用内容">
+    <div className="studio-composer-reference-cards studio-canvas-popover-scroll" aria-label="来源节点的引用内容">
       {cards.map(({ ref, mediaKind, title, summary, index }) => (
         <StudioComposerReferenceCard
           key={ref.id}

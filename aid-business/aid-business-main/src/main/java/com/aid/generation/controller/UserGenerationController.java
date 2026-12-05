@@ -166,7 +166,7 @@ public class UserGenerationController {
 
     @PostMapping("/task/refresh-video-status")
     @RateLimiter(time = 30, count = 12, limitType = LimitType.IP)
-    @Operation(summary = "刷新本人独立视频任务的上游状态", description = "仅复查本地查询中断的原上游任务。")
+    @Operation(summary = "刷新本人独立视频任务", description = "复查原视频任务，生成完成时返回成片播放地址。")
     public AjaxResult refreshVideoStatus(@Valid @RequestBody GenerationRequests.TaskStatusQuery request) {
         return AjaxResult.success(mediaGenerationService.refreshStandaloneVideoStatus(
                 request.getTaskId(), SecurityUtils.getUserId()));
