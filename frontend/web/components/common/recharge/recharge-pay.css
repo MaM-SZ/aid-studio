@@ -23,7 +23,10 @@
 
 .recharge-pay-modal__pay-row { display: grid; gap: 7px; }
 .recharge-pay-modal__pay-label { color: var(--recharge-text); font-size: 13px; font-weight: 600; }
-.recharge-pay-modal__methods { display: flex; gap: 8px; }
+.recharge-pay-modal__methods { display: flex; flex-wrap: wrap; gap: 8px; }
+.recharge-pay-modal__methods .recharge-pay-method { flex-basis: 82px; }
+.recharge-pay-modal__hosted { display: grid; gap: 8px; justify-items: center; padding: 12px 0; }
+.recharge-pay-modal__hosted .recharge-pay-method { padding-inline: 18px; text-decoration: none; }
 
 .recharge-pay-method {
   display: inline-flex;

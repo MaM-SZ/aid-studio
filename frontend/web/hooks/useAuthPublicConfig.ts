@@ -160,6 +160,7 @@ export function useAuthPublicConfig() {
 
   const alipayEnabled = config?.payment?.alipayEnabled === true
   const wxpayEnabled = config?.payment?.wxpayEnabled === true
+  const waffoEnabled = config?.payment?.waffoEnabled === true
 
   const wechatNotifyRules = Array.isArray(config?.wechatNotify?.rules)
     ? config!.wechatNotify!.rules
@@ -204,10 +205,12 @@ export function useAuthPublicConfig() {
       typeof voicePreviewChars === 'number' && voicePreviewChars > 0 ? voicePreviewChars : 15,
     alipayEnabled,
     wxpayEnabled,
-    anyPaymentEnabled: alipayEnabled || wxpayEnabled,
-    defaultPayType: (alipayEnabled ? 'alipay' : wxpayEnabled ? 'wxpay' : null) as
+    waffoEnabled,
+    anyPaymentEnabled: alipayEnabled || wxpayEnabled || waffoEnabled,
+    defaultPayType: (alipayEnabled ? 'alipay' : wxpayEnabled ? 'wxpay' : waffoEnabled ? 'waffo' : null) as
       | 'alipay'
       | 'wxpay'
+      | 'waffo'
       | null,
     loadPublicConfig,
     getSendCodeIntervalSeconds: (channel: CodeChannel) => {

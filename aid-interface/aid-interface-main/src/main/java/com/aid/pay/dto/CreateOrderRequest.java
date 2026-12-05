@@ -22,7 +22,7 @@ public class CreateOrderRequest implements Serializable {
     private Long packageId;
 
     /**
-     * 支付方式(alipay/wxpay)
+     * 支付方式(alipay/wxpay/waffo)
      */
     @NotNull(message = "支付方式不能为空")
     private String payType;

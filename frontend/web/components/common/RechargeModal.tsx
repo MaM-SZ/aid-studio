@@ -27,6 +27,7 @@ import {
 isPendingOrderConflictError,
 nextFrame,
 payFlagsFromConfig,
+paymentCheckoutUrl,
 resolvePendingOrderNoForModal,
 useStateRef,
 type PayChannel,
@@ -49,7 +50,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
   const router = useRouter()
   const token = useUserStore((s) => s.token)
   const user = useUserStore((s) => s.user)
-  const { alipayEnabled, wxpayEnabled, anyPaymentEnabled, defaultPayType } =
+  const { alipayEnabled, wxpayEnabled, waffoEnabled, anyPaymentEnabled, defaultPayType } =
     useAuthPublicConfig()
   const [configurationLoading, setConfigurationLoading] = useState(false)
   const [configurationError, setConfigurationError] = useState('')
@@ -76,10 +77,11 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
   const payFlagsRef = useRef<PayFlags>({
     alipayEnabled,
     wxpayEnabled,
+    waffoEnabled,
     anyPaymentEnabled,
     defaultPayType
   })
-  payFlagsRef.current = { alipayEnabled, wxpayEnabled, anyPaymentEnabled, defaultPayType }
+  payFlagsRef.current = { alipayEnabled, wxpayEnabled, waffoEnabled, anyPaymentEnabled, defaultPayType }
 
   const [packages, packagesRef, setPackages] = useStateRef<RechargePackageItem[]>([])
   const [selectedPackageId, selectedPackageIdRef, setSelectedPackageId] = useStateRef<
@@ -92,6 +94,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
   const [buyingPackageId, buyingPackageIdRef, setBuyingPackageId] = useStateRef<number | null>(null)
 
   const [qrImageSrc, setQrImageSrc] = useState('')
+  const [checkoutUrl, setCheckoutUrl] = useState('')
   const [, currentOrderNoRef, setCurrentOrderNo] = useStateRef('')
   const [currentAmount, setCurrentAmount] = useState<number | null>(null)
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -169,6 +172,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
   function resolveActivePayType(flags: PayFlags): PayChannel | null {
     if (payTypeRef.current === 'alipay' && flags.alipayEnabled) return 'alipay'
     if (payTypeRef.current === 'wxpay' && flags.wxpayEnabled) return 'wxpay'
+    if (payTypeRef.current === 'waffo' && flags.waffoEnabled) return 'waffo'
     return flags.defaultPayType
   }
 
@@ -221,6 +225,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
     setShowRefreshQrButton(false)
     qrSeqRef.current++
     setQrImageSrc('')
+    setCheckoutUrl('')
     setCurrentOrderNo('')
     setCurrentAmount(null)
     setRepayOrderRow(null)
@@ -278,7 +283,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
     }, 2500)
   }
 
-  async function applyQrAndStartPolling(res: RechargeOrderCreateData, seq: number) {
+  async function applyPaymentAndStartPolling(res: RechargeOrderCreateData, seq: number) {
     if (seq !== qrSeqRef.current) return
     setCurrentOrderNo(res.orderNo || '')
     setCurrentAmount(
@@ -287,8 +292,10 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
         getSelectedPackageLatest()?.payPrice ??
         null
     )
-    setQrImageSrc(res.qrCode ? await payQrToImageSrc(res.qrCode) : '')
+    const qrImage = res.qrCode ? await payQrToImageSrc(res.qrCode) : ''
     if (seq !== qrSeqRef.current) return
+    setQrImageSrc(qrImage)
+    setCheckoutUrl(paymentCheckoutUrl(res.checkoutUrl))
     scheduleQrExpiry(res.pendingRemainSeconds)
     startPolling()
   }
@@ -311,30 +318,33 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
       })
       if (seq !== qrSeqRef.current) return
 
-      if (res.orderNo && res.qrCode) {
-        await applyQrAndStartPolling(res, seq)
+      if (res.orderNo && (res.qrCode || paymentCheckoutUrl(res.checkoutUrl))) {
+        await applyPaymentAndStartPolling(res, seq)
         return
       }
 
       if (res.pendingOrderNo) {
         const r2 = await rechargeOrderRepay(res.pendingOrderNo)
         if (seq !== qrSeqRef.current) return
-        if (r2.orderNo && r2.qrCode) {
-          await applyQrAndStartPolling(r2, seq)
+        if (r2.orderNo && (r2.qrCode || paymentCheckoutUrl(r2.checkoutUrl))) {
+          await applyPaymentAndStartPolling(r2, seq)
           setShowOrders(false)
           return
         }
       }
 
-      message.warning('未获取到支付二维码，请稍后重试')
+      message.warning('未获取到支付信息，请稍后重试')
       setQrImageSrc('')
+      setCheckoutUrl('')
     } catch (e: any) {
       if (seq === qrSeqRef.current) {
         if (await tryHandlePendingOrderConflict(e)) {
           setQrImageSrc('')
+          setCheckoutUrl('')
         } else {
           message.error(e?.msg ?? e?.message ?? '创建订单失败')
           setQrImageSrc('')
+          setCheckoutUrl('')
         }
       }
     } finally {
@@ -424,20 +434,20 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
         payType: channel
       })
 
-      const hasNewQr = !!(res.orderNo && res.qrCode)
-      if (res.pendingOrderNo && !hasNewQr) {
+      const hasPayment = !!(res.orderNo && (res.qrCode || paymentCheckoutUrl(res.checkoutUrl)))
+      if (res.pendingOrderNo && !hasPayment) {
         setShowPayModal(false)
         openPendingOrderModal(res.pendingOrderNo)
         return
       }
 
-      if (hasNewQr) {
+      if (hasPayment) {
         setShowPayModal(true)
         await nextFrame()
         const seq = ++qrSeqRef.current
         setCreatingOrder(true)
         try {
-          await applyQrAndStartPolling(res, seq)
+          await applyPaymentAndStartPolling(res, seq)
         } finally {
           setCreatingOrder(false)
         }
@@ -463,19 +473,19 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
     try {
       const res = await rechargeOrderRepay(currentOrderNoRef.current)
       if (seq !== qrSeqRef.current) return
-      if (res.orderNo && res.qrCode) {
-        await applyQrAndStartPolling(res, seq)
+      if (res.orderNo && (res.qrCode || paymentCheckoutUrl(res.checkoutUrl))) {
+        await applyPaymentAndStartPolling(res, seq)
         return
       }
       if (res.pendingOrderNo) {
         const r2 = await rechargeOrderRepay(res.pendingOrderNo)
         if (seq !== qrSeqRef.current) return
-        if (r2.orderNo && r2.qrCode) {
-          await applyQrAndStartPolling(r2, seq)
+        if (r2.orderNo && (r2.qrCode || paymentCheckoutUrl(r2.checkoutUrl))) {
+          await applyPaymentAndStartPolling(r2, seq)
           return
         }
       }
-      message.warning('未获取到支付二维码，请稍后重试')
+      message.warning('未获取到支付信息，请稍后重试')
     } catch (e: any) {
       if (seq === qrSeqRef.current) {
         message.error(e?.msg ?? e?.message ?? '刷新二维码失败')
@@ -538,6 +548,9 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
 
     setRepayingOrderNo(row.orderNo)
     setRepayOrderRow(row)
+    if (row.payChannel === 'waffo' || row.payChannel === 'wxpay' || row.payChannel === 'alipay') {
+      setPayType(row.payChannel)
+    }
     setShowOrders(false)
     setShowPayModal(true)
     await nextFrame()
@@ -546,21 +559,21 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
     try {
       const res = await rechargeOrderRepay(row.orderNo)
       if (seq !== qrSeqRef.current) return
-      if (res.orderNo && res.qrCode) {
-        await applyQrAndStartPolling(res, seq)
-        message.success('已获取支付二维码')
+      if (res.orderNo && (res.qrCode || paymentCheckoutUrl(res.checkoutUrl))) {
+        await applyPaymentAndStartPolling(res, seq)
+        message.success('已获取支付信息')
         return
       }
       if (res.pendingOrderNo) {
         const r2 = await rechargeOrderRepay(res.pendingOrderNo)
         if (seq !== qrSeqRef.current) return
-        if (r2.orderNo && r2.qrCode) {
-          await applyQrAndStartPolling(r2, seq)
-          message.success('已获取支付二维码')
+        if (r2.orderNo && (r2.qrCode || paymentCheckoutUrl(r2.checkoutUrl))) {
+          await applyPaymentAndStartPolling(r2, seq)
+          message.success('已获取支付信息')
           return
         }
       }
-      message.warning('未获取到支付二维码，请稍后重试')
+      message.warning('未获取到支付信息，请稍后重试')
       handlePayModalClose()
     } catch (e: any) {
       if (seq === qrSeqRef.current) {
@@ -614,6 +627,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
       setRepayOrderRow(null)
       qrSeqRef.current++
       setQrImageSrc('')
+      setCheckoutUrl('')
       setCurrentOrderNo('')
       setCurrentAmount(null)
       setShowPayModal(false)
@@ -775,6 +789,9 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
         onPayTypeChange={setPayType}
         alipayEnabled={alipayEnabled}
         wxpayEnabled={wxpayEnabled}
+        waffoEnabled={waffoEnabled}
+        checkoutUrl={checkoutUrl}
+        channelLocked={!!repayOrderRow}
         anyPaymentEnabled={anyPaymentEnabled}
         amountText={payModalAmountText}
         creditsDisplay={payModalCreditsDisplay}

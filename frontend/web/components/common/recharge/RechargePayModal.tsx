@@ -6,6 +6,7 @@ import { assetUrl } from '~/utils/assetUrl'
 /** 扫码弹窗：微信（资源文件名为 wx-icon.svg，与稿 we-icon 对应） */
 import iconWxPay from '~/assets/img/icon/wx-icon.svg'
 import iconZfg from '~/assets/img/icon/zfg-icon.svg'
+import type { PayChannel } from './rechargeModalSupport'
 import { RechargeAmount, RechargeTitle, rechargeModalClasses } from './RechargePresentation'
 
 /** 第二步扫码支付弹窗蒙层毛玻璃（第一步充值中心不加） */
@@ -17,10 +18,13 @@ const rechargePayModalMaskStyle: CSSProperties = {
 
 export interface RechargePayModalProps {
   open: boolean
-  payType: 'wxpay' | 'alipay'
-  onPayTypeChange: (payType: 'wxpay' | 'alipay') => void
+  payType: PayChannel
+  onPayTypeChange: (payType: PayChannel) => void
   alipayEnabled: boolean
   wxpayEnabled: boolean
+  waffoEnabled: boolean
+  checkoutUrl: string
+  channelLocked: boolean
   anyPaymentEnabled: boolean
   /** 支付金额文案（下单后以订单为准） */
   amountText: string
@@ -40,6 +44,9 @@ export function RechargePayModal({
   onPayTypeChange,
   alipayEnabled,
   wxpayEnabled,
+  waffoEnabled,
+  checkoutUrl,
+  channelLocked,
   anyPaymentEnabled,
   amountText,
   creditsDisplay,
@@ -79,6 +86,7 @@ export function RechargePayModal({
                 <button
                   type="button"
                   className="recharge-pay-method"
+                  disabled={channelLocked}
                   aria-pressed={payType === 'alipay'}
                   onClick={() => onPayTypeChange('alipay')}
                 >
@@ -96,6 +104,7 @@ export function RechargePayModal({
                 <button
                   type="button"
                   className="recharge-pay-method"
+                  disabled={channelLocked}
                   aria-pressed={payType === 'wxpay'}
                   onClick={() => onPayTypeChange('wxpay')}
                 >
@@ -109,45 +118,66 @@ export function RechargePayModal({
                   微信支付
                 </button>
               )}
+              {waffoEnabled && (
+                <button type="button" className="recharge-pay-method" disabled={channelLocked}
+                  aria-pressed={payType === 'waffo'} onClick={() => onPayTypeChange('waffo')}>
+                  Waffo
+                </button>
+              )}
             </div>
           ) : (
             <p className="recharge-pay-modal__pay-unavailable">暂无可用支付方式，请稍后再试</p>
           )}
         </div>
 
-        {anyPaymentEnabled && (
-          <p className="recharge-pay-modal__lead-hint">
-            {payType === 'wxpay' ? '请使用微信扫码支付' : '请使用支付宝扫码支付'}
-          </p>
-        )}
-
-        <div
-          className={`recharge-modal__qr-wrap recharge-modal__qr-wrap--pay${showRefreshQrButton ? ' recharge-modal__qr-wrap--expired' : ''}`}
-        >
-          {qrImageSrc && !creatingOrder ? (
-            <>
-              <img src={qrImageSrc} alt="支付二维码" className="recharge-modal__qr" />
-              <div className="recharge-modal__scan-line" aria-hidden="true" />
-              {showRefreshQrButton && (
-                <button
-                  type="button"
-                  className="recharge-pay-qr-refresh-overlay"
-                  disabled={creatingOrder}
-                  aria-busy={creatingOrder}
-                  onClick={onRefreshQr}
-                >
-                  <span className="recharge-pay-qr-refresh-overlay__text">
-                    {creatingOrder ? '刷新中…' : '刷新二维码'}
-                  </span>
-                </button>
-              )}
-            </>
-          ) : (
-            <div className="recharge-modal__qr-empty">
-              {creatingOrder ? '正在生成支付二维码…' : '请稍候'}
-            </div>
+        {payType === 'waffo' ? (
+          <div className="recharge-pay-modal__hosted" aria-live="polite">
+            {creatingOrder ? '正在获取支付链接…' : showRefreshQrButton ? (
+              <button type="button" className="recharge-pay-method" onClick={onRefreshQr}>重新获取支付链接</button>
+            ) : checkoutUrl ? (
+              <>
+                <a className="recharge-pay-method" href={checkoutUrl} target="_blank" rel="noopener noreferrer">
+                  前往 Waffo 支付
+                </a>
+                <p className="recharge-pay-modal__lead-hint">支付完成后，返回此页查看到账状态。</p>
+              </>
+            ) : '暂无支付链接'}
+          </div>
+        ) : <>
+          {anyPaymentEnabled && (
+            <p className="recharge-pay-modal__lead-hint">
+              {payType === 'wxpay' ? '请使用微信扫码支付' : '请使用支付宝扫码支付'}
+            </p>
           )}
-        </div>
+
+          <div
+            className={`recharge-modal__qr-wrap recharge-modal__qr-wrap--pay${showRefreshQrButton ? ' recharge-modal__qr-wrap--expired' : ''}`}
+          >
+            {qrImageSrc && !creatingOrder ? (
+              <>
+                <img src={qrImageSrc} alt="支付二维码" className="recharge-modal__qr" />
+                <div className="recharge-modal__scan-line" aria-hidden="true" />
+                {showRefreshQrButton && (
+                  <button
+                    type="button"
+                    className="recharge-pay-qr-refresh-overlay"
+                    disabled={creatingOrder}
+                    aria-busy={creatingOrder}
+                    onClick={onRefreshQr}
+                  >
+                    <span className="recharge-pay-qr-refresh-overlay__text">
+                      {creatingOrder ? '刷新中…' : '刷新二维码'}
+                    </span>
+                  </button>
+                )}
+              </>
+            ) : (
+              <div className="recharge-modal__qr-empty">
+                {creatingOrder ? '正在生成支付二维码…' : '请稍候'}
+              </div>
+            )}
+          </div>
+        </>}
 
         <p className="recharge-pay-modal__disclaimer">充值包服务属于虚拟商品，不支持无理由退款</p>
       </div>

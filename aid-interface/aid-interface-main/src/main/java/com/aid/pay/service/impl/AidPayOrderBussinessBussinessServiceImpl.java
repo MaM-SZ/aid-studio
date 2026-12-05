@@ -45,6 +45,7 @@ import com.aid.pay.vo.CreateOrderVO;
 import com.aid.pay.vo.PayOrderListVO;
 import com.aid.pay.vo.PayOrderVO;
 import com.aid.pay.vo.RechargePackageVO;
+import com.aid.pay.waffo.WaffoPancake;
 import com.aid.common.aid.alipay.core.AlipayTemplateFactory;
 import com.aid.common.aid.alipay.entity.AlipayTradeResult;
 import com.aid.common.aid.alipay.entity.AlipayRefundResult;
@@ -79,6 +80,9 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
 
     @Autowired
     private WxpayTemplateFactory wxpayTemplateFactory;
+
+    @Autowired
+    private WaffoPancake waffoPancake;
 
     @Autowired
     private IAidUserProfileService userProfileService;
@@ -174,7 +178,9 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
     @Override
     public CreateOrderVO createOrder(CreateOrderRequest request, Long userId, String clientIp) {
 
-        if (!PayConstants.CHANNEL_ALIPAY.equals(request.getPayType())
+        boolean waffo = PayConstants.CHANNEL_WAFFO.equals(request.getPayType());
+        if (waffo) waffoPancake.verifyStoreProduct();
+        if (!waffo && !PayConstants.CHANNEL_ALIPAY.equals(request.getPayType())
                 && !PayConstants.CHANNEL_WXPAY.equals(request.getPayType())) {
             log.error("暂不支持的支付方式: payType={}", request.getPayType());
             throw new ServiceException("暂不支持该支付方式");
@@ -189,6 +195,11 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
         if (!"0".equals(pkg.getStatus())) {
             log.error("套餐已下架: packageId={}", request.getPackageId());
             throw new ServiceException("套餐已下架");
+        }
+
+        if (waffo && (pkg.getPayPrice() == null || pkg.getPayPrice().compareTo(java.math.BigDecimal.ONE) < 0
+                || pkg.getPayPrice().compareTo(java.math.BigDecimal.valueOf(300000)) > 0)) {
+            throw new ServiceException("该套餐金额超出 Waffo 支付范围");
         }
 
         // 用户级下单锁：并发双击/多端同时下单时串行处理，避免产生多笔待支付订单
@@ -246,6 +257,8 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
             String orderNo = order.getOrderNo();
             log.info("订单创建成功: orderNo={}, userId={}, packageId={}, payPrice={}",
                     orderNo, userId, pkg.getId(), pkg.getPayPrice());
+
+            if (waffo) return createWaffoCheckout(order);
 
             String qrCode;
             if (PayConstants.CHANNEL_ALIPAY.equals(request.getPayType())) {
@@ -313,8 +326,10 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
             throw new ServiceException("订单已超时");
         }
 
-        String qrCode;
         String payChannel = order.getPayChannel();
+        if (PayConstants.CHANNEL_WAFFO.equals(payChannel)) return createWaffoCheckout(order);
+
+        String qrCode;
 
         if (PayConstants.CHANNEL_ALIPAY.equals(payChannel)) {
             qrCode = alipayTemplateFactory.precreatePay(orderNo, order.getPayPrice(), order.getProductName());
@@ -331,6 +346,52 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
                 .orderNo(orderNo)
                 .qrCode(qrCode)
                 .build();
+    }
+
+    private CreateOrderVO createWaffoCheckout(AidPayOrder order) {
+        String checkoutUrl = waffoPancake.checkout(order.getOrderNo(), order.getPayPrice(),
+                PayConstants.ORDER_EXPIRE_MINUTES * 60);
+        return CreateOrderVO.builder().orderNo(order.getOrderNo()).checkoutUrl(checkoutUrl)
+                .pendingPayPrice(order.getPayPrice())
+                .pendingRemainSeconds(Math.max(0L, (order.getExpireTime().getTime() - System.currentTimeMillis()) / 1000))
+                .build();
+    }
+
+    @Override
+    public boolean handleWaffoPayment(WaffoPancake.Payment payment) {
+        RLock lock = redissonClient.getLock(PayConstants.LOCK_PAY_NOTIFY + payment.orderNo());
+        try {
+            if (!lock.tryLock(PayConstants.LOCK_WAIT_TIME, PayConstants.LOCK_LEASE_TIME, TimeUnit.SECONDS)) return false;
+            return settleWaffoPayment(getOrderByOrderNo(payment.orderNo()), payment);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            if (lock.isHeldByCurrentThread()) lock.unlock();
+        }
+    }
+
+    private boolean settleWaffoPayment(AidPayOrder order, WaffoPancake.Payment payment) {
+        if (order == null || !PayConstants.CHANNEL_WAFFO.equals(order.getPayChannel())
+                || !payment.orderNo().equals(order.getOrderNo()) || order.getPayPrice() == null
+                || payment.amount().compareTo(order.getPayPrice()) != 0) {
+            log.warn("Waffo 支付与本地订单不匹配 orderNo={}", payment.orderNo());
+            return false;
+        }
+        if (PayConstants.STATUS_PAID.equals(order.getPayStatus()) || PayConstants.STATUS_REFUNDED.equals(order.getPayStatus())) {
+            return payment.paymentId().equals(order.getTradeNo());
+        }
+        if (!PayConstants.STATUS_PENDING.equals(order.getPayStatus()) && !PayConstants.STATUS_CLOSED.equals(order.getPayStatus())) {
+            return false;
+        }
+        if (order.getCredits() == null || order.getCredits().signum() <= 0) return false;
+        // 账户服务以本地单号保证入账幂等。状态更新失败时留待回调重试或主动查单补齐。
+        if (!checkRechargeLogExists(order.getOrderNo())) addBalanceToUser(order);
+        inviteRebateService.grantRechargeRebate(order);
+        updateOrderStatusToPaid(order, payment.paymentId(), DateUtils.getNowDate());
+        AidPayOrder latest = getOrderByOrderNo(order.getOrderNo());
+        return latest != null && PayConstants.STATUS_PAID.equals(latest.getPayStatus())
+                && payment.paymentId().equals(latest.getTradeNo());
     }
 
     /**
@@ -360,9 +421,10 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
 
         LambdaUpdateWrapper<AidPayOrder> updateWrapper = new LambdaUpdateWrapper<>();
         updateWrapper.eq(AidPayOrder::getId, order.getId())
+                .eq(AidPayOrder::getPayStatus, PayConstants.STATUS_PENDING)
                 .set(AidPayOrder::getPayStatus, PayConstants.STATUS_CLOSED)
                 .set(AidPayOrder::getUpdateTime, DateUtils.getNowDate());
-        update(updateWrapper);
+        if (!update(updateWrapper)) throw new ServiceException("订单状态已变化，请刷新后重试");
 
         String payChannel = order.getPayChannel();
         try {
@@ -797,10 +859,11 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
 
         LambdaUpdateWrapper<AidPayOrder> updateWrapper = new LambdaUpdateWrapper<>();
         updateWrapper.eq(AidPayOrder::getId, order.getId())
+                .eq(AidPayOrder::getPayStatus, PayConstants.STATUS_PENDING)
                 .set(AidPayOrder::getPayStatus, PayConstants.STATUS_CLOSED)
                 .set(AidPayOrder::getRemark, "用户切换订单，主动关闭")
                 .set(AidPayOrder::getUpdateTime, DateUtils.getNowDate());
-        update(updateWrapper);
+        if (!update(updateWrapper)) return;
 
         // 渠道关单是网络调用，交给专属线程池异步执行，不阻塞下单主流程
         String payChannel = order.getPayChannel();
@@ -899,6 +962,14 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
                 return doSyncAlipayOrder(order);
             } else if (PayConstants.CHANNEL_WXPAY.equals(payChannel)) {
                 return doSyncWxpayOrder(order);
+            } else if (PayConstants.CHANNEL_WAFFO.equals(payChannel)) {
+                var payment = waffoPancake.queryPayment(orderNo);
+                if (payment.isPresent()) {
+                    return settleWaffoPayment(order, payment.get()) ? AjaxResult.success("订单已支付")
+                            : AjaxResult.error("Waffo 支付与订单信息不一致");
+                }
+                if (PayConstants.STATUS_PENDING.equals(order.getPayStatus()) && isOrderExpired(order)) closeExpiredOrder(order);
+                return AjaxResult.success("已查询 Waffo 订单");
             } else {
                 return AjaxResult.error("不支持的支付渠道: " + payChannel);
             }
@@ -927,6 +998,9 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
         AidPayOrder order = getOrderByOrderNo(orderNo);
         if (Objects.isNull(order)) {
             return AjaxResult.error("订单不存在");
+        }
+        if (PayConstants.CHANNEL_WAFFO.equals(order.getPayChannel())) {
+            return AjaxResult.error("Waffo 订单请在 Waffo 后台处理退款，并核对本站积分");
         }
         if (PayConstants.STATUS_REFUNDED.equals(order.getPayStatus())) {
             return AjaxResult.error("订单已退款，请勿重复操作");

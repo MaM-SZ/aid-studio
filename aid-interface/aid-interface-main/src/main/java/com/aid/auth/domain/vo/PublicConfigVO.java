@@ -183,6 +183,8 @@ public class PublicConfigVO
 
         /** 微信支付是否可用 */
         private boolean wxpayEnabled;
+
+        private boolean waffoEnabled;
     }
 
     /**

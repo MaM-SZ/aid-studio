@@ -158,8 +158,8 @@ function PayorderList({ scope, onClearScope }: { scope?: RechargeFilter; onClear
         icon: <RollbackOutlined />,
         danger: true,
         perm: 'aid:payorder:refund',
-        // 仅已支付订单可退款
-        visible: (row) => row.payStatus === 'paid',
+        // Waffo 退款从服务商后台处理。
+        visible: (row) => row.payStatus === 'paid' && row.payChannel !== 'waffo',
         onClick: (row, { refresh }) => {
           refundForm.resetFields();
           setRefundCtx({ row, refresh });

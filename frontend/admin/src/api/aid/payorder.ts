@@ -1,7 +1,7 @@
 import { request } from '@/utils/request'
 import { invalidateSharedReads, sharedReadRequest } from '@/utils/sharedReadRequest'
 
-export type RechargeChannel = 'alipay' | 'wxpay' | 'other'
+export type RechargeChannel = 'alipay' | 'wxpay' | 'waffo' | 'other'
 
 export interface RechargeFilter {
   startDate: string
@@ -29,6 +29,7 @@ export const rechargeChannelLabels = {
   all: '全部渠道',
   alipay: '支付宝',
   wxpay: '微信支付',
+  waffo: 'Waffo',
   other: '其他渠道'
 } satisfies Record<RechargeFilter['channel'], string>
 

@@ -289,3 +289,13 @@ xss:
   # 匹配链接
   urlPatterns: /system/*,/monitor/*,/tool/*
 
+
+waffo:
+  enabled: ${WAFFO_ENABLED:false}
+  mode: ${WAFFO_MODE:}
+  store-id: ${WAFFO_STORE_ID:STO_5cUeUQpnJ0LHsc8LmUrgpJ}
+  merchant-id: ${WAFFO_MERCHANT_ID:}
+  product-id: ${WAFFO_PRODUCT_ID:}
+  private-key: ${WAFFO_PRIVATE_KEY:}
+  webhook-public-key: ${WAFFO_WEBHOOK_PUBLIC_KEY:}
+  success-url: ${WAFFO_SUCCESS_URL:}

@@ -27,6 +27,9 @@ public class CreateOrderVO implements Serializable {
      */
     private String qrCode;
 
+    /** 托管收银台的 HTTPS 地址。 */
+    private String checkoutUrl;
+
 
     /**
      * 待支付订单号（hasPendingOrder为true时有值）

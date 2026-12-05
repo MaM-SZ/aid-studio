@@ -40,9 +40,9 @@ public class RechargeStatsService {
     private static final int MAX_DAYS = 366;
     private static final String ALL = "all";
     private static final String OTHER = "other";
-    private static final List<String> KNOWN_CHANNELS = List.of(PayConstants.CHANNEL_ALIPAY, PayConstants.CHANNEL_WXPAY);
+    private static final List<String> KNOWN_CHANNELS = List.of(PayConstants.CHANNEL_ALIPAY, PayConstants.CHANNEL_WXPAY, PayConstants.CHANNEL_WAFFO);
     private static final Set<String> FILTER_CHANNELS = Set.of(ALL, OTHER,
-            PayConstants.CHANNEL_ALIPAY, PayConstants.CHANNEL_WXPAY);
+            PayConstants.CHANNEL_ALIPAY, PayConstants.CHANNEL_WXPAY, PayConstants.CHANNEL_WAFFO);
     private static final String CHANNEL_GROUP = "CASE WHEN pay_channel IN ('"
             + String.join("', '", KNOWN_CHANNELS) + "') THEN LOWER(TRIM(pay_channel)) ELSE 'other' END";
     private static final BigDecimal ZERO_AMOUNT = new BigDecimal("0.00");

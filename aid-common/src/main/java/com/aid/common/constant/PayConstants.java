@@ -18,6 +18,7 @@ public class PayConstants {
      * 微信支付
      */
     public static final String CHANNEL_WXPAY = "wxpay";
+    public static final String CHANNEL_WAFFO = "waffo";
 
     /**
      * 微信支付交易状态-成功

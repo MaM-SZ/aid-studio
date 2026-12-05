@@ -3635,6 +3635,8 @@ INSERT INTO `sys_dict_data` VALUES (106, 5, '已退款', 'refunded', 'aid_pay_st
 INSERT INTO `sys_dict_data` VALUES (107, 6, '奖励发放', 'reward', 'change_type', NULL, 'success', 'N', '0', 'admin', '2026-07-10 12:22:52', '', NULL, '注册赠送/邀请返佣等营销奖励入账');
 INSERT INTO `sys_dict_data` VALUES (108, 10, '注册赠送', 'register_bonus', 'biz_type', NULL, 'primary', 'N', '0', 'admin', '2026-07-10 12:22:52', '', NULL, '注册送积分活动');
 INSERT INTO `sys_dict_data` VALUES (109, 11, '邀请返佣', 'invite_rebate', 'biz_type', NULL, 'warning', 'N', '0', 'admin', '2026-07-10 12:22:52', '', NULL, '邀请好友充值返佣');
+INSERT INTO `sys_dict_data` (dict_sort, dict_label, dict_value, dict_type, css_class, list_class, is_default, status, create_by, create_time, remark)
+VALUES (3, 'Waffo', 'waffo', 'aid_pay_channel', '', 'primary', 'N', '0', 'system', NOW(), 'Waffo Pancake');
 
 -- ----------------------------
 -- Table structure for sys_dict_type

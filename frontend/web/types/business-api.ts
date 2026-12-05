@@ -216,6 +216,7 @@ export interface AuthUploadPublicConfig {
 export interface AuthPaymentPublicConfig {
   alipayEnabled?: boolean
   wxpayEnabled?: boolean
+  waffoEnabled?: boolean
 }
 
 export interface AuthPublicConfigData {
@@ -410,12 +411,13 @@ export interface RechargePackageItem {
 /** /recharge/order/create */
 export interface RechargeOrderCreateRequest {
   packageId: number
-  payType: 'alipay' | 'wxpay'
+  payType: 'alipay' | 'wxpay' | 'waffo'
 }
 
 export interface RechargeOrderCreateData {
   orderNo: string | null
   qrCode: string | null
+  checkoutUrl?: string | null
   pendingOrderNo: string | null
   pendingPayPrice: number | null
   pendingProductName: string | null
@@ -440,6 +442,7 @@ export interface RechargeOrderRow {
   credits: number
   payPrice: number
   payStatus: string
+  payChannel?: string
   payTime?: string
   createTime?: string
   canRepay: boolean

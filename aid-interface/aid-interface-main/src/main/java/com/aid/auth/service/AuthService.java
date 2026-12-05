@@ -179,6 +179,9 @@ public class AuthService {
     @Resource
     private com.aid.common.aid.wxpay.config.WxpayConfigManager wxpayConfigManager;
 
+    @Resource
+    private com.aid.pay.waffo.WaffoPancake waffoPancake;
+
     /** 微信公众号模板消息推送配置，聚合到 publicConfig 返回给 C 端 */
     @Resource
     private IWechatNotifyConfigService wechatNotifyConfigService;
@@ -692,6 +695,7 @@ public class AuthService {
         return PublicConfigVO.PaymentChannels.builder()
                 .alipayEnabled(alipayEnabled)
                 .wxpayEnabled(wxpayEnabled)
+                .waffoEnabled(waffoPancake != null && waffoPancake.isEnabled())
                 .build();
     }
 

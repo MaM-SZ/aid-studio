@@ -7,6 +7,7 @@ import com.aid.aid.domain.AidPayOrder;
 import com.aid.pay.dto.CreateOrderRequest;
 import com.aid.pay.dto.PayOrderQueryRequest;
 import com.aid.pay.vo.CreateOrderVO;
+import com.aid.pay.waffo.WaffoPancake;
 import com.aid.pay.vo.PayOrderVO;
 import com.aid.pay.vo.RechargePackageVO;
 import com.aid.common.core.domain.AjaxResult;
@@ -60,6 +61,8 @@ public interface IAidPayOrderBussinessService
      * @return 处理结果(success/fail)
      */
     String handleAlipayNotify(Map<String, String> params);
+
+    boolean handleWaffoPayment(WaffoPancake.Payment payment);
 
     /**
      * 处理微信支付回调。

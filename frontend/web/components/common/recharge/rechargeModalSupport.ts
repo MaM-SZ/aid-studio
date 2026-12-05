@@ -4,11 +4,12 @@ import { useCallback,useRef,useState } from 'react'
 import type { AuthPublicConfigData } from '~/types/business-api'
 import { rechargeOrderList } from '~/utils/businessApi'
 
-export type PayChannel = 'alipay' | 'wxpay'
+export type PayChannel = 'alipay' | 'wxpay' | 'waffo'
 
 export interface PayFlags {
   alipayEnabled: boolean
   wxpayEnabled: boolean
+  waffoEnabled: boolean
   anyPaymentEnabled: boolean
   defaultPayType: PayChannel | null
 }
@@ -17,12 +18,25 @@ export interface PayFlags {
 export function payFlagsFromConfig(config: AuthPublicConfigData | null): PayFlags {
   const alipay = config?.payment?.alipayEnabled === true
   const wxpay = config?.payment?.wxpayEnabled === true
+  const waffo = config?.payment?.waffoEnabled === true
   return {
     alipayEnabled: alipay,
     wxpayEnabled: wxpay,
-    anyPaymentEnabled: alipay || wxpay,
-    defaultPayType: alipay ? 'alipay' : wxpay ? 'wxpay' : null
+    waffoEnabled: waffo,
+    anyPaymentEnabled: alipay || wxpay || waffo,
+    defaultPayType: alipay ? 'alipay' : wxpay ? 'wxpay' : waffo ? 'waffo' : null
   }
+}
+
+export function paymentCheckoutUrl(value?: string | null): string {
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    if (url.protocol === 'https:' && !url.username && !url.password && !url.port
+      && ['checkout.waffo.ai', 'pancake.waffo.ai'].includes(url.hostname)
+      && url.pathname.includes('/checkout/')) return url.href
+  } catch { /* Ignore malformed checkout URLs. */ }
+  return ''
 }
 
 /** state + 同步 ref 镜像：异步流程 / 定时器里读 ref 拿最新值 */
