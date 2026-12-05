@@ -6,6 +6,7 @@ import com.aid.common.aid.oss.util.MediaUrlResolver;
 import com.aid.common.exception.ServiceException;
 import com.aid.discovery.service.IDiscoveryMediaBusinessService;
 import com.aid.discovery.vo.DiscoveryPublicVO;
+import com.aid.project.service.PublicCaseBranding;
 import com.aid.seo.model.SeoModels.ContentCandidate;
 import com.aid.seo.model.SeoModels.PublicDocument;
 import com.aid.seo.service.PublicPageResolver;
@@ -24,17 +25,18 @@ public class DiscoverySeoContributor implements SeoPageContributor, PublicPageRe
     private final IAidDiscoveryMediaService mediaService;
     private final IDiscoveryMediaBusinessService discoveryService;
     private final MediaUrlResolver mediaUrlResolver;
+    private final PublicCaseBranding caseBranding;
 
     @Override
     public String sourceType() { return "DISCOVERY"; }
 
     @Override
     public List<ContentCandidate> listIndexablePages() {
-        // Anonymous discovery listings include administrator-published content only.
+        String curatorName = caseBranding.curatorName();
         return mediaService.list(new LambdaQueryWrapper<AidDiscoveryMedia>()
                 .select(AidDiscoveryMedia::getId, AidDiscoveryMedia::getName, AidDiscoveryMedia::getDescription,
                         AidDiscoveryMedia::getCoverUrl, AidDiscoveryMedia::getMediaType,
-                        AidDiscoveryMedia::getPublishTime, AidDiscoveryMedia::getUpdateTime)
+                        AidDiscoveryMedia::getPublishTime, AidDiscoveryMedia::getUpdateTime, AidDiscoveryMedia::getRemark)
                 .eq(AidDiscoveryMedia::getDelFlag, "0").eq(AidDiscoveryMedia::getStatus, "0")
                 .eq(AidDiscoveryMedia::getReviewStatus, "APPROVED").eq(AidDiscoveryMedia::getSourceType, "ADMIN"))
                 .stream().map(media -> {
@@ -42,7 +44,7 @@ public class DiscoverySeoContributor implements SeoPageContributor, PublicPageRe
                     page.setSourceId(media.getId().toString());
                     page.setPagePath("/discovery/" + media.getId());
                     page.setPageTitle(media.getName());
-                    page.setMetaDescription(media.getDescription());
+                    page.setMetaDescription(PublicCaseBranding.publicDescription(media.getRemark(), media.getDescription(), curatorName));
                     page.setMetaKeywords(Objects.toString(media.getName(), "") + ",AI创作");
                     page.setOgImageUrl(media.getCoverUrl());
                     page.setIndexable(true);

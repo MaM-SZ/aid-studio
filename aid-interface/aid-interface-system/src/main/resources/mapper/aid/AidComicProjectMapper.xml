@@ -78,6 +78,7 @@
         <result property="projectName"    column="project_name"/>
         <result property="projectType"    column="project_type"/>
         <result property="projectDesc"    column="project_desc"/>
+        <result property="remark"         column="remark"/>
         <result property="coverUrl"       column="cover_url"/>
         <result property="aspectRatio"    column="aspect_ratio"/>
         <result property="status"         column="status"/>
@@ -95,7 +96,7 @@
     <select id="selectPublicProjectVoList" resultMap="PublicProjectVoResult">
         SELECT p.id, p.user_id, p.project_name, p.project_type, p.project_desc, p.cover_url, p.aspect_ratio,
                p.status, p.allow_preview, p.allow_copy, p.published_snapshot_id,
-               p.copy_label, p.publish_time,
+               p.copy_label, p.publish_time, p.remark,
                u.nick_name
         FROM aid_comic_project p
         LEFT JOIN sys_user u ON u.user_id = p.user_id AND u.del_flag = '0'

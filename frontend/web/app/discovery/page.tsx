@@ -63,7 +63,7 @@ function DiscoveryDetailContent() {
   const activeCoverUrl = String(detail?.coverUrl || '').trim()
   const publisherName =
     String(detail?.publisherName || '').trim() ||
-    (String(detail?.sourceType || '').toUpperCase() === 'ADMIN' ? 'AID精选' : '用户')
+    (String(detail?.sourceType || '').toUpperCase() === 'ADMIN' ? '精选' : '用户')
   const publisherAvatar = String(detail?.publisherAvatar || '').trim()
 
   useEffect(() => {

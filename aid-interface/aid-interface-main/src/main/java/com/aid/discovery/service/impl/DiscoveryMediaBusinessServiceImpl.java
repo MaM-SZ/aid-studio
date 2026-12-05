@@ -65,6 +65,7 @@ import com.aid.discovery.vo.DiscoveryPageResult;
 import com.aid.discovery.vo.DiscoveryPublicVO;
 import com.aid.discovery.vo.DiscoveryReviewLogVO;
 import com.aid.media.service.VerifiedMediaMetadataService;
+import com.aid.project.service.PublicCaseBranding;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -80,7 +81,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class DiscoveryMediaBusinessServiceImpl implements IDiscoveryMediaBusinessService
 {
-    private static final String ADMIN_PUBLISHER_NAME = "AID精选";
     private static final Set<String> DEFAULT_IMAGE_EXTENSIONS = Set.of(
             "jpg", "jpeg", "png", "gif", "bmp", "webp", "avif", "heic", "heif");
     private static final Set<String> DEFAULT_VIDEO_EXTENSIONS = Set.of(
@@ -93,6 +93,7 @@ public class DiscoveryMediaBusinessServiceImpl implements IDiscoveryMediaBusines
     private final MediaUrlResolver mediaUrlResolver;
     private final OssConfigManager ossConfigManager;
     private final VerifiedMediaMetadataService verifiedMediaMetadataService;
+    private final PublicCaseBranding caseBranding;
 
     /** Returns only content currently eligible for public display. */
     @Override
@@ -113,8 +114,9 @@ public class DiscoveryMediaBusinessServiceImpl implements IDiscoveryMediaBusines
                         .orderByDesc(AidDiscoveryMedia::getPublishTime)
                         .orderByDesc(AidDiscoveryMedia::getId));
         Map<Long, SysUser> users = loadUsers(page.getRecords());
+        String curatorName = caseBranding.curatorName();
         List<DiscoveryPublicVO> data = page.getRecords().stream()
-                .map(item -> toPublicVO(item, users.get(item.getUserId())))
+                .map(item -> toPublicVO(item, users.get(item.getUserId()), curatorName))
                 .toList();
         return new DiscoveryPageResult<>(page.getTotal(), data);
     }
@@ -133,7 +135,7 @@ public class DiscoveryMediaBusinessServiceImpl implements IDiscoveryMediaBusines
         }
         SysUser publisher = Objects.equals(media.getSourceType(), SOURCE_USER)
                 ? sysUserService.selectUserById(media.getUserId()) : null;
-        return toPublicVO(media, publisher);
+        return toPublicVO(media, publisher, caseBranding.curatorName());
     }
 
     /** Creates an image or video user submission in pending review state. */
@@ -658,12 +660,12 @@ public class DiscoveryMediaBusinessServiceImpl implements IDiscoveryMediaBusines
                 .collect(Collectors.toMap(SysUser::getUserId, user -> user, (left, right) -> left));
     }
 
-    private DiscoveryPublicVO toPublicVO(AidDiscoveryMedia source, SysUser user)
+    private DiscoveryPublicVO toPublicVO(AidDiscoveryMedia source, SysUser user, String curatorName)
     {
         DiscoveryPublicVO target = new DiscoveryPublicVO();
         target.setId(source.getId());
         target.setName(source.getName());
-        target.setDescription(source.getDescription());
+        target.setDescription(PublicCaseBranding.publicDescription(source.getRemark(), source.getDescription(), curatorName));
         target.setMediaType(source.getMediaType());
         target.setCoverUrl(source.getCoverUrl());
         target.setMediaUrl(source.getMediaUrl());
@@ -675,7 +677,7 @@ public class DiscoveryMediaBusinessServiceImpl implements IDiscoveryMediaBusines
         target.setSourceType(source.getSourceType());
         if (Objects.equals(source.getSourceType(), SOURCE_ADMIN))
         {
-            target.setPublisherName(ADMIN_PUBLISHER_NAME);
+            target.setPublisherName(curatorName);
         }
         else
         {
@@ -693,7 +695,7 @@ public class DiscoveryMediaBusinessServiceImpl implements IDiscoveryMediaBusines
         target.setId(source.getId());
         target.setUserId(source.getUserId());
         target.setSubmitterName(Objects.equals(source.getSourceType(), SOURCE_ADMIN)
-                ? ADMIN_PUBLISHER_NAME
+                ? caseBranding.curatorName()
                 : user == null ? "用户" + source.getUserId()
                         : StrUtil.blankToDefault(user.getNickName(), "用户" + source.getUserId()));
         target.setSourceType(source.getSourceType());
