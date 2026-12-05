@@ -54,8 +54,10 @@ import com.aid.common.aid.wxpay.entity.WxpayTradeResult;
 import com.aid.common.aid.wxpay.entity.WxpayRefundResult;
 import com.aid.common.core.page.TableDataInfo;
 import com.aid.common.core.domain.AjaxResult;
+import com.aid.common.core.domain.entity.SysUser;
 import com.aid.common.exception.ServiceException;
 import com.aid.common.utils.DateUtils;
+import com.aid.core.service.ISysUserService;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 
@@ -83,6 +85,9 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
 
     @Autowired
     private WaffoPancake waffoPancake;
+
+    @Autowired
+    private ISysUserService sysUserService;
 
     @Autowired
     private IAidUserProfileService userProfileService;
@@ -349,8 +354,9 @@ public class AidPayOrderBussinessBussinessServiceImpl extends ServiceImpl<AidPay
     }
 
     private CreateOrderVO createWaffoCheckout(AidPayOrder order) {
+        SysUser user = sysUserService.selectUserById(order.getUserId());
         String checkoutUrl = waffoPancake.checkout(order.getOrderNo(), order.getPayPrice(),
-                PayConstants.ORDER_EXPIRE_MINUTES * 60);
+                PayConstants.ORDER_EXPIRE_MINUTES * 60, user == null ? null : user.getEmail());
         return CreateOrderVO.builder().orderNo(order.getOrderNo()).checkoutUrl(checkoutUrl)
                 .pendingPayPrice(order.getPayPrice())
                 .pendingRemainSeconds(Math.max(0L, (order.getExpireTime().getTime() - System.currentTimeMillis()) / 1000))

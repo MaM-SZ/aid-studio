@@ -1,5 +1,6 @@
 package com.aid.pay.waffo;
 
+import com.aid.common.constant.AuthConstants;
 import com.aid.common.exception.ServiceException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -144,7 +145,7 @@ public class WaffoPancake {
         }
     }
 
-    public String checkout(String orderNo, BigDecimal amount, int expiresInSeconds) {
+    public String checkout(String orderNo, BigDecimal amount, int expiresInSeconds, String accountEmail) {
         verifyStoreProduct();
         Map<String, Object> body = new HashMap<>();
         body.put("productId", productId);
@@ -154,6 +155,13 @@ public class WaffoPancake {
         body.put("orderMerchantExternalId", reference);
         body.put("expiresInSeconds", expiresInSeconds);
         body.put("allowPromotionCodes", false);
+        if (accountEmail != null) {
+            String email = accountEmail.strip();
+            if (email.matches(AuthConstants.EMAIL_REGEX)) {
+                body.put("buyerEmail", email);
+                body.put("lockBuyerEmail", false);
+            }
+        }
         body.put("priceSnapshot", Map.of("amount", amount.stripTrailingZeros().toPlainString(),
                 "taxCategory", "saas", "taxIncluded", true));
         if (!successUrl.isBlank()) body.put("successUrl", successUrl);
