@@ -26,6 +26,7 @@ import com.aid.common.exception.ServiceException;
 import com.aid.core.service.ISysUserService;
 import com.aid.project.dto.PublicVideoQueryRequest;
 import com.aid.project.service.IPublicProjectBusinessService;
+import com.aid.project.service.PublicCaseBranding;
 import com.aid.project.util.PublicMediaMetadataResolver;
 import com.aid.project.snapshot.model.ProjectCaseAccessSubject;
 import com.aid.project.snapshot.service.IProjectCaseAccessService;
@@ -88,6 +89,9 @@ public class PublicProjectBusinessServiceImpl implements IPublicProjectBusinessS
     @Autowired
     private IProjectCaseAccessService projectCaseAccessService;
 
+    @Autowired
+    private PublicCaseBranding caseBranding;
+
     /**
      * 查询公开广场项目列表（电影+剧集，含作者昵称/类型/介绍/发布时间）
      *
@@ -125,9 +129,10 @@ public class PublicProjectBusinessServiceImpl implements IPublicProjectBusinessS
         Map<Long, ProjectCaseAccessSummary> accessSummaryMap = projectCaseAccessService.evaluateBatch(
                 projectList.stream().map(this::toAccessSubject).toList());
 
+        String curatorName = caseBranding.curatorName();
         List<PublicVideoVO> voList = projectList.stream()
                 .map(project -> buildPublicVideoVo(project, movieVideoMap, seriesEpisodeMap,
-                        accessSummaryMap.get(project.getId())))
+                        accessSummaryMap.get(project.getId()), curatorName))
                 .collect(Collectors.toList());
         return buildPageResult(total, voList);
     }
@@ -146,7 +151,8 @@ public class PublicProjectBusinessServiceImpl implements IPublicProjectBusinessS
 
         // 作者昵称（作者账号被删除时置空，不阻断详情展示）
         SysUser author = sysUserService.selectUserById(project.getUserId());
-        String authorNickname = Objects.isNull(author) ? null : author.getNickName();
+        String curatorName = PublicCaseBranding.isImportedCase(project.getRemark()) ? caseBranding.curatorName() : null;
+        String authorNickname = curatorName != null ? curatorName : (author == null ? null : author.getNickName());
         ProjectCaseAccessSummary accessSummary = projectCaseAccessService.evaluate(toAccessSubject(project));
 
         PublicMediaMetadataResolver.Metadata mediaMetadata =
@@ -159,7 +165,7 @@ public class PublicProjectBusinessServiceImpl implements IPublicProjectBusinessS
                 .coverUrl(project.getCoverUrl())
                 .publishTime(project.getPublishTime())
                 .updateTime(project.getUpdateTime())
-                .projectDesc(project.getProjectDesc())
+                .projectDesc(PublicCaseBranding.publicDescription(project.getRemark(), project.getProjectDesc(), curatorName))
                 .videoStyleType(project.getVideoStyleType())
                 .mediaWidth(mediaMetadata.mediaWidth())
                 .mediaHeight(mediaMetadata.mediaHeight())
@@ -238,7 +244,7 @@ public class PublicProjectBusinessServiceImpl implements IPublicProjectBusinessS
      */
     private PublicVideoVO buildPublicVideoVo(AidPublicProjectVo project, Map<Long, String> movieVideoMap,
                                              Map<Long, List<PublicEpisodeVO>> seriesEpisodeMap,
-                                             ProjectCaseAccessSummary accessSummary)
+                                             ProjectCaseAccessSummary accessSummary, String curatorName)
     {
         PublicMediaMetadataResolver.Metadata mediaMetadata =
                 PublicMediaMetadataResolver.resolve(project.getAspectRatio());
@@ -246,9 +252,9 @@ public class PublicProjectBusinessServiceImpl implements IPublicProjectBusinessS
         PublicVideoVO.PublicVideoVOBuilder builder = PublicVideoVO.builder()
                 .id(project.getId())
                 .projectName(project.getProjectName())
-                .authorNickname(project.getAuthorNickname())
+                .authorNickname(PublicCaseBranding.isImportedCase(project.getRemark()) ? curatorName : project.getAuthorNickname())
                 .projectType(project.getProjectType())
-                .projectDesc(project.getProjectDesc())
+                .projectDesc(PublicCaseBranding.publicDescription(project.getRemark(), project.getProjectDesc(), curatorName))
                 .publishTime(project.getPublishTime())
                 .coverUrl(project.getCoverUrl())
                 .mediaWidth(mediaMetadata.mediaWidth())

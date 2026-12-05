@@ -6,6 +6,7 @@ import com.aid.seo.model.SeoModels.ContentCandidate;
 import com.aid.common.aid.oss.util.MediaUrlResolver;
 import com.aid.common.exception.ServiceException;
 import com.aid.project.service.IPublicProjectBusinessService;
+import com.aid.project.service.PublicCaseBranding;
 import com.aid.project.vo.PublicProjectDetailVO;
 import com.aid.seo.model.SeoModels.PublicDocument;
 import com.aid.seo.service.PublicPageResolver;
@@ -25,6 +26,7 @@ public class PublishedProjectSeoPageContributor implements SeoPageContributor, P
     private final AidComicProjectMapper projectMapper;
     private final IPublicProjectBusinessService publicProjectService;
     private final MediaUrlResolver mediaUrlResolver;
+    private final PublicCaseBranding caseBranding;
 
     @Override
     public PublicDocument resolvePublicPage(String path) {
@@ -54,21 +56,22 @@ public class PublishedProjectSeoPageContributor implements SeoPageContributor, P
                 .select(AidComicProject::getId, AidComicProject::getProjectName,
                         AidComicProject::getProjectDesc, AidComicProject::getProjectType,
                         AidComicProject::getVideoStyleType, AidComicProject::getCoverUrl,
-                        AidComicProject::getPublishTime, AidComicProject::getUpdateTime)
+                        AidComicProject::getPublishTime, AidComicProject::getUpdateTime, AidComicProject::getRemark)
                 .eq(AidComicProject::getDelFlag, "0")
                 .eq(AidComicProject::getIsPublic, "1")
                 .in(AidComicProject::getStatus, 3, 4)
                 .orderByDesc(AidComicProject::getPublishTime)
                 .orderByDesc(AidComicProject::getId));
-        return projects.stream().map(this::toCandidate).toList();
+        String curatorName = caseBranding.curatorName();
+        return projects.stream().map(project -> toCandidate(project, curatorName)).toList();
     }
 
-    private ContentCandidate toCandidate(AidComicProject project) {
+    private ContentCandidate toCandidate(AidComicProject project, String curatorName) {
         ContentCandidate candidate = new ContentCandidate();
         candidate.setSourceId(String.valueOf(project.getId()));
         candidate.setPagePath("/case/" + project.getId());
         candidate.setPageTitle(project.getProjectName());
-        candidate.setMetaDescription(project.getProjectDesc());
+        candidate.setMetaDescription(PublicCaseBranding.publicDescription(project.getRemark(), project.getProjectDesc(), curatorName));
         candidate.setMetaKeywords(String.join(",", nonBlank(project.getProjectName()),
                 nonBlank(project.getVideoStyleType()), typeName(project.getProjectType()), "AI视频作品"));
         candidate.setOgImageUrl(project.getCoverUrl());

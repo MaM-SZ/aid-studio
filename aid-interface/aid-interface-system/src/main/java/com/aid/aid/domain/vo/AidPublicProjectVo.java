@@ -35,6 +35,9 @@ public class AidPublicProjectVo implements Serializable
     /** 项目描述 */
     private String projectDesc;
 
+    /** Internal import marker used to select the public curator label. */
+    private String remark;
+
     /** 封面图（相对路径，出参由业务VO拼域名） */
     private String coverUrl;
 

@@ -79,7 +79,7 @@ export function normalizeDiscoveryFeedItem(row: PublicDiscoveryItem): CasePlazaF
         : '',
     authorName:
       String(row.publisherName || '').trim() ||
-      (String(row.sourceType || '').toUpperCase() === 'ADMIN' ? 'AID精选' : '用户'),
+      (String(row.sourceType || '').toUpperCase() === 'ADMIN' ? '精选' : '用户'),
     authorAvatar: String(row.publisherAvatar || '').trim() || null,
     projectDesc: String(row.description || '').trim(),
     viewCount: 0,
