@@ -7,7 +7,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
-import cn.hutool.core.collection.CollectionUtil;
 import com.aid.vo.ChatConfigVO;
 import com.aid.common.aid.core.service.ConfigService;
 import com.aid.common.constant.AccountCancellationConstants;
@@ -62,7 +61,7 @@ public class AidConfigServiceImpl extends ServiceImpl<AidConfigMapper, AidConfig
     @Override
     public List<AidConfig> selectAidConfigList(AidConfig aidConfig) {
         LambdaQueryWrapper<AidConfig> lambdaQueryWrapper = Wrappers.lambdaQuery();
-        lambdaQueryWrapper.notIn(AidConfig::getCategory, "error_diagnostics", "storage_sync", "local_storage");
+        lambdaQueryWrapper.notIn(AidConfig::getCategory, "error_diagnostics", "storage_sync", "local_storage", "waffo");
         if (aidConfig != null) {
             if (StringUtils.isNotEmpty(aidConfig.getCategory())) {
                 lambdaQueryWrapper.eq(AidConfig::getCategory, aidConfig.getCategory());
@@ -184,22 +183,24 @@ public class AidConfigServiceImpl extends ServiceImpl<AidConfigMapper, AidConfig
      * @return
      */
     @Override
-    public  Map<String, String> getConfigValues(String category) {
+    public Map<String, String> getConfigValues(String category) {
+        Map<String, String> values = getConfigValuesOrEmpty(category);
+        if (values.isEmpty()) {
+            throw new RuntimeException(category + "||不存在");
+        }
+        return values;
+    }
+
+    @Override
+    public Map<String, String> getConfigValuesOrEmpty(String category) {
         ChatConfigVO bo = new ChatConfigVO();
         bo.setCategory(category);
-        LambdaQueryWrapper<AidConfig> lqw = buildQueryWrapper(bo);
-        List<AidConfig> list = this.list(lqw);
-        if (CollectionUtil.isEmpty(list)) {
-            throw new RuntimeException(category +"||不存在");
-        }
-        Map<String, String> configMap = list.stream()
+        return this.list(buildQueryWrapper(bo)).stream()
                 .collect(Collectors.toMap(
                         AidConfig::getConfigName,
                         AidConfig::getConfigValue,
                         (v1, v2) -> v2  // 如果有重复key，取后面的
                 ));
-
-        return configMap;
     }
 
     /**
@@ -339,6 +340,8 @@ public class AidConfigServiceImpl extends ServiceImpl<AidConfigMapper, AidConfig
         return lqw;
     }
     private void rejectDiagnosticConfig(AidConfig config) {
+        if (config != null && "waffo".equals(config.getCategory()))
+            throw new ServiceException("请通过支付管理中的 Waffo 支付配置维护");
         if (config != null && "local_storage".equals(config.getCategory()))
             throw new ServiceException("请通过统一本地存储目录入口维护");
 

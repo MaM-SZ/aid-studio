@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Input, InputNumber, Select, Switch } from 'antd';
+import { Button, Input, InputNumber, Select, Switch } from 'antd';
 import { EyeInvisibleOutlined, EyeOutlined } from '@ant-design/icons';
 
 import AgentModelField from './AgentModelField';
@@ -82,6 +82,25 @@ export default function ValueField({ name, value, onChange, models, category, sa
       </div>
     );
   }
+  if (category === 'waffo' && (name === 'privateKey' || name === 'webhookPublicKey')) {
+    return (
+      <div style={{ width: '100%' }}>
+        <Input.TextArea
+          aria-label={name === 'privateKey' ? '商户签名私钥' : '回调验签公钥'}
+          value={savedSecret ? '' : value}
+          onChange={(e) => onChange(e.target.value)}
+          rows={4}
+          autoComplete="off"
+          placeholder={savedSecret ? '已配置，粘贴新密钥可替换' : '请粘贴 RSA 密钥（支持 PEM 格式）'}
+          style={{ fontFamily: 'Menlo, Monaco, Consolas, monospace', fontSize: 12 }}
+        />
+        {savedSecret && (
+          <Button size="small" type="link" danger onClick={() => onChange('')}>清除密钥</Button>
+        )}
+      </div>
+    );
+  }
+
   // 0.0 微信支付证书字段：privateKey（应用私钥/apiclient_key.pem）、serialNo（证书序列号/apiclient_cert.pem）
   //     支持上传证书文件并解析内容/序列号，仅解析存库、不落盘。
   if (category === 'wxpay' && (name === 'privateKey' || name === 'serialNo' || name === 'publicKey')) {

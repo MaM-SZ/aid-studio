@@ -59,6 +59,14 @@ export function delAidconfig(id) {
   })
 }
 
+export function getSavedWaffoConfig() {
+  return request({ url: '/waffo/config/saved', method: 'get' })
+}
+
+export function saveWaffoConfig(data: Record<string, string>) {
+  return request({ url: '/waffo/config', method: 'put', data })
+}
+
 // 刷新配置（让后端重新从数据库加载配置）
 export function refreshConfig(category) {
   const key = configKey(category)

@@ -1,6 +1,7 @@
 package com.aid.aid.service;
 
 import java.util.List;
+import java.util.Map;
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.aid.aid.domain.AidConfig;
 
@@ -11,6 +12,9 @@ import com.aid.aid.domain.AidConfig;
  */
 public interface IAidConfigService extends IService<AidConfig>
 {
+    /** 配置分类尚未保存时返回空映射。 */
+    Map<String, String> getConfigValuesOrEmpty(String category);
+
     /**
      * 查询配置信息
      *

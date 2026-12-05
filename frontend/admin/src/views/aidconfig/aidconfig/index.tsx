@@ -2,7 +2,7 @@ import LocalStorageRootSection from './LocalStorageRootSection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { notifyStorageStatusChanged } from '@/api/aidconfig/storageStatus';
-import { Button, Empty, Form, Input, InputNumber, Modal, Spin, Tag, message } from 'antd';
+import { Button, ConfigProvider, Empty, Form, Input, InputNumber, Modal, Spin, Tag, message } from 'antd';
 import {
   CheckOutlined,
   ExperimentOutlined,
@@ -25,6 +25,8 @@ import {
   addAidconfig,
   refreshConfig,
   getCurrentConfig,
+  getSavedWaffoConfig,
+  saveWaffoConfig,
   saveStorageConfig,
   testMqSend,
   testSmsSend
@@ -190,6 +192,20 @@ interface Group {
   items: ConfigItem[];
 }
 
+const WAFFO_FIELDS = ['enabled', 'mode', 'storeId', 'merchantId', 'productId',
+  'privateKey', 'webhookPublicKey', 'successUrl'];
+const WAFFO_KEY_FIELDS = new Set(['privateKey', 'webhookPublicKey']);
+
+function waffoGroup(values?: Record<string, string>): Group {
+  return {
+    category: 'waffo',
+    items: values ? WAFFO_FIELDS.map((configName, index) => {
+      const configValue = values[configName] ?? '';
+      return { id: -501 - index, category: 'waffo', configName, configValue, _original: configValue, _modified: false };
+    }) : []
+  };
+}
+
 export default function AidconfigPage() {
   const location = useLocation();
   const resourceRowRef = useRef<HTMLDivElement>(null);
@@ -199,7 +215,7 @@ export default function AidconfigPage() {
   const [syncing, setSyncing] = useState(false);
   const [groups, setGroups] = useState<Group[]>([]);
   const [activeCategory, setActiveCategory] = useState<string>('');
-  const [currentActiveConfig, setCurrentActiveConfig] = useState<Record<string, any>>({});
+  const [currentActiveConfig, setCurrentActiveConfig] = useState<Record<string, Record<string, any>>>({});
   const [models, setModels] = useState<any[]>([]);
   const modelRequest = useRef<Promise<any> | null>(null);
   const [testing, setTesting] = useState(false);
@@ -261,7 +277,10 @@ export default function AidconfigPage() {
   const loadList = async () => {
     setLoading(true);
     try {
-      const res: any = await listAidconfig({ pageNum: 1, pageSize: 1000 });
+      const [res, waffo] = await Promise.all([
+        listAidconfig({ pageNum: 1, pageSize: 1000 }),
+        getSavedWaffoConfig().catch(() => undefined)
+      ]);
       const rows: any[] = res.rows || [];
       const items: ConfigItem[] = rows.map((r) => ({
         ...r,
@@ -274,7 +293,7 @@ export default function AidconfigPage() {
       const HIDDEN_AGENT_MODEL_FIELDS = new Set(['video_economy_model_code', 'video_performance_model_code']);
       const visibleItems = items.filter(
         (it) =>
-          !HIDDEN_CATEGORIES.has(it.category || '') &&
+          !HIDDEN_CATEGORIES.has(it.category || '') && it.category !== 'waffo' &&
           !(it.category === 'basic' && HIDDEN_BASIC_FIELDS.has(it.configName)) &&
           !(it.category === 'agent_model' && HIDDEN_AGENT_MODEL_FIELDS.has(it.configName))
       );
@@ -316,6 +335,7 @@ export default function AidconfigPage() {
         });
       };
 
+      list.push(waffoGroup(waffo?.data));
       ensureFields(BASIC_CATEGORY, REQUIRED_BASIC_FIELDS);
       ensureFields('sms', REQUIRED_SMS_BAO_FIELDS);
       ensureFields('oss', REQUIRED_STORAGE_FIELDS);
@@ -437,15 +457,12 @@ export default function AidconfigPage() {
   }, [activeCategory]);
 
   const loadCurrentActive = async (category: string) => {
-    if (!SYNCABLE_CATEGORIES.includes(category)) {
-      setCurrentActiveConfig({});
-      return;
-    }
+    if (!SYNCABLE_CATEGORIES.includes(category)) return;
     try {
       const res: any = await getCurrentConfig(category);
-      setCurrentActiveConfig(res.data || {});
+      setCurrentActiveConfig((prev) => ({ ...prev, [category]: res.data || {} }));
     } catch {
-      setCurrentActiveConfig({});
+      setCurrentActiveConfig((prev) => ({ ...prev, [category]: {} }));
     }
   };
 
@@ -562,6 +579,13 @@ export default function AidconfigPage() {
     storageMutationRef.current = true;
     setSaving(true);
     try {
+      if (activeCategory === 'waffo') {
+        const payload = Object.fromEntries(dirty.map((item) => [item.configName, item.configValue]));
+        const res = await saveWaffoConfig(payload);
+        setGroups((prev) => prev.map((group) => group.category === 'waffo' ? waffoGroup(res.data) : group));
+        message.success('保存成功，请点击“同步配置”使配置生效');
+        return;
+      }
       if (activeCategory === 'oss') {
         const payload = Object.fromEntries(groupItems.map((item) => [item.configName, item.configValue]));
         await saveStorageConfig(payload);
@@ -634,8 +658,8 @@ export default function AidconfigPage() {
 
   const syncConfig = async () => {
     if (storageMutationRef.current) return;
-    if (activeCategory === 'oss' && groupItems.some((item) => item._modified)) {
-      message.warning('文件存储有尚未保存的修改，请先保存，再同步配置');
+    if ((activeCategory === 'oss' || activeCategory === 'waffo') && hasModified) {
+      message.warning('有尚未保存的修改，请先保存，再同步配置');
       return;
     }
     if (!SYNCABLE_CATEGORIES.includes(activeCategory)) {
@@ -649,7 +673,7 @@ export default function AidconfigPage() {
       message.success('配置已同步到内存');
       await loadCurrentActive(activeCategory);
     } catch {
-      message.error('同步配置失败');
+      if (activeCategory !== 'waffo') message.error('同步配置失败');
     } finally {
       storageMutationRef.current = false;
       setSyncing(false);
@@ -860,7 +884,10 @@ export default function AidconfigPage() {
               </Button>
             )}
             {!isSpecialSection && (
-              <Button icon={<ReloadOutlined />} loading={loading} onClick={loadList}>
+              <Button icon={<ReloadOutlined />} loading={loading} disabled={saving || syncing} onClick={() => {
+                loadList();
+                loadCurrentActive(activeCategory);
+              }}>
                 刷新
               </Button>
             )}
@@ -893,6 +920,14 @@ export default function AidconfigPage() {
         )}
 
         <div className="config-page__content">
+          {activeCategory === 'waffo' && groupItems.length > 0 && (
+            <div className="config-page__provider-note">
+              <div>
+                <strong>Waffo 支付仅在生产模式开放充值</strong>
+                <span>首次配置会沿用部署默认值。修改后先保存，再点击「同步配置」。</span>
+              </div>
+            </div>
+          )}
           {activeCategory === 'sms' && currentSmsProvider === 'smsbao' && (
             <div className="config-page__provider-note">
               <div>
@@ -979,14 +1014,14 @@ export default function AidconfigPage() {
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="config-page__center">
-              <Empty description="当前分类无可配置项" />
+              <Empty description={activeCategory === 'waffo' ? '未能加载 Waffo 配置，请刷新后重试' : '当前分类无可配置项'} />
             </div>
           ) : isBasic ? (
             <BasicConfigSection items={filteredItems} onChange={handleChange} />
           ) : (
             <div className="config-page__form">
               {filteredItems.map((item) => {
-                const current = currentActiveConfig[item.configName];
+                const current = currentActiveConfig[activeCategory]?.[item.configName];
                 // 分类型上传限制：表单内已展示生效值，无需再显示裸 JSON 的「生效」指示
                 const isUploadTypeLimits = item.category === 'oss' && item.configName === 'uploadTypeLimits';
                 // 分镜镜头数下限锚点：卡片式编辑器（说明+参数+预览），走整行块级布局
@@ -1003,21 +1038,25 @@ export default function AidconfigPage() {
                   >
                     <div className="config-page__label">{formatConfigLabel(item)}</div>
                     <div className="config-page__value">
-                      <ValueField
-                        name={item.configName}
-                        value={item.configValue ?? ''}
-                        onChange={(v) => handleChange(item.id, v)}
-                        models={models}
-                        category={item.category}
-                        savedSecret={item.category === 'oss' && STORAGE_CREDENTIAL_FIELDS.has(item.configName)
-                          && !item._modified && Boolean(item.configValue)}
-                      />
+                      <ConfigProvider componentDisabled={item.category === 'waffo' && (saving || syncing) ? true : undefined}>
+                        <ValueField
+                          name={item.configName}
+                          value={item.configValue ?? ''}
+                          onChange={(v) => handleChange(item.id, v)}
+                          models={models}
+                          category={item.category}
+                          savedSecret={!item._modified && Boolean(item.configValue) && (
+                            (item.category === 'oss' && STORAGE_CREDENTIAL_FIELDS.has(item.configName)) ||
+                            (item.category === 'waffo' && WAFFO_KEY_FIELDS.has(item.configName))
+                          )}
+                        />
+                      </ConfigProvider>
                     </div>
                     {current !== undefined && !isUploadTypeLimits && (
                       <div className="config-page__current" title={String(current)}>
                         <CheckOutlined />
                         <span className="label">生效:</span>
-                        <span className="value">{formatCurrentValue(item.configName, current)}</span>
+                        <span className="value">{formatCurrentValue(item.configName, current, item.category)}</span>
                       </div>
                     )}
                     {item._modified && (

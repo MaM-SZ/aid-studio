@@ -10,6 +10,7 @@ import com.aid.common.core.domain.entity.SysUser;
 import com.aid.common.exception.ServiceException;
 import com.aid.core.service.ISysUserService;
 import com.aid.pay.service.impl.AidPayOrderBussinessBussinessServiceImpl;
+import com.aid.aid.service.IAidConfigService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
@@ -24,6 +25,7 @@ import java.util.Base64;
 import java.util.Date;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class WaffoPancakeTest {
@@ -49,17 +51,24 @@ class WaffoPancakeTest {
     private JsonNode checkoutRequest(String accountEmail) throws Exception {
         var keys = KeyPairGenerator.getInstance("RSA").generateKeyPair();
         var mapper = spy(new ObjectMapper());
-        var waffo = new WaffoPancake(mapper, true, "STO_test", "MER_test", "PROD_test",
-                "prod", "", Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()),
-                Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
-        ReflectionTestUtils.setField(waffo, "productVerifiedUntil", Instant.now().plusSeconds(60));
+        var env = new MockEnvironment()
+                .withProperty("waffo.enabled", "true")
+                .withProperty("waffo.mode", "prod")
+                .withProperty("waffo.store-id", "STO_test")
+                .withProperty("waffo.merchant-id", "MER_test")
+                .withProperty("waffo.product-id", "PROD_test")
+                .withProperty("waffo.private-key", Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded()))
+                .withProperty("waffo.webhook-public-key", Base64.getEncoder().encodeToString(keys.getPublic().getEncoded()));
+        var settings = new WaffoSettings(mock(IAidConfigService.class), env);
+        settings.refresh();
+        settings.active().productVerifiedUntil = Instant.now().plusSeconds(60);
         var http = mock(HttpClient.class);
         var response = mock(HttpResponse.class);
         when(http.send(any(HttpRequest.class), any())).thenReturn(response);
         when(response.statusCode()).thenReturn(200);
         String checkoutUrl = "https://checkout.waffo.ai/store/checkout/cs_test";
         when(response.body()).thenReturn(("{\"data\":{\"checkoutUrl\":\"" + checkoutUrl + "\"}}").getBytes(StandardCharsets.UTF_8));
-        ReflectionTestUtils.setField(waffo, "http", http);
+        var waffo = new WaffoPancake(mapper, settings, http);
 
         var orders = spy(new AidPayOrderBussinessBussinessServiceImpl());
         var users = mock(ISysUserService.class);

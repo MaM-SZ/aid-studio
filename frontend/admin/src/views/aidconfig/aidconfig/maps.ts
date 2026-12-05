@@ -6,6 +6,7 @@ export const CATEGORY_NAMES: Record<string, string> = {
   wxLogin: '微信公众号配置',
   alipay: '支付宝配置',
   wxpay: '微信支付配置',
+  waffo: 'Waffo 支付配置',
   security: '安全配置',
   upload: '上传配置',
   sms: '短信配置',
@@ -60,7 +61,7 @@ export const CONFIG_SECTIONS: ConfigSection[] = [
   { key: 'realtime', name: '实时连接', categories: ['realtime'] },
   { key: 'basic', name: '基础配置', categories: ['basic', 'admin_brand'] },
   { key: 'storage', name: '文件存储', categories: ['oss'] },
-  { key: 'payment', name: '支付管理', categories: ['alipay', 'wxpay'] },
+  { key: 'payment', name: '支付管理', categories: ['alipay', 'wxpay', 'waffo'] },
   { key: 'notify', name: '消息通知', categories: ['sms', 'mail', 'wx_notify'] },
   {
     key: 'account',
@@ -129,6 +130,16 @@ export const CATEGORY_FIELD_LABELS: Record<string, Record<string, string>> = {
     publicKeyId: '微信支付公钥ID',
     publicKey: '微信支付公钥 (pub_key.pem)',
     notifyUrl: '异步通知地址'
+  },
+  waffo: {
+    enabled: '启用 Waffo 支付',
+    mode: '运行模式',
+    storeId: '店铺 ID',
+    merchantId: '商户 ID',
+    productId: '充值商品 ID',
+    privateKey: '商户签名私钥',
+    webhookPublicKey: '回调验签公钥',
+    successUrl: '支付成功跳转地址'
   },
   // 基础配置：协议/隐私政策/备案号/交流二维码等合规与首屏展示内容
   basic: {
@@ -253,6 +264,13 @@ export const CATEGORY_FIELD_LABELS: Record<string, Record<string, string>> = {
  * 按分类隔离的下拉选项（仅在对应分类下生效）。
  */
 export const CATEGORY_SELECT_OPTIONS: Record<string, Record<string, Array<{ label: string; value: string }>>> = {
+  waffo: {
+    mode: [
+      { label: '未设置', value: '' },
+      { label: '生产模式 (prod)', value: 'prod' },
+      { label: '测试模式 (test)', value: 'test' }
+    ]
+  },
   captcha: {
     type: [
       { label: '滑块', value: 'SLIDER' },
@@ -284,7 +302,7 @@ export const CATEGORY_SELECT_OPTIONS: Record<string, Record<string, Array<{ labe
 };
 
 /** 支持一键同步到内存的分类 */
-export const SYNCABLE_CATEGORIES = ['sms', 'mail', 'wxLogin', 'alipay', 'wxpay', 'realAuth', 'oss', 'mq'];
+export const SYNCABLE_CATEGORIES = ['sms', 'mail', 'wxLogin', 'alipay', 'wxpay', 'waffo', 'realAuth', 'oss', 'mq'];
 
 /** 配置显示名（优先级最高，覆盖后端 configDict） */
 export const CONFIG_NAME_MAP: Record<string, string> = {
@@ -544,7 +562,9 @@ export function formatConfigLabel(item: any): string {
   return item.configName;
 }
 
-export function formatCurrentValue(name: string, value: any): string {
+export function formatCurrentValue(name: string, value: any, category?: string): string {
+  const categoryOption = category && CATEGORY_SELECT_OPTIONS[category]?.[name]?.find((option) => option.value === value);
+  if (categoryOption) return categoryOption.label;
   if (value === null || value === undefined || value === '') return '(空)';
   if (SELECT_FIELD_OPTIONS[name]) {
     const hit = SELECT_FIELD_OPTIONS[name].find((o) => o.value === value);
