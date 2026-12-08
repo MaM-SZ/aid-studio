@@ -33,6 +33,7 @@
   overflow-x: hidden;
   /* 细滚动条出现和消失都会改变内容宽度。槽位始终留出，切换案例广场标签时主区域不再左右抽动。 */
   scrollbar-gutter: stable;
+  scrollbar-width: thin;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   position: relative;
@@ -56,64 +57,23 @@
 
 .home-main-route[hidden] { display: none; }
 
-.home-route-skeleton .home-media-heading { gap: 14px; }
-
-.home-route-skeleton__status {
-  color: var(--home-text-2, var(--ui-text-secondary));
-  font-size: 13px;
-}
-
-.home-route-skeleton:not(.home-media-page) {
-  width: min(100%, 1560px);
-  margin-inline: auto;
-  padding: 24px clamp(16px, 2vw, 28px);
-}
-
-.home-route-skeleton__cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  gap: 16px;
-}
-
-.home-route-skeleton__cards > span {
-  aspect-ratio: 4 / 3;
-  border-radius: 14px;
-  background: var(--home-s1, var(--ui-surface));
-}
-
-/*
- * 原 Vue <Transition name="home-route" mode="out-in">：App Router 已负责换页，
- * 勿再对容器 key=pathname 强制重挂载（会与 body Portal 卸载竞态，二次导航易 removeChild 报错）。
- * 进场动画挂在页面根节点上即可。
- */
-.home-main-route > :not(.home-media-page, .home-route-skeleton) {
-  animation:
-    home-route-enter-fade 0.26s ease,
-    home-route-enter-move 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-@keyframes home-route-enter-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
+/* 内容接替骨架时保持原位，首帧也可读。 */
+@media (prefers-reduced-motion: no-preference) {
+  .home-main-route > :not(.home-route-skeleton) {
+    animation: home-route-reveal 160ms ease-out;
   }
 }
 
-@keyframes home-route-enter-move {
-  from {
-    transform: translateY(10px);
-  }
-  to {
-    transform: none;
-  }
+@keyframes home-route-reveal {
+  from { opacity: 0.9; }
+  to { opacity: 1; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .home-main-route > * {
-    animation: none;
-  }
+html.layout-home-new [data-home-theme] .home-main-route .home-title__word span {
+  animation: none;
+  filter: none;
+  opacity: 1;
+  transform: none;
 }
 
 /* 锁定整页高度：仅右侧主区域滚动 */

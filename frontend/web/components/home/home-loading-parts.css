@@ -1,0 +1,65 @@
+.home-loading-block {
+  display: block;
+  border-radius: 4px;
+  background: var(--home-s3, var(--ui-surface-hover, #24262c));
+}
+
+.home-library-skeleton-card.works-lib-card {
+  position: relative;
+  pointer-events: none;
+}
+
+.home-library-skeleton-card .works-lib-card__cover {
+  background: var(--home-s2, var(--ui-surface-hover));
+}
+
+.home-library-skeleton-card .works-lib-card__body {
+  display: grid;
+  align-content: center;
+  gap: 10px;
+}
+
+.home-library-skeleton-card .home-loading-block {
+  width: 54%;
+  height: 10px;
+}
+
+.home-library-skeleton-card__meta {
+  display: flex;
+  justify-content: space-between;
+}
+
+.home-library-skeleton-card__meta .home-loading-block {
+  width: 24%;
+  height: 8px;
+}
+
+.home-library-skeleton-card--add::after {
+  content: '+';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--home-s1, var(--ui-surface));
+  color: var(--home-text-3, var(--ui-text-secondary));
+  font-size: 28px;
+}
+
+.home-recent-skeleton .home-recent-section__heading .home-loading-block {
+  width: 60px;
+  height: 10px;
+}
+
+html.layout-home-new [data-home-theme] .home-recent-skeleton .home-recent-card {
+  pointer-events: none;
+}
+
+/* 首屏骨架始终只预留一行，避免窄屏空列表收起时拉动下方内容。 */
+@media (max-width: 900px) {
+  html.layout-home-new [data-home-theme] .home-recent-skeleton .home-recent-card:nth-child(n + 3) { display: none; }
+}
+
+@media (max-width: 600px) {
+  html.layout-home-new [data-home-theme] .home-recent-skeleton .home-recent-card:nth-child(n + 2) { display: none; }
+}

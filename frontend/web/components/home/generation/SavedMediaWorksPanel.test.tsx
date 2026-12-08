@@ -34,6 +34,19 @@ afterEach(async () => {
 })
 
 describe('我的图片和视频', () => {
+  it('首批作品就绪前在对应的卡片位置保留占位', async () => {
+    const { promise, resolve } = Promise.withResolvers<{ items: { id: string; title: string; url: string }[] }>()
+    list.mockReturnValueOnce(promise)
+    await act(async () => root.render(<SavedMediaWorksPanel kind="image" query="" />))
+    const grid = host.querySelector('.works-lib-grid--media')
+    expect(grid?.querySelector('button[aria-label="新建图片"]')).not.toBeNull()
+    expect(grid?.querySelector('[role="status"][aria-label="正在加载作品"]')).not.toBeNull()
+    await act(async () => resolve({ items: [{ id: '12', title: '已保存作品', url: '/profile/work.png' }] }))
+    expect(host.querySelector('.works-lib-grid--media')).toBe(grid)
+    expect(grid?.querySelector('[role="status"]')).toBeNull()
+    expect(grid?.textContent).toContain('已保存作品')
+  })
+
   it.each([
     ['image', '图片', 'IMAGE', 'image/png', 'test.png'],
     ['video', '视频', 'VIDEO', 'video/mp4', 'test.mp4']

@@ -89,6 +89,10 @@ describe('首页主侧栏导航', () => {
     await act(async () => click(target).click())
     expect(navigation.push).toHaveBeenLastCalledWith(target)
     expect(container.querySelector('nav')).toBe(sidebar)
+    expect(container.querySelector('.home-route-skeleton')).toBeNull()
+    expect(container.querySelector('.home-main-route h1')?.textContent).toBe(initialPath)
+
+    await act(async () => { vi.advanceTimersByTime(150) })
     expect(container.querySelector('main [role="status"]')?.textContent).toBe(`正在加载${label}…`)
     expect(container.querySelector('main h1')?.closest('[hidden]')).not.toBeNull()
     expect(pendingOverlay()).toBeNull()
@@ -101,10 +105,12 @@ describe('首页主侧栏导航', () => {
   })
 
   it.each([
-    ['/videos/', '正在加载视频页面…'],
-    ['/works', '正在加载我的作品页面…'],
-    ['/another-page', '正在加载页面…']
-  ])('共用布局为尚未就绪的 %s 渲染骨架', async (path, message) => {
+    ['/videos/', '正在加载视频页面…', '.home-media-loading-composer'],
+    ['/', '正在加载首页…', '.home-hero-frame .home-composer-box'],
+    ['/works', '正在加载我的作品页面…', '.works-lib-toolbar + .works-lib-grid--media'],
+    ['/assets', '正在加载资产库页面…', '.assets-lib-toolbar + .works-lib-grid'],
+    ['/another-page', '正在加载页面…', '.home-route-skeleton__cards']
+  ])('共用布局为尚未就绪的 %s 渲染对应布局的骨架', async (path, message, layout) => {
     navigation.path = path
     const { promise, resolve } = Promise.withResolvers<string>()
     function Content() {
@@ -115,6 +121,7 @@ describe('首页主侧栏导航', () => {
     const sidebar = container.querySelector('nav')
     expect(sidebar).not.toBeNull()
     expect(container.querySelector('main [role="status"]')?.textContent).toBe(message)
+    expect(container.querySelector(`.home-route-skeleton ${layout}`)).not.toBeNull()
 
     await act(async () => resolve('页面已就绪'))
     expect(container.querySelector('main [role="status"]')).toBeNull()

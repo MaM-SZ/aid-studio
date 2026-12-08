@@ -16,6 +16,7 @@ import { canvasRetryLedger } from '@/utils/canvas/canvasRetryLedger'
 import { stableCanvasJson } from '@/utils/canvas/canvasWorkspaceAdapter'
 import { buildLegacyCanvasImport, listLegacyCanvasCandidates, type LegacyCanvasCandidate } from '@/utils/canvas/canvasLegacyImport'
 import { HomeCanvasNodeThumb } from '~/components/home/theme/HomeCanvasNodeThumb'
+import { HomeRecentSkeleton } from '@/components/home/HomeLoadingParts'
 import WorksLibraryAddCard from '@/components/home/WorksLibraryAddCard'
 import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTooltip'
 import { emptyImageIconUrl } from '@/utils/emptyImageIcon'
@@ -460,7 +461,7 @@ function CanvasProjectCollectionContent({
         }}
       />
       {variant === 'home' ? (
-        enabled && !loading ? (
+        enabled && loading && !items.length ? <HomeRecentSkeleton /> : enabled ? (
           <section className="home-recent-section" aria-label="最近画布">
             <div className="home-recent-section__heading">
               <h2>最近画布</h2>

@@ -19,6 +19,8 @@ function routePath(href: string) {
   return href.split(/[?#]/, 1)[0].replace(/\/$/, '') || '/'
 }
 
+const ROUTE_SKELETON_DELAY_MS = 120
+
 /**
  * home-new 壳层（原 layouts/home-new.vue）：
  * 左侧固定侧栏 + 右侧滚动主区，承载充值弹窗 / 用户菜单 / 创建作品弹窗。
@@ -28,7 +30,15 @@ export function HomeNewShell({ children }: { children: ReactNode }) {
   const currentPath = routePath(pathname)
   const { navigate, isPending: navigationPending, pendingHref } = useRouteNavigation()
   const pendingPath = pendingHref ? routePath(pendingHref) : undefined
-  const showPending = Boolean(pendingPath && pendingPath !== currentPath)
+  const changingPage = Boolean(pendingPath && pendingPath !== currentPath)
+  const [slowNavigation, setSlowNavigation] = useState(false)
+  useEffect(() => {
+    if (!changingPage) return
+    const timer = window.setTimeout(() => setSlowNavigation(true), ROUTE_SKELETON_DELAY_MS)
+    return () => window.clearTimeout(timer)
+  }, [changingPage])
+  if (!changingPage && slowNavigation) setSlowNavigation(false)
+  const showPending = changingPage && slowNavigation
   const homeCreateModal = useHomeShellCreateModal()
   const createOpen = homeCreateModal.showCreateFirstStepModal
   const [createReady, setCreateReady] = useState(false)

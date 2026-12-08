@@ -19,6 +19,7 @@ import {
   userAssetCustomUpdate
 } from '~/utils/businessApi'
 import { WorksCardDeleteIcon, WorksCardEditIcon } from '~/components/home/WorksCardActionIcons'
+import { HomeLibraryCardSkeletons } from '~/components/home/HomeLoadingParts'
 import sceneNorSvg from '~/assets/img/icon/scene-nor.svg'
 import sceneSelSvg from '~/assets/img/icon/scene-sel.svg'
 import characterNorSvg from '~/assets/img/icon/character-nor.svg'
@@ -365,6 +366,7 @@ export function AssetsLibraryPanel() {
   )
 
   const assetsEmpty = assetListInitialLoaded && !assetListLoading && myAssets.length === 0
+  const assetsPending = !myAssets.length && (!assetListInitialLoaded || assetListLoading)
 
   /** 首屏由 loadAssetTypesAndList 拉取；Tab/搜索变化再请求，避免与挂载叠成双请求 */
   const assetsBootstrappedRef = useRef(false)
@@ -663,6 +665,7 @@ export function AssetsLibraryPanel() {
               onClick={openCreateModal}
             />
           ) : null}
+          {assetsPending && <HomeLibraryCardSkeletons variant="assets" count={4} addCard label="正在加载资产" />}
           {myAssets.map((asset, index) => (
             <article
               key={assetListKey(asset)}
@@ -762,13 +765,13 @@ export function AssetsLibraryPanel() {
             </div>
           ) : null}
 
-          {!assetsEmpty ? (
+          {!assetsEmpty && !assetsPending ? (
             <div className="assets-lib-list-footer">
               <InfiniteScrollLoadFooter
-                loading={(assetListLoading && myAssets.length === 0) || assetListLoadingMore}
+                loading={assetListLoadingMore}
                 hasMore={assetListHasMore}
                 hasItems={myAssets.length > 0}
-                loadingText={assetListLoadingMore ? '正在加载更多资产…' : '正在加载资产…'}
+                loadingText="正在加载更多资产…"
               />
             </div>
           ) : null}

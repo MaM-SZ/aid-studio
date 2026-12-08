@@ -5,6 +5,7 @@ import { SearchOutlined } from '@ant-design/icons'
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import CasePlazaMasonry from '~/components/home/CasePlazaMasonry'
+import { HomeRecentSkeleton } from '~/components/home/HomeLoadingParts'
 import HomeComposer from '~/components/home/composer/HomeComposer'
 import { GallerySubmitIcon } from '~/components/home/GallerySubmitIcon'
 import { HomeRecordFooter } from '~/components/home/HomeRecordFooter'
@@ -31,7 +32,7 @@ import '~/components/home/home-ui-v4.css'
 
 const CanvasProjectCollection = dynamic(
   () => import('~/components/canvas/CanvasProjectCollection').then((mod) => mod.CanvasProjectCollection),
-  { ssr: false }
+  { ssr: false, loading: HomeRecentSkeleton }
 )
 const CanvasPublicationGalleryContent = dynamic(
   () => import('@/components/canvas/CanvasPublicationGallery').then((mod) => mod.CanvasPublicationGalleryContent),

@@ -3,6 +3,7 @@
 import { Button, Empty, Image, Spin } from 'antd'
 import { useRef, useState } from 'react'
 import WorksLibraryAddCard from '@/components/home/WorksLibraryAddCard'
+import { HomeLibraryCardSkeletons } from '@/components/home/HomeLoadingParts'
 import { openLoginModal } from '@/stores/loginModal'
 import { useUserStore } from '@/stores/user'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -70,6 +71,7 @@ export function SavedMediaWorksPanel({ kind, query, onUploaded }: {
       <div className="works-lib-grid works-lib-grid--media">
         <WorksLibraryAddCard label={uploading ? '上传中…' : `新建${typeLabel}`} hint="上传本地素材"
           disabled={uploading || works.loading || Boolean(works.error)} onClick={openFilePicker} />
+        {works.loading && !works.items.length && <HomeLibraryCardSkeletons label="正在加载作品" />}
         {works.items.map(work => <article className="works-lib-card" key={work.id}>
           <div className="works-lib-card__cover">
             {kind === 'image' ? <Image src={work.url} alt={work.title} />
@@ -79,7 +81,7 @@ export function SavedMediaWorksPanel({ kind, query, onUploaded }: {
         </article>)}
       </div>
     </Image.PreviewGroup>
-    {works.loading && <Spin aria-label="正在加载作品" />}
+    {works.loading && works.items.length > 0 && <Spin aria-label="正在加载更多作品" />}
     {!works.loading && works.error && <p role="alert">{works.error} <Button type="link" onClick={works.retry}>重试</Button></p>}
     {uploadError && <p role="alert">{uploadError}</p>}
     {!works.loading && !works.error && works.hasMore && <Button onClick={works.loadMore}>加载更多</Button>}
