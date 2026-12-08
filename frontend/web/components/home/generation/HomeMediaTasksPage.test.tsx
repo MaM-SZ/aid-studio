@@ -233,6 +233,28 @@ describe('独立生成工作区', () => {
     expect(container.textContent).not.toContain('上游')
   })
 
+  it('把每张阿里云 OSS 成品图片交给浏览器直接下载', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const imageUrls = [
+      'https://rc-aigc-studio.oss-cn-shenzhen.aliyuncs.com/first.png',
+      'https://rc-aigc-studio.oss-cn-shenzhen.aliyuncs.com/second.webp?signature=abc',
+      'https://rc-aigc-studio.oss-cn-shenzhen.aliyuncs.com.example.com/third.png'
+    ]
+    readTask.mockResolvedValueOnce({ taskId: '42', mediaType: 'IMAGE', status: 'SUCCEEDED',
+      imageResults: imageUrls.map(url => ({ url })) })
+    window.history.replaceState(null, '', '/images?task=42')
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind: 'image' })))
+
+    const actions = [...container.querySelectorAll('.home-media-result-actions .ant-btn')]
+      .filter(action => action.textContent?.trim() === '下载图片')
+    expect(actions.map(action => action.tagName)).toEqual(['A', 'A', 'BUTTON'])
+    expect(actions.slice(0, 2).map(action => action.getAttribute('href'))).toEqual(imageUrls.slice(0, 2))
+    expect(actions.slice(0, 2).every(action => action.hasAttribute('download'))).toBe(true)
+  })
+
   it('将多图任务中点击的那一张保存为作品', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const task = { taskId: '987654321012345678', mediaType: 'IMAGE', status: 'SUCCEEDED', prompt: '测试',

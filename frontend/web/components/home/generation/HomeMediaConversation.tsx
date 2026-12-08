@@ -62,6 +62,18 @@ function GeneratedVideo({ url, onError }: { url: string; onError?: () => void })
   return <video src={url} controls playsInline preload="metadata" aria-label="生成的视频" onError={onError} />
 }
 
+function ossImageDownloadHref(result: string): string | undefined {
+  // This bucket's standard endpoint serves generated images as attachments without requiring CORS.
+  try {
+    const url = new URL(result)
+    if (url.protocol === 'https:' && url.host === 'rc-aigc-studio.oss-cn-shenzhen.aliyuncs.com' && !url.username && !url.password) {
+      return result
+    }
+  } catch {
+    return undefined
+  }
+}
+
 function GenerationSettings({ task, kind }: { task: UserGenerationTask; kind: HomeMediaKind }) {
   const settings = task.generationSettings
   const modelCode = task.modelName?.trim() || task.generationInput?.modelName?.trim()
@@ -162,13 +174,15 @@ export function HomeMediaAgentReply({ kind, task, prompt, error, onRetry, action
   function resultActions(taskId: string, result: string, index: number) {
     const key = `${taskId}:${index}`
     const isSaved = saved.includes(key)
+    const downloadHref = kind === 'image' ? ossImageDownloadHref(result) : undefined
     return <>
       <Button size="small" icon={<SaveOutlined />} disabled={isSaved || Boolean(saving && saving !== key)}
         loading={saving === key} onClick={() => { void saveWork(taskId, index) }}>
         {isSaved ? '已保存' : '保存作品'}
       </Button>
-      <Button size="small" icon={<DownloadOutlined />}
-        onClick={() => { void downloadMediaFileWithToast(result, undefined, label) }}>下载{label}</Button>
+      {downloadHref ? <Button size="small" icon={<DownloadOutlined />} href={downloadHref} download>下载{label}</Button>
+        : <Button size="small" icon={<DownloadOutlined />}
+          onClick={() => { void downloadMediaFileWithToast(result, undefined, label) }}>下载{label}</Button>}
     </>
   }
 
