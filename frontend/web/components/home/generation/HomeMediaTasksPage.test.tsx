@@ -65,6 +65,30 @@ afterEach(async () => {
 })
 
 describe('独立生成工作区', () => {
+  it.each([['image', '图片'], ['video', '视频']] as const)(
+    '%s 等待任务列表时显示输入面板，加载占位只出现在列表',
+    async (kind, label) => {
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+      let finish: (page: { items: UserStandaloneGenerationTask[]; nextCursor: null }) => void = () => {}
+      listTasks.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      container = document.createElement('div')
+      document.body.append(container)
+      root = createRoot(container)
+      await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind })))
+
+      const history = container.querySelector(`[aria-label="${label}任务列表"]`)
+      const result = container.querySelector(`[aria-label="${label}结果"]`)
+      expect(container.querySelector(`[aria-label="${label}输入面板"]`)).not.toBeNull()
+      expect(history?.querySelector('[role="status"][aria-label="正在加载任务"]')).not.toBeNull()
+      expect(history?.querySelector('.ant-spin')).toBeNull()
+      expect(result?.querySelector('[aria-label="正在加载任务"]')).toBeNull()
+
+      await act(async () => finish({ items: [], nextCursor: null }))
+      expect(history?.querySelector('[aria-label="正在加载任务"]')).toBeNull()
+      expect(history?.textContent).toContain('还没有创作记录')
+    }
+  )
+
   it.each([['image', '图片', '/images'], ['video', '视频', '/videos']] as const)(
     '%s 进入页面时就显示输入面板，提交后刷新任务并选中结果',
     async (kind, label, path) => {

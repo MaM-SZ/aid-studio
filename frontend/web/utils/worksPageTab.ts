@@ -24,7 +24,7 @@ export function resolveWorksPageTab(
   if (raw === WORKS_PAGE_TAB_SUBMISSION) return WORKS_PAGE_TAB_SUBMISSION
   if (raw === WORKS_PAGE_TAB_SERIES || raw === 'tv') return WORKS_PAGE_TAB_SERIES
   if (raw === WORKS_PAGE_TAB_FILM || raw === 'movie') return WORKS_PAGE_TAB_FILM
-  return WORKS_PAGE_TAB_FILM
+  return 'image'
 }
 
 export function buildWorksPageHref(currentSearch: string, tab: WorksPageTab): string {
@@ -32,8 +32,7 @@ export function buildWorksPageHref(currentSearch: string, tab: WorksPageTab): st
     currentSearch.startsWith('?') ? currentSearch.slice(1) : currentSearch
   )
   params.delete('type')
-  if (tab === WORKS_PAGE_TAB_FILM) params.delete(WORKS_PAGE_TAB_QUERY_KEY)
-  else params.set(WORKS_PAGE_TAB_QUERY_KEY, tab)
+  params.set(WORKS_PAGE_TAB_QUERY_KEY, tab)
   const qs = params.toString()
   return qs ? `/works?${qs}` : '/works'
 }

@@ -1,7 +1,6 @@
 'use client'
 
 import { HtmlShellClass } from '@/components/app/HtmlShellClass'
-import { PageLoadingOverlay } from '~/components/common/PageLoadingOverlay'
 import { useRouteNavigation } from '~/hooks/useRouteNavigation'
 import dynamic from 'next/dynamic'
 import { usePathname } from 'next/navigation'
@@ -36,13 +35,12 @@ export function HomeNewShell({ children }: { children: ReactNode }) {
       className={`home-layout-root${isGalleryRoute ? ' home-ui-v4-shell' : ''}`}
       data-home-theme={isGalleryRoute ? homeTheme : undefined}
     >
-      {navigationPending && <PageLoadingOverlay label="页面切换中…" />}
       <HtmlShellClass classes="home-page-shell app-shell-create layout-home-new" />
       <div className="home-new-page">
         <AppSidebar navigate={navigate} />
 
         <div className="home-new-main-wrap">
-          <main className="home-new-main">
+          <main className="home-new-main" aria-busy={navigationPending}>
             <div className="home-route-transition-host">
               {/*
                 原 Vue 版此处用 Suspense 规避 layout Transition + NuxtPage 叠层导致页面 onMounted

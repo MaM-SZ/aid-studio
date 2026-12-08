@@ -3,7 +3,6 @@
 import { ExportOutlined,SearchOutlined } from '@ant-design/icons'
 import { message,Modal,Tooltip } from 'antd'
 import { InfiniteScrollLoadFooter } from '~/components/common/InfiniteScrollLoadFooter'
-import { PageLoadingOverlay } from '~/components/common/PageLoadingOverlay'
 import { useRouter,useSearchParams } from 'next/navigation'
 import type { CSSProperties,ReactNode,SyntheticEvent } from 'react'
 import { useCallback,useEffect,useMemo,useRef,useState } from 'react'
@@ -563,7 +562,6 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
       aria-busy={isWorksProjectTab(workType) && listLoading}
       className="works-page home-new-sub-page works-library-figma"
     >
-      {isWorksProjectTab(workType) && listLoading && <PageLoadingOverlay label="正在加载我的作品…" />}
       <div className="page-content works-library-figma__inner">
         <header className="works-lib-header">
           <h1 className="works-lib-header__title">我的作品</h1>
@@ -627,6 +625,10 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
         ) : (
           <div ref={worksLibGridRef} className="works-lib-grid">
           <WorksLibraryAddCard label="新建作品" onClick={goToCreate} />
+          {listLoading && !myWorks.length && <>
+            <div className="works-lib-card__cover works-lib-card__cover--skeleton" role="status" aria-label="正在加载我的作品" />
+            <div className="works-lib-card__cover works-lib-card__cover--skeleton" aria-hidden="true" />
+          </>}
           {filteredWorks.map((work, workIdx) => (
             <article
               key={work.id}

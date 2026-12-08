@@ -45,10 +45,10 @@ const MIN_ROUTE_OVERLAY_MS = 420
 /** 极端兜底：避免 chunk 失败导致遮罩永久卡住 */
 const MAX_ROUTE_OVERLAY_MS = 20000
 
-/** 首页壳层路由：侧栏 /、/works、/assets 之间切换不显示全屏 loading */
+/** 首页主侧栏页面之间切换时不显示全屏加载。 */
 function isHomeShellPath(fullPath: string): boolean {
   const path = (fullPath.split('?')[0].split('#')[0] || '/').replace(/\/$/, '') || '/'
-  if (path === '/') return true
+  if (path === '/' || path === '/images' || path === '/videos') return true
   if (path === '/works' || path.startsWith('/works/')) return true
   if (path === '/assets' || path.startsWith('/assets/')) return true
   return false
@@ -241,8 +241,7 @@ export function AppShellOverlay() {
       showRouteOverlay()
     }
 
-    // /、/works、/assets 之间互跳：不触发全屏 loading
-    if (isHomeShellPath(pathname) && isHomeShellPath(oldPath)) {
+    if (fromHome && toHome) {
       return
     }
     enterLoading()

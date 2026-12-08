@@ -3,6 +3,19 @@ import { buildWorksPageHref, isWorksProjectTab, resolveWorksPageTab } from '@/ut
 import { buildHomeMediaRequest } from './homeMediaGeneration'
 
 describe('独立生成的作品', () => {
+  it('打开没有分类参数的作品页时默认显示图片', () => {
+    expect(resolveWorksPageTab()).toBe('image')
+  })
+
+  it('选择电影/短片时在链接中保留该分类', () => {
+    const href = buildWorksPageHref('?type=tv&from=studio', 'film')
+    const { searchParams } = new URL(href, 'https://example.test')
+    expect(searchParams.get('from')).toBe('studio')
+    expect(searchParams.has('type')).toBe(false)
+    expect(resolveWorksPageTab(searchParams.get('tab'))).toBe('film')
+    expect(resolveWorksPageTab(null, 'movie')).toBe('film')
+  })
+
   it.each(['image', 'video'] as const)('通过 URL 切换到 %s 作品分类', kind => {
     const tab = resolveWorksPageTab(kind)
     expect(tab).toBe(kind)

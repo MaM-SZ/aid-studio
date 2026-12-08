@@ -96,11 +96,30 @@
 }
 
 .home-media-history-body { padding: 0 10px 12px; }
-.home-media-history-message {
-  margin: 0;
-  padding: 8px;
-  color: var(--media-secondary);
-  font-size: 15px;
+.home-media-history-skeleton {
+  display: grid;
+  gap: 14px;
+  padding: 10px 8px;
+}
+.home-media-history-skeleton > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.home-media-history-skeleton > span::before,
+.home-media-history-skeleton > span::after {
+  content: '';
+  background: var(--home-s2, var(--ui-surface-hover));
+}
+.home-media-history-skeleton > span::before {
+  flex: 0 0 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+.home-media-history-skeleton > span::after {
+  width: min(60%, 104px);
+  height: 10px;
+  border-radius: 4px;
 }
 
 .home-media-history-empty {

@@ -1,7 +1,7 @@
 'use client'
 
 import { FileImageOutlined, HistoryOutlined, PlusOutlined, VideoCameraOutlined } from '@ant-design/icons'
-import { Button, Empty, Spin } from 'antd'
+import { Button, Empty } from 'antd'
 import Link from 'next/link'
 import NextImage from 'next/image'
 import { useSearchParams } from 'next/navigation'
@@ -243,7 +243,11 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
             <Button type="text" icon={<PlusOutlined />} aria-label="新增任务" title="新增任务" onClick={startNewTask} />
           </header>
           <div className="home-media-history-body">
-            {listLoading ? <div className="home-media-history-message"><Spin aria-label="正在加载任务" /></div> : null}
+            {listLoading && !threads.length && <div className="home-media-history-skeleton" role="status" aria-label="正在加载任务">
+              <span aria-hidden="true" />
+              <span aria-hidden="true" />
+              <span aria-hidden="true" />
+            </div>}
             {!listLoading && !tasks.length && !listError && (
               <div className="home-media-history-empty">
                 <span className="home-media-thumbnail" aria-hidden="true"><HistoryOutlined /></span>
@@ -295,7 +299,7 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
                   : selectedId ? <HomeMediaAgentReply key={selectedId} kind={kind} task={selected} prompt={legacyPrompt}
                       actions={resultActions} error={selectedDetail?.error}
                       onRetry={() => setDetailRevision(value => value + 1)} />
-                  : !isNewTask && listLoading ? <div className="home-media-result-message"><Spin aria-label="正在加载任务" /></div>
+                  : !isNewTask && listLoading ? null
                     : <div className="home-media-welcome">
                       <span className="home-media-welcome-icon" aria-hidden="true"><Icon /></span>
                       <h2>{welcome.title}</h2>
