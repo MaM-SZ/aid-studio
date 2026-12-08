@@ -257,6 +257,10 @@
 html[data-aid-ui='v10'] .home-media-composer .studio-composer-prompt-editor__tiptap:focus-visible {
   outline: none;
 }
+/* Reserve the full scroll viewport height so long prompts stay above the footer. */
+.home-media-composer.studio-workspace .studio-composer:not(.is-expanded):not(.is-centered) .studio-composer__prompt-wrap {
+  flex-basis: auto;
+}
 .home-media-composer .studio-composer__tools { flex-wrap: wrap; }
 
 @media (max-height: 600px), (max-width: 720px) {
