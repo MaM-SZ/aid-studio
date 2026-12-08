@@ -11,6 +11,11 @@ import java.util.Map;
 
 @Data
 public class MediaVideoGenerateRequest {
+    private StandaloneGenerationLabels generationLabels;
+
+    /** Owner-facing input for repeating a standalone task. Set by the generation facade. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private Map<String, Object> generationInput;
 
     // 指定模型名称（可选）：为空时走后端默认模型路由策略。
     private String modelName;

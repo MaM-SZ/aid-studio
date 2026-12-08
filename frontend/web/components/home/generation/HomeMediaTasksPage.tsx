@@ -11,13 +11,14 @@ import type { HomeThemeId } from '@/components/home/theme/homeTheme'
 import { openLoginModal } from '@/stores/loginModal'
 import { useUserStore } from '@/stores/user'
 import type { UserGenerationResponse, UserGenerationTask } from '@/types/generation-api'
+import type { StudioNodeData } from '@/types/studio'
 import { apiErrorMessage } from '@/utils/apiError'
 import {
-  userStandaloneGenerationTasks, type UserStandaloneGenerationTask
+  userGenerationImage, userGenerationQuote, userGenerationVideo, userStandaloneGenerationTasks, type UserStandaloneGenerationTask
 } from '@/utils/business/generation'
 import { HomeMediaComposer } from './HomeMediaComposer'
-import { HomeMediaAgentReply, HomeMediaConversation, HomeMediaUserMessage, useHomeMediaTask } from './HomeMediaConversation'
-import { HOME_MEDIA, homeMediaTaskHref, isHomeMediaTaskActive, type HomeMediaKind } from './homeMediaGeneration'
+import { HomeMediaAgentReply, HomeMediaConversation, useHomeMediaTask } from './HomeMediaConversation'
+import { HOME_MEDIA, homeMediaEditDraft, homeMediaTaskHref, isHomeMediaTaskActive, type HomeMediaKind } from './homeMediaGeneration'
 import './home-media-generation.css'
 
 const taskStatusLabels: Record<string, string> = {
@@ -59,6 +60,21 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
   const listRevisionRef = useRef(0)
   const [draftRevision, setDraftRevision] = useState(0)
   const draftRevisionRef = useRef(0)
+  const [editing, setEditing] = useState<{ scope: string; draft: Partial<StudioNodeData> }>()
+  const [replay, setReplay] = useState<{ scope: string; taskId: string; busy?: boolean; error?: string }>()
+  const submissionLock = useRef(false)
+  const [submitting, setSubmitting] = useState(false)
+  const beginSubmission = useCallback(() => {
+    if (submissionLock.current) return false
+    submissionLock.current = true
+    setSubmitting(true)
+    return true
+  }, [])
+  const endSubmission = useCallback(() => {
+    submissionLock.current = false
+    setSubmitting(false)
+  }, [])
+  const replayAttempt = useRef<{ taskId: string; id: string }>(undefined)
   const [historyRevision, setHistoryRevision] = useState(0)
   const [detailRevision, setDetailRevision] = useState(0)
   const [pageLoading, setPageLoading] = useState(false)
@@ -78,6 +94,8 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
   const Icon = kind === 'image' ? FileImageOutlined : VideoCameraOutlined
   const welcome = welcomeCopy[kind]
   const scopeKey = sessionId ? `session:${sessionId}` : `task:${selectedId ?? 'new'}`
+  const activeScope = useRef(scopeKey)
+  useEffect(() => { activeScope.current = scopeKey }, [scopeKey])
   const sessionHref = (id: string) => `${HOME_MEDIA[kind].path}?${new URLSearchParams({ session: id })}`
   const blockedReason = invalidId ? '任务编号无效'
     : sessionId && (!currentTurn || currentTurn.unavailable) ? '请先加载对话记录'
@@ -139,6 +157,7 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
   }
 
   function resetDraft() {
+    setEditing(undefined)
     draftRevisionRef.current += 1
     setDraftRevision(draftRevisionRef.current)
   }
@@ -146,6 +165,50 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
   function startNewTask() {
     resetDraft()
     if (!isNewTask) router.push(homeMediaTaskHref(kind, 'new'), { scroll: false })
+  }
+
+  const composerSession = sessionId ? { sessionId }
+    : selectedId ? { sourceTaskId: selectedId, title: Array.from(legacyPrompt).slice(0, 40).join('') } : undefined
+
+  function editTask(task: UserGenerationTask, prompt: string) {
+    if (submissionLock.current) return
+    resetDraft()
+    setEditing({ scope: scopeKey, draft: homeMediaEditDraft(kind, task, prompt) })
+  }
+
+  async function regenerate(task: UserGenerationTask) {
+    const input = task.generationInput
+    if (!input || blockedReason || isHomeMediaTaskActive(task.status) || !beginSubmission()) return
+    const taskId = String(task.taskId)
+    const scope = scopeKey
+    const stillCurrent = () => useUserStore.getState().token === token && activeScope.current === scope
+      && draftRevisionRef.current === draftRevision
+    setReplay({ scope, taskId, busy: true })
+    try {
+      const attempt = replayAttempt.current?.taskId === taskId ? replayAttempt.current.id : crypto.randomUUID()
+      replayAttempt.current = { taskId, id: attempt }
+      const payload = { ...input, clientRequestId: attempt, session: composerSession }
+      const quote = await userGenerationQuote(kind, payload)
+      if (!stillCurrent()) return
+      if (quote.matched === false) throw new Error('当前设置无法报价，请重新编辑后提交')
+      const response = await (kind === 'image' ? userGenerationImage(payload) : userGenerationVideo(payload))
+      if (!response?.task?.taskId) throw new Error('未收到任务编号，请重试')
+      replayAttempt.current = undefined
+      if (useUserStore.getState().token === token) accepted(response, stillCurrent())
+    } catch (error) {
+      if (stillCurrent()) setReplay({ scope, taskId, error: apiErrorMessage(error, '再次生成失败，请重试') })
+    } finally {
+      endSubmission()
+      setReplay(current => current?.scope === scope && current.taskId === taskId && current.busy ? undefined : current)
+    }
+  }
+
+  const resultActions = {
+    ...(replay?.scope === scopeKey ? replay : {}),
+    blocked: Boolean(blockedReason || submitting),
+    editBlocked: submitting,
+    onEdit: editTask,
+    onRegenerate: (task: UserGenerationTask) => { void regenerate(task) }
   }
 
   function accepted(response: UserGenerationResponse, selectResult: boolean) {
@@ -217,14 +280,13 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
         <div className="home-media-workspace">
           <section className="home-media-result" aria-label={`${label}结果`}>
             {sessionId && !invalidId ? <HomeMediaConversation key={sessionId} kind={kind} sessionId={sessionId}
-              revision={historyRevision} onTask={onTask} onHistory={onHistory} />
+              revision={historyRevision} onTask={onTask} onHistory={onHistory} actions={resultActions} />
               : <div className={`home-media-result-body${selectedId && !invalidId ? ' home-media-dialogue home-media-dialogue--single' : ''}`}>
                 {invalidId ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="任务编号无效" />
-                  : selectedId ? <>
-                    <HomeMediaUserMessage prompt={legacyPrompt} />
-                    <HomeMediaAgentReply kind={kind} task={selected} error={selectedDetail?.error}
+                  : selectedId ? <HomeMediaAgentReply key={selectedId} kind={kind} task={selected} prompt={legacyPrompt}
+                      actions={resultActions} error={selectedDetail?.error}
                       onRetry={() => setDetailRevision(value => value + 1)} />
-                  </> : !isNewTask && listLoading ? <div className="home-media-result-message"><Spin aria-label="正在加载任务" /></div>
+                  : !isNewTask && listLoading ? <div className="home-media-result-message"><Spin aria-label="正在加载任务" /></div>
                     : <div className="home-media-welcome">
                       <span className="home-media-welcome-icon" aria-hidden="true"><Icon /></span>
                       <h2>{welcome.title}</h2>
@@ -233,8 +295,9 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
               </div>}
           </section>
           <HomeMediaComposer key={`${scopeKey}:${draftRevision}`} kind={kind} token={token}
-            session={sessionId ? { sessionId } : selectedId ? { sourceTaskId: selectedId, title: Array.from(legacyPrompt).slice(0, 40).join('') } : undefined}
-            blockedReason={blockedReason} onAccepted={accepted} />
+            session={composerSession} initialDraft={editing?.scope === scopeKey ? editing.draft : undefined}
+            blockedReason={blockedReason || (replay?.busy ? '正在提交生成任务' : undefined)}
+            beginSubmission={beginSubmission} endSubmission={endSubmission} onAccepted={accepted} />
         </div>
       </div>
     </section>

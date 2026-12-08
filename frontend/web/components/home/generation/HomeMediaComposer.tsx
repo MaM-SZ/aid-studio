@@ -23,7 +23,7 @@ import { userGenerationImage, userGenerationQuote, userGenerationVideo } from '@
 import { canvasThemeFromSite } from '@/utils/studio/studioSiteTheme'
 import { useV10Theme } from '@/utils/v10ThemePreference'
 import { buildHomeMediaRequest, homeMediaCapability, HOME_MEDIA, type HomeMediaKind, type SavedWorkReference } from './homeMediaGeneration'
-import type { StudioComposerRef } from '@/types/studio'
+import type { StudioComposerRef, StudioNodeData } from '@/types/studio'
 import { useSavedMediaWorks } from './useSavedMediaWorks'
 import '@/components/studio/composer/studio-composer.css'
 
@@ -32,19 +32,27 @@ type Props = {
   token: string
   session?: UserGenerationBaseRequest['session']
   blockedReason?: string
+  initialDraft?: Partial<StudioNodeData>
+  beginSubmission: () => boolean
+  endSubmission: () => void
   onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void
 }
 
-export function HomeMediaComposer({ kind, token, session, blockedReason, onAccepted }: Props) {
+export function HomeMediaComposer({ kind, token, session, blockedReason, initialDraft, beginSubmission, endSubmission, onAccepted }: Props) {
   const { label } = HOME_MEDIA[kind]
   const theme = useV10Theme()
-  const [store] = useState(() => createStudioComposerDraft(kind))
+  const [store] = useState(() => {
+    const draft = createStudioComposerDraft(kind)
+    if (initialDraft) draft.getState().updateNodeData(draft.getState().nodes[0].id, initialDraft)
+    return draft
+  })
   const node = useStore(store, state => state.nodes[0])
   const [promptDraft, setPromptDraft] = useState(node.data.prompt)
   const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
   const referenceInput = useRef<HTMLInputElement>(null)
+  const composerRef = useRef<HTMLElement>(null)
   const preview = useRef<string>(null)
   const uploadingRef = useRef(false)
   const sendingRef = useRef(false)
@@ -87,6 +95,13 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, onAccep
     }
   }, [])
 
+  useEffect(() => {
+    if (!initialDraft) return
+    const panel = composerRef.current
+    panel?.scrollIntoView?.({ block: 'nearest' })
+    panel?.querySelector<HTMLElement>('[contenteditable="true"], textarea')?.focus({ preventScroll: true })
+  }, [initialDraft])
+
   const updateNode = (patch: Partial<typeof node.data>) => store.getState().updateNodeData(node.id, patch)
   const currentAccount = () => mounted.current && useUserStore.getState().token === token
   const openFilePicker = () => referenceInput.current?.click()
@@ -126,6 +141,7 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, onAccep
       setPromptDraft(prompt)
       return
     }
+    if (!beginSubmission()) return
     sendingRef.current = true
     setSending(true)
     setError('')
@@ -143,13 +159,14 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, onAccep
     } catch (reason) {
       if (currentAccount()) setError(apiErrorMessage(reason, '提交生成任务失败，请重试'))
     } finally {
+      endSubmission()
       sendingRef.current = false
       if (currentAccount()) setSending(false)
     }
   }
 
   return (
-    <section className="home-media-input" aria-label={`${label}输入面板`} data-home-theme={theme}>
+    <section ref={composerRef} className="home-media-input" aria-label={`${label}输入面板`} data-home-theme={theme}>
       <StudioFreeThemeScope themeOverride={canvasThemeFromSite(theme)}>
         <div className="studio-workspace studio-workspace--free home-media-composer">
           <StudioComposerDraftContext.Provider value={store}>

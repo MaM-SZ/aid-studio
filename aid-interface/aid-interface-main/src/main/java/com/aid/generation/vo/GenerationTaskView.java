@@ -11,6 +11,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 /** 通用生成接口使用的任务视图，确保平台雪花 ID 对 JavaScript 无损。 */
 @Data
@@ -43,6 +44,13 @@ public class GenerationTaskView {
     private List<MediaTaskResponse.ImageResult> imageResults;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String prompt;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String createTime;
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Map<String, Object> generationSettings;
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Map<String, Object> generationInput;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String sessionId;
     private String textContent;
@@ -85,6 +93,9 @@ public class GenerationTaskView {
                 .ossUrl(source.getOssUrl())
                 .imageResults(source.getImageResults())
                 .prompt(source.getPrompt())
+                .createTime(source.getCreateTime())
+                .generationSettings(source.getGenerationSettings())
+                .generationInput(source.getGenerationInput())
                 .textContent(source.getTextContent())
                 .toolMessage(source.getToolMessage())
                 .toolContextAvailable(source.getToolContextAvailable())

@@ -1,5 +1,6 @@
 package com.aid.generation.dto;
 
+import com.aid.media.dto.StandaloneGenerationLabels;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -74,6 +75,8 @@ public final class GenerationRequests {
     @Data
     @EqualsAndHashCode(callSuper = true)
     public static class Image extends Base {
+        @Valid
+        private StandaloneGenerationLabels generationLabels;
         @Size(max = 100000, message = "提示词过长")
         private String prompt;
         @Size(max = 100000, message = "负向提示词过长")
@@ -187,6 +190,8 @@ public final class GenerationRequests {
     @Data
     @EqualsAndHashCode(callSuper = true)
     public static class Video extends Base {
+        @Valid
+        private StandaloneGenerationLabels generationLabels;
         @Size(max = 100000, message = "提示词过长")
         private String prompt;
         @Min(value = 1, message = "视频时长错误")

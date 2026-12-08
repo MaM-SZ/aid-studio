@@ -77,9 +77,7 @@ export function userGenerationSessionList(pageNum = 1, pageSize = 20) {
   )
 }
 
-export interface UserStandaloneGenerationTask extends UserGenerationTask {
-  createTime?: string | null
-}
+export type UserStandaloneGenerationTask = UserGenerationTask
 
 export function userStandaloneGenerationTasks(kind: 'image' | 'video', beforeTaskId?: string) {
   return post<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }>(

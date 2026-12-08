@@ -7,6 +7,7 @@ import lombok.Data;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -24,6 +25,14 @@ public class MediaTaskResponse {
     /** Saved prompt for the owner of a standalone image or video task. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String prompt;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String createTime;
+
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Map<String, Object> generationSettings;
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    private Map<String, Object> generationInput;
 
     public record ImageResult(@MediaUrl String url) { }
 

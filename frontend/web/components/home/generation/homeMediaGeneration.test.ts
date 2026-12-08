@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { studioCameraMarkToken } from '@/utils/studio/studioCameraMark'
 import { buildHomeMediaRequest, homeMediaTaskHref, isHomeMediaTaskActive } from './homeMediaGeneration'
 
 describe('首页独立媒体生成', () => {
+  it('独立生图单独保存风格和镜头的选择名称', () => {
+    const mark = studioCameraMarkToken({ id: '1', kind: 'shot_size', optionKey: 'close', label: '特写', description: '特写镜头' })
+    const input = buildHomeMediaRequest('image', `小猫 ${mark}`, 'model', 'req', { styleName: '写实', stylePrompt: '真实摄影' })
+    expect(input).toMatchObject({
+      prompt: '小猫 特写镜头\n风格：真实摄影',
+      generationLabels: { style: '写实', camera: '特写' }
+    })
+  })
   it('提交文生图，保留画布参数和精确的任务标识，无需项目或节点', () => {
     const input = buildHomeMediaRequest('image', '  雨夜街道  ', 'image-model', 'req-1', {
       aspectRatio: '16:9', count: 1, quality: '2k'

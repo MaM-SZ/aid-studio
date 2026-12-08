@@ -289,36 +289,123 @@ html[data-aid-ui='v10'] .home-media-composer .studio-composer-prompt-editor__tip
   flex-direction: column;
   gap: 22px;
 }
-.home-media-user-message,
 .home-media-agent-message {
+  align-self: flex-start;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+  align-items: flex-start;
+  gap: 16px;
+  inline-size: 100%;
+  min-inline-size: 0;
+  padding-block: 4px 16px;
+  border-block-end: 1px solid var(--home-line, var(--ui-border));
 }
-.home-media-user-message { align-self: flex-end; max-width: min(82%, 640px); }
-.home-media-agent-message { align-self: flex-start; width: min(100%, 720px); }
-.home-media-user-message > span,
-.home-media-agent-message > span {
-  color: var(--media-secondary);
-  font-size: 12px;
-  font-weight: 500;
-}
-.home-media-user-message > span { text-align: right; }
-.home-media-user-message > p,
+.home-media-agent-message:last-child { border-block-end: 0; padding-block-end: 0; }
 .home-media-agent-message > p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.home-media-user-message > p {
-  padding: 10px 14px;
-  border-radius: 12px 12px 4px 12px;
-  background: var(--home-s2, var(--ui-surface-hover));
+.home-media-agent-message > .home-media-result-prompt {
+  max-inline-size: 720px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
 }
-.home-media-dialogue .home-media-results { padding: 0; }
+.home-media-dialogue .home-media-results { inline-size: min(100%, 720px); padding: 0; }
 .home-media-dialogue .home-media-results:not(:has(> :nth-child(2))) { justify-items: start; }
 .home-media-dialogue .home-media-preview { align-items: flex-start; }
-.home-media-reply-progress { display: flex; align-items: center; gap: 8px; color: var(--media-secondary); }
+.home-media-reply-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  inline-size: min(100%, 288px);
+  aspect-ratio: 1;
+  border: 1px solid var(--home-line, var(--ui-border));
+  border-radius: 8px;
+  color: var(--media-secondary);
+  background: var(--home-s2, var(--ui-surface-hover));
+}
+/* Reserve the video frame before metadata arrives so the actions stay in place. */
+.home-media-agent-message[data-media-kind="video"] :is(.home-media-reply-progress, video) {
+  inline-size: min(100%, 400px, calc(max(96px, 100cqh - 196px) * var(--home-media-video-ratio)));
+  aspect-ratio: var(--home-media-video-ratio);
+}
 
-.home-media-result-actions {
+.home-media-generation-settings {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  max-inline-size: 100%;
+  margin: 0;
+}
+.home-media-generation-settings > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 4px 10px;
+  border: 1px solid var(--home-line-strong, var(--ui-border));
+  border-radius: 12px;
+  background: var(--home-s2, var(--ui-surface-hover));
+  font-size: 12px;
+  line-height: 16px;
+}
+.home-media-generation-settings dt { flex: none; color: var(--media-secondary); }
+.home-media-generation-settings dd {
+  min-inline-size: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.home-media-turn-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  inline-size: 100%;
+}
+.home-media-turn-time {
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--media-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.home-media-turn-actions,
+.home-media-result-actions {
+  --media-action-width: 96px;
+  --media-action-gap: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--media-action-gap);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.home-media-turn-actions > .ant-btn,
+.home-media-result-actions > .ant-btn {
+  inline-size: var(--media-action-width);
+  max-inline-size: 100%;
+  block-size: 28px;
+  padding-inline: 8px;
+}
+.home-media-turn-actions[data-single-result="true"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  inline-size: min(100%, calc(4 * var(--media-action-width) + 3 * var(--media-action-gap)));
+}
+.home-media-turn-actions[data-single-result="true"] > .ant-btn { inline-size: 100%; }
+
+@container (width < 420px) {
+  .home-media-turn-actions[data-single-result="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    inline-size: min(100%, calc(2 * var(--media-action-width) + var(--media-action-gap)));
+  }
+}
+
+.home-media-agent-message .home-media-turn-hint {
+  margin: 0;
+  color: var(--media-secondary);
+  font-size: 12px;
 }

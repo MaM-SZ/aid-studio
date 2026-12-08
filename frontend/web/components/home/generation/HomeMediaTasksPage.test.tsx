@@ -7,11 +7,14 @@ import type { UserGenerationResponse } from '@/types/generation-api'
 import type { UserGenerationSessionMessage, UserStandaloneGenerationTask } from '@/utils/business/generation'
 import { HomeMediaTasksPage } from './HomeMediaTasksPage'
 
-const { push, listTasks, readTask, readMessages, submitTask, saveWork, refreshTask } = vi.hoisted(() => ({
+const { push, listTasks, readTask, readMessages, submitTask, saveWork, refreshTask, quoteTask, generateImage, generateVideo } = vi.hoisted(() => ({
   push: vi.fn((href: string) => window.history.pushState(null, '', href)),
   listTasks: vi.fn(async (_kind: string): Promise<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }> =>
     ({ items: [], nextCursor: null })),
   saveWork: vi.fn(),
+  quoteTask: vi.fn(),
+  generateImage: vi.fn(),
+  generateVideo: vi.fn(),
   refreshTask: vi.fn(),
   readTask: vi.fn<(id: string) => Promise<UserStandaloneGenerationTask>>(),
   readMessages: vi.fn<(sessionId: string) => Promise<{ sessionId: string; items: UserGenerationSessionMessage[]; hasMore: boolean }>>(),
@@ -30,13 +33,14 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search)
 }))
 vi.mock('@/stores/user', () => ({
-  useUserStore: (select: (state: { token: string }) => unknown) => select({ token: 'test-token' })
+  useUserStore: Object.assign((select: (state: { token: string }) => unknown) => select({ token: 'test-token' }),
+    { getState: () => ({ token: 'test-token' }) })
 }))
-vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userRefreshVideoTaskStatus: refreshTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork }))
+vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userRefreshVideoTaskStatus: refreshTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork, userGenerationQuote: quoteTask, userGenerationImage: generateImage, userGenerationVideo: generateVideo }))
 vi.mock('./HomeMediaComposer', () => ({
-  HomeMediaComposer: ({ kind, session, onAccepted }: { kind: 'image' | 'video'; session?: unknown; onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void }) =>
+  HomeMediaComposer: ({ kind, session, initialDraft, onAccepted }: { kind: 'image' | 'video'; session?: unknown; initialDraft?: { prompt?: string; model?: string }; onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void }) =>
     createElement('section', { 'aria-label': `${kind === 'image' ? '图片' : '视频'}输入面板` },
-      createElement('input', { 'aria-label': '提示词' }),
+      createElement('input', { 'aria-label': '提示词', defaultValue: initialDraft?.prompt, 'data-model': initialDraft?.model }),
       createElement('button', { onClick: () => { void submitTask(session).then(response => onAccepted(response, true)) } }, '测试提交'))
 }))
 
@@ -91,7 +95,7 @@ describe('独立生成工作区', () => {
   it('刷新中断的原任务后直接展示成片，不提交生成', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const task = { taskId: '2128870936159895553', mediaType: 'VIDEO', status: 'FAILED',
-      userMessage: '任务已中断，重新发起', canRefreshUpstreamStatus: true }
+      userMessage: '任务已中断，重新发起', canRefreshUpstreamStatus: true, generationSettings: { durationSeconds: 5 } }
     readTask.mockResolvedValue(task)
     refreshTask.mockResolvedValueOnce('PROCESSING')
       .mockResolvedValueOnce({ status: 'SUCCEEDED', videoUrl: 'https://media.example.test/recovered.mp4' })
@@ -111,11 +115,77 @@ describe('独立生成工作区', () => {
     const video = container.querySelector('video[aria-label="生成的视频"]')
     expect(video?.getAttribute('src')).toBe('https://media.example.test/recovered.mp4')
     expect(video?.hasAttribute('controls')).toBe(true)
+    expect(video?.closest('article')?.querySelector('[aria-label="生成参数"]')?.textContent).toContain('5 秒')
     expect(container.textContent).not.toMatch(/上游|联系管理员/)
     await act(async () => video?.dispatchEvent(new Event('error')))
     expect(container.textContent).toContain('视频暂时无法播放，请刷新状态')
     expect(container.querySelector('video')).toBeNull()
     expect(submitTask).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['image', '/images', 'img', { aspectRatio: '1:1', quality: '2K', imageCount: 2, style: '写实', camera: '特写' },
+      ['模型历史名称', '1:1', '2K', '2 张', '写实', '特写']],
+    ['video', '/videos', 'video', { aspectRatio: '9:16', quality: '720p', durationSeconds: -1, audio: false, camera: '推进' },
+      ['模型历史名称', '9:16', '720p', '自动时长', '无声', '推进']]
+  ] as const)('%s 从任务详情读取当时的参数并显示在成品上方的同一张卡片', async (kind, path, media, settings, labels) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const task = { taskId: '42', mediaType: kind.toUpperCase(), status: 'SUCCEEDED', ossUrl: '/result',
+      modelName: 'model-code', createTime: '2026-12-05 23:15:01', generationSettings: { modelLabel: '模型历史名称', ...settings } }
+    readTask.mockResolvedValueOnce(task)
+    window.history.replaceState(null, '', `${path}?task=42`)
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind })))
+
+    const card = container.querySelector(`${media}`)?.closest('article')
+    const parameters = card?.querySelector('[aria-label="生成参数"]')
+    expect(card?.querySelector('.home-media-user-message')).toBeNull()
+    const result = card?.querySelector(media)
+    if (!parameters || !result) throw new Error('缺少参数或成品')
+    expect(parameters.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    if (kind === 'video') expect((card as HTMLElement).style.getPropertyValue('--home-media-video-ratio')).toBe('0.5625')
+    expect([...parameters.querySelectorAll('dd')].map(item => item.textContent)).toEqual(labels)
+    const time = card?.querySelector('time')
+    expect(time?.textContent).toBe(task.createTime)
+    expect(time?.getAttribute('datetime')).toBe('2026-12-05T23:15:01')
+    const actions = time?.parentElement?.querySelectorAll('.home-media-turn-actions > button')
+    expect(Array.from(actions ?? [], button => button.textContent?.trim())).toEqual([
+      '保存作品', kind === 'image' ? '下载图片' : '下载视频', '重新编辑', '再次生成'
+    ])
+  })
+
+  it.each(['image', 'video'] as const)('%s 重新编辑回填草稿，再次生成按原请求报价和提交', async kind => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const generationInput = { modelName: 'original-model', capabilityCode: kind === 'image' ? 'text_to_image' : 'text_to_video',
+      prompt: '原请求提示词', ...(kind === 'image' ? { size: '2K', expectedImageCount: 2 } : { durationSeconds: 5, audio: false }),
+      generationLabels: { editorPrompt: '原编辑器提示词' } }
+    const task = { taskId: '42', mediaType: kind.toUpperCase(), status: 'SUCCEEDED', prompt: generationInput.prompt,
+      ossUrl: '/original', generationInput }
+    readTask.mockResolvedValue(task)
+    quoteTask.mockResolvedValue({ matched: true })
+    const generate = kind === 'image' ? generateImage : generateVideo
+    generate.mockResolvedValue({ task: { ...task, taskId: '43', status: 'PENDING' } })
+    window.history.replaceState(null, '', `/${kind}s?task=42`)
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind })))
+
+    const action = (label: string) => [...container!.querySelectorAll('button')].find(button => (button.textContent ?? '').replace(/\s/g, '') === label)
+    const result = container.querySelector('.home-media-agent-message')
+    expect(result?.textContent).toContain('原编辑器提示词')
+    expect(result?.contains(action('重新编辑')!)).toBe(true)
+    await act(async () => action('重新编辑')?.click())
+    expect(container.querySelector<HTMLInputElement>('input[aria-label="提示词"]')?.value).toBe('原编辑器提示词')
+    expect(container.querySelector('input[aria-label="提示词"]')?.getAttribute('data-model')).toBe('original-model')
+    expect(generate).not.toHaveBeenCalled()
+    await act(async () => action('再次生成')?.click())
+    expect(quoteTask).toHaveBeenCalledWith(kind, expect.objectContaining(generationInput))
+    expect(generate).toHaveBeenCalledTimes(1)
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ ...generationInput, clientRequestId: expect.any(String), session: { sourceTaskId: '42', title: '原请求提示词' } }))
+    expect(push).toHaveBeenCalledWith(`/${kind}s?task=43`, { scroll: false })
   })
 
   it('打开旧任务时用面向用户的文案显示失败原因', async () => {
@@ -144,11 +214,11 @@ describe('独立生成工作区', () => {
     document.body.append(container)
     root = createRoot(container)
     await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind: 'image' })))
-    const buttons = [...container.querySelectorAll('button')].filter(button => button.textContent?.includes('保存到我的作品'))
+    const buttons = [...container.querySelectorAll('button')].filter(button => button.textContent?.includes('保存作品'))
     expect(buttons).toHaveLength(2)
     await act(async () => buttons[1].click())
     expect(saveWork).toHaveBeenCalledWith(task.taskId, 1)
-    expect(buttons[0].textContent).toContain('保存到我的作品')
+    expect(buttons[0].textContent).toContain('保存作品')
     expect(buttons[1].textContent).toContain('已保存')
   })
 
@@ -170,7 +240,7 @@ describe('独立生成工作区', () => {
       const result = () => container?.querySelector('.home-media-result img, .home-media-result video')?.getAttribute('src')
       await act(async () => render())
       expect(result()).toBe(first.ossUrl)
-      expect(container.querySelector('.home-media-user-message')?.textContent).toContain(first.prompt)
+      expect(container.querySelector('.home-media-result-prompt')?.textContent).toContain(first.prompt)
       expect(prompt()?.value).toBe('')
       prompt()!.value = '尚未提交的编辑'
 
@@ -180,7 +250,7 @@ describe('独立生成工作区', () => {
       })
       expect(readTask).toHaveBeenLastCalledWith('43')
       expect(result()).toBe(second.ossUrl)
-      expect(container.querySelector('.home-media-user-message')?.textContent).toContain(second.prompt)
+      expect(container.querySelector('.home-media-result-prompt')?.textContent).toContain(second.prompt)
       expect(prompt()?.value).toBe('')
     }
   )
@@ -192,8 +262,8 @@ describe('独立生成工作区', () => {
     container = document.createElement('div')
     document.body.append(container)
     root = createRoot(container)
-    const first = { taskId: '42', mediaType: 'IMAGE', status: 'SUCCEEDED', ossUrl: '/first.png', sessionId: '70' }
-    const second = { ...first, taskId: '43', ossUrl: '/second.png' }
+    const first = { taskId: '42', mediaType: 'IMAGE', status: 'SUCCEEDED', ossUrl: '/first.png', sessionId: '70', createTime: '2026-12-05 23:15:01' }
+    const second = { ...first, taskId: '43', ossUrl: '/second.png', createTime: '2026-12-05 23:16:02' }
     const messages = (prompt: string, taskId: string, seq: number): UserGenerationSessionMessage[] => [
       { messageId: `${seq}`, seqNo: seq, role: 'USER', status: 'SUCCEEDED', content: prompt.slice(0, 5),
         parts: [{ partId: `part-${seq}`, partSeq: 1, type: 'TEXT', text: prompt }] },
@@ -216,6 +286,7 @@ describe('独立生成工作区', () => {
     expect(workspace?.textContent).toContain('第二轮画两只猫')
     expect(workspace?.querySelector('img[src="/first.png"]')).not.toBeNull()
     expect(workspace?.querySelector('img[src="/second.png"]')).not.toBeNull()
+    expect([...workspace!.querySelectorAll('time')].map(time => time.textContent)).toEqual([first.createTime, second.createTime])
     expect(container.querySelectorAll('.home-media-task-list a')).toHaveLength(1)
     expect(input()?.value).toBe('')
     expect(push).not.toHaveBeenCalled()
@@ -233,7 +304,7 @@ describe('独立生成工作区', () => {
     await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind: 'image' })))
 
     const prompt = () => container?.querySelector<HTMLInputElement>('input[aria-label="提示词"]')
-    expect(container.querySelector('.home-media-user-message')?.textContent).toContain(task.prompt)
+    expect(container.querySelector('.home-media-result-prompt')?.textContent).toContain(task.prompt)
     expect(prompt()?.value).toBe('')
     prompt()!.value = '正在编辑的提示词'
     await act(async () => vi.advanceTimersByTimeAsync(3000))
@@ -264,7 +335,7 @@ describe('独立生成工作区', () => {
       expect(result?.querySelector('img, video')).not.toBeNull()
       expect(result?.querySelector('h2')).toBeNull()
       expect(history?.textContent).not.toContain('还没有创作记录')
-      expect(container.querySelector('.home-media-user-message')?.textContent).toContain('历史任务')
+      expect(container.querySelector('.home-media-result-prompt')?.textContent).toContain('历史任务')
       getPrompt()!.value = '旧草稿'
       const submit = () => container?.querySelector<HTMLButtonElement>(`[aria-label="${label}输入面板"] button`)?.click()
       let acceptPreviousTask!: (response: UserGenerationResponse) => void

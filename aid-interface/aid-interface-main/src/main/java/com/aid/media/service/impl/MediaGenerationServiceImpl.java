@@ -36,6 +36,7 @@ import com.aid.common.aid.oss.core.OssTemplate;
 import com.aid.common.oss.entity.UploadResult;
 import com.aid.common.oss.factory.OssFactory;
 import com.aid.common.satoken.utils.LoginHelper;
+import com.aid.common.utils.DateUtils;
 import com.aid.common.utils.spring.SpringUtils;
 import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.constants.AgnesConstants;
@@ -108,6 +109,7 @@ import com.aid.media.event.MediaTaskCompletedEvent;
 import com.aid.media.event.MediaTextStreamEvent;
 import com.aid.media.event.MediaTaskOssPersistedEvent;
 import com.aid.media.util.MediaTaskPayloadSanitizer;
+import com.aid.media.util.StandaloneGenerationSettings;
 import com.aid.media.util.ModelCapabilityValidator;
 import com.aid.media.util.ModelCapabilityResolver;
 import com.aid.media.util.ModelInputCapabilityValidator;
@@ -2369,7 +2371,16 @@ public class MediaGenerationServiceImpl implements IMediaGenerationService, Medi
         if (task.getProjectId() == null && "GENERIC_GENERATION".equals(task.getBizTaskType())) {
             boolean image = MediaType.IMAGE.name().equals(task.getMediaType());
             if (image || MediaType.VIDEO.name().equals(task.getMediaType())) {
-                response.setPrompt(StrUtil.blankToDefault(task.getPrompt(), ""));
+                String prompt = StrUtil.blankToDefault(task.getPrompt(), "");
+                response.setPrompt(prompt);
+                if (task.getCreateTime() != null) {
+                    response.setCreateTime(DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, task.getCreateTime()));
+                }
+                response.setGenerationSettings(StandaloneGenerationSettings.read(task.getRequestJson(), image));
+                // A summary at the length limit may have lost part of the original prompt.
+                String completePrompt = prompt.codePointCount(0, prompt.length()) < MEDIA_TASK_PROMPT_SUMMARY_CODE_POINTS
+                        ? prompt : null;
+                response.setGenerationInput(StandaloneGenerationSettings.readInput(task.getRequestJson(), image, completePrompt));
             }
             if (image && MediaTaskStatus.SUCCEEDED.name().equals(response.getStatus())) {
                 response.setImageResults(selectOrderedTaskResults(taskId).stream()

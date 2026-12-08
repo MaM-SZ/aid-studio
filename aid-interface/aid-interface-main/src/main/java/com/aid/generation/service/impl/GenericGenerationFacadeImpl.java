@@ -303,11 +303,16 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
                                                     List<ResolvedResource> storedResources) {
         MediaImageGenerateRequest target = new MediaImageGenerateRequest();
         common(request, trusted, target, projectId, episodeId);
+        if (projectId == null && workspaceId == null) target.setGenerationLabels(request.getGenerationLabels());
         target.setPrompt(mediaPrompt(request.getPrompt(), resources, workspaceId, request.getNodeReferences(), trusted.getUserId()));
         target.setNegativePrompt(request.getNegativePrompt());
         target.setSize(request.getSize());
         target.setExpectedImageCount(request.getExpectedImageCount());
         Map<String, Object> options = resourceResolver.sanitizeParameters(request.getParameters());
+        if (projectId == null && workspaceId == null && request.getImageEdit() == null
+                && CollectionUtil.isEmpty(request.getReferences()) && CollectionUtil.isEmpty(request.getNodeReferences())) {
+            target.setGenerationInput(StandaloneGenerationInput.image(request, options));
+        }
         List<String> images = urls(resources, "IMAGE", null);
         rejectNonImage(resources);
         Map<String, com.aid.media.dto.AuthorizedImageAssetSnapshot> authorizedImages =
@@ -775,6 +780,7 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
                 request.getReferenceUploadId(), request.getSavedWorkId(), trusted.getUserId(), "FIRST_FRAME");
         MediaVideoGenerateRequest mediaRequest = new MediaVideoGenerateRequest();
         common(request, trusted, mediaRequest, projectId, episodeId);
+        if (projectId == null && workspaceId == null) mediaRequest.setGenerationLabels(request.getGenerationLabels());
         mediaRequest.setWorkspaceId(workspaceId);
         mediaRequest.setPrompt(mediaPrompt(request.getPrompt(), resources, workspaceId, request.getNodeReferences(), trusted.getUserId()));
         mediaRequest.setDurationSeconds(request.getDurationSeconds());
@@ -784,6 +790,10 @@ public class GenericGenerationFacadeImpl implements IGenericGenerationFacade {
         mediaRequest.setAudioType(request.getAudioType());
         mediaRequest.setVoiceId(request.getVoiceId());
         Map<String, Object> options = resourceResolver.sanitizeParameters(request.getParameters());
+        if (projectId == null && workspaceId == null
+                && CollectionUtil.isEmpty(request.getReferences()) && CollectionUtil.isEmpty(request.getNodeReferences())) {
+            mediaRequest.setGenerationInput(StandaloneGenerationInput.video(request, options));
+        }
         boolean savedVideo = request.getSavedWorkId() != null && "reference_to_video".equals(request.getCapabilityCode());
         if (savedVideo) mediaRequest.setSavedWorkVideoId(request.getSavedWorkId());
         com.aid.generation.service.GenerationVideoReferences.apply(mediaRequest,

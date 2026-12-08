@@ -51,7 +51,25 @@ export interface UserTextGenerationRequest extends UserGenerationBaseRequest {
   includeReasoning?: boolean
 }
 
+export interface StandaloneGenerationLabels {
+  modelLabel?: string
+  quality?: string
+  style?: string
+  camera?: string
+  editorPrompt?: string
+  styleId?: string
+  stylePrompt?: string
+}
+
+export interface StandaloneGenerationSettings extends StandaloneGenerationLabels {
+  aspectRatio?: string
+  imageCount?: number
+  durationSeconds?: number
+  audio?: boolean
+}
+
 export interface UserImageGenerationRequest extends UserGenerationBaseRequest {
+  generationLabels?: StandaloneGenerationLabels
   referenceUploadId?: string
   savedWorkId?: string
   funcCode?: string
@@ -87,6 +105,7 @@ export interface UserImageGenerationRequest extends UserGenerationBaseRequest {
 }
 
 export interface UserVideoGenerationRequest extends UserGenerationBaseRequest {
+  generationLabels?: StandaloneGenerationLabels
   referenceUploadId?: string
   savedWorkId?: string
   prompt: string
@@ -100,6 +119,8 @@ export interface UserVideoGenerationRequest extends UserGenerationBaseRequest {
   nodeReferences?: UserGenerationNodeReference[]
 }
 
+export type StandaloneGenerationInput = Omit<UserImageGenerationRequest & UserVideoGenerationRequest, 'clientRequestId' | 'session'>
+
 export type UpstreamVideoTaskStatus = 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'UNKNOWN' | 'QUERY_IN_PROGRESS'
 
 export interface VideoTaskRefreshResult {
@@ -112,6 +133,8 @@ export interface UserGenerationTask {
   mediaType: 'TEXT' | 'IMAGE' | 'VIDEO' | string
   protocol?: string | null
   modelName?: string | null
+  generationSettings?: StandaloneGenerationSettings | null
+  generationInput?: StandaloneGenerationInput | null
   status: UserGenerationStatus | string
   queuePosition?: number | null
   eta?: Record<string, unknown> | null
@@ -121,6 +144,7 @@ export interface UserGenerationTask {
   ossUrl?: string | null
   imageResults?: Array<{ url: string }>
   prompt?: string | null
+  createTime?: string | null
   sessionId?: CanvasApiId | null
   textContent?: string | null
   errorMessage?: string | null
