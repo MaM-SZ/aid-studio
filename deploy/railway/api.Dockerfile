@@ -8,7 +8,18 @@ COPY aid-common/ aid-common/
 COPY aid-interface/ aid-interface/
 # Railway cache mounts require the literal aid-api service ID.
 RUN --mount=type=cache,id=s/0bc188be-d3ce-42f7-9f80-e5c7816cd38d-/root/.m2/repository,target=/root/.m2/repository,sharing=locked \
-    mvn --batch-mode --no-transfer-progress clean package -DskipTests
+    printf 'Maven cached JARs before package: %s\n' "$(find /root/.m2/repository -type f -name '*.jar' | wc -l | tr -d '[:space:]')" && \
+    printf '%s\n' \
+        '<settings>' \
+        '  <mirrors>' \
+        '    <mirror>' \
+        '      <id>central-only</id>' \
+        '      <mirrorOf>*</mirrorOf>' \
+        '      <url>https://repo.maven.apache.org/maven2</url>' \
+        '    </mirror>' \
+        '  </mirrors>' \
+        '</settings>' > /tmp/aid-maven-central.xml && \
+    mvn --settings /tmp/aid-maven-central.xml --batch-mode --no-transfer-progress clean package -DskipTests
 
 FROM golang:1.22.12-bookworm AS migration-build
 WORKDIR /src
