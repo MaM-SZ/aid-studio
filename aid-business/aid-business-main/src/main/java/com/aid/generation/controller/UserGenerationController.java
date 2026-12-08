@@ -2,7 +2,9 @@ package com.aid.generation.controller;
 
 import com.aid.common.aid.crypto.annotation.CryptoIgnore;
 import com.aid.common.aid.json.JsonSafeId;
+import com.aid.common.aid.oss.core.OssTemplate;
 import com.aid.common.core.domain.AjaxResult;
+import com.aid.common.exception.ServiceException;
 import com.aid.common.utils.SecurityUtils;
 import com.aid.common.annotation.RateLimiter;
 import com.aid.common.enums.LimitType;
@@ -13,6 +15,7 @@ import com.aid.generation.service.GenerationStreamSink;
 import com.aid.generation.service.IGenericGenerationFacade;
 import com.aid.media.dto.MediaTaskListItem;
 import com.aid.media.dto.MediaTaskListRequest;
+import com.aid.media.dto.MediaTaskResponse;
 import com.aid.media.service.IMediaGenerationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -48,6 +51,7 @@ public class UserGenerationController {
     private final IGenericGenerationFacade generationFacade;
     private final IMediaGenerationService mediaGenerationService;
     private final GenerationConversationStore conversationStore;
+    private final OssTemplate ossTemplate;
 
     @PostMapping(value = "/text", produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "通用文本生成", description = "非流式创建统一文本媒体任务并返回任务状态；可选关联画布节点，多模态内容仅接受已鉴权资源编号。")
@@ -162,6 +166,17 @@ public class UserGenerationController {
     public AjaxResult task(@Valid @RequestBody GenerationRequests.TaskStatusQuery request) {
         return AjaxResult.success(generationFacade.task(request.getTaskId(),
                 GenerationInvocationContext.user(SecurityUtils.getUserId())));
+    }
+
+    @PostMapping("/task/video-download")
+    @Operation(summary = "获取本人视频任务的附件下载地址")
+    public AjaxResult videoDownload(@Valid @RequestBody GenerationRequests.TaskStatusQuery request) {
+        MediaTaskResponse task = mediaGenerationService.queryTaskByOwner(request.getTaskId(), SecurityUtils.getUserId());
+        if (!"VIDEO".equals(task.getMediaType()) || !"SUCCEEDED".equals(task.getStatus())) {
+            throw new ServiceException("暂无可下载的视频");
+        }
+        String url = ossTemplate.getOssAttachmentUrl(task.getOssUrl());
+        return AjaxResult.success(url == null ? Map.of() : Map.of("url", url));
     }
 
     @PostMapping("/task/refresh-video-status")

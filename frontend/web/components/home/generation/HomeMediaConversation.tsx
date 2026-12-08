@@ -7,7 +7,7 @@ import AgentConversationViewport from '@/components/common/agent-conversation/Ag
 import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import type { UpstreamVideoTaskStatus, UserGenerationTask } from '@/types/generation-api'
 import { apiErrorMessage } from '@/utils/apiError'
-import { userSaveMediaWork, userGenerationSessionMessages, userGenerationTaskStatus, userRefreshVideoTaskStatus, type UserGenerationSessionMessage } from '@/utils/business/generation'
+import { userSaveMediaWork, userGenerationSessionMessages, userGenerationTaskStatus, userGenerationVideoDownload, userRefreshVideoTaskStatus, type UserGenerationSessionMessage } from '@/utils/business/generation'
 import { downloadMediaFileWithToast } from '@/utils/mediaFileDownload'
 import { findModelByReference } from '@/utils/modelReference'
 import { announceSavedMediaWork } from './useSavedMediaWorks'
@@ -151,6 +151,7 @@ export function HomeMediaAgentReply({ kind, task, prompt, error, onRetry, action
   const { label } = HOME_MEDIA[kind]
   const { message } = App.useApp()
   const [saving, setSaving] = useState<string>()
+  const [downloadingVideo, setDownloadingVideo] = useState(false)
   const [saved, setSaved] = useState<string[]>([])
   const [saveError, setSaveError] = useState('')
 
@@ -171,6 +172,34 @@ export function HomeMediaAgentReply({ kind, task, prompt, error, onRetry, action
     }
   }
 
+  async function downloadResult(taskId: string, result: string) {
+    if (kind !== 'video' || !task?.ossUrl) {
+      await downloadMediaFileWithToast(result, undefined, label)
+      return
+    }
+    setDownloadingVideo(true)
+    try {
+      const { url } = await userGenerationVideoDownload(taskId)
+      if (!url) {
+        await downloadMediaFileWithToast(result, undefined, label)
+        return
+      }
+      const link = document.createElement('a')
+      link.href = url
+      link.download = ''
+      document.body.append(link)
+      try {
+        link.click()
+      } finally {
+        link.remove()
+      }
+    } catch (error) {
+      void message.error(apiErrorMessage(error, '视频下载失败，请重试'))
+    } finally {
+      setDownloadingVideo(false)
+    }
+  }
+
   function resultActions(taskId: string, result: string, index: number) {
     const key = `${taskId}:${index}`
     const isSaved = saved.includes(key)
@@ -182,7 +211,7 @@ export function HomeMediaAgentReply({ kind, task, prompt, error, onRetry, action
       </Button>
       {downloadHref ? <Button size="small" icon={<DownloadOutlined />} href={downloadHref} download>下载{label}</Button>
         : <Button size="small" icon={<DownloadOutlined />}
-          onClick={() => { void downloadMediaFileWithToast(result, undefined, label) }}>下载{label}</Button>}
+          loading={downloadingVideo} onClick={() => { void downloadResult(taskId, result) }}>下载{label}</Button>}
     </>
   }
 

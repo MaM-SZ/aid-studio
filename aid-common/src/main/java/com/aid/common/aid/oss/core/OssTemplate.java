@@ -21,8 +21,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSClientBuilder;
+import com.aliyun.oss.model.GeneratePresignedUrlRequest;
 import com.aliyun.oss.model.ObjectMetadata;
 import com.aliyun.oss.model.PutObjectRequest;
+import com.aliyun.oss.model.ResponseHeaderOverrides;
 import com.qcloud.cos.COSClient;
 import com.qiniu.common.QiniuException;
 import com.qiniu.http.Response;
@@ -1125,6 +1127,43 @@ public class OssTemplate
             throw new OssException("签名失败");
         }
         return signed;
+    }
+
+    /** 为系统自有 OSS 文件签发短期附件地址，供浏览器直接下载。 */
+    public String getOssAttachmentUrl(String fileUrl)
+    {
+        OssProperties properties = ossConfigManager.getOssProperties();
+        if (properties == null || !"oss".equalsIgnoreCase(properties.getUploadMode())
+                || !isManagedResourceUrl(fileUrl, properties))
+        {
+            return null;
+        }
+        String objectKey = getObjectKeyFromUrl(fileUrl, properties);
+        if (StrUtil.isBlank(objectKey))
+        {
+            return null;
+        }
+
+        GeneratePresignedUrlRequest request = new GeneratePresignedUrlRequest(properties.getBucketName(), objectKey);
+        request.setExpiration(new Date(System.currentTimeMillis() + 300_000L));
+        ResponseHeaderOverrides headers = new ResponseHeaderOverrides();
+        headers.setContentDisposition("attachment");
+        request.setResponseHeaders(headers);
+        String endpoint = "https://" + toPublicOssEndpoint(properties.getEndpoint());
+        if (ossClient != null && StrUtil.equalsIgnoreCase(endpoint, properties.getEndpoint()))
+        {
+            return ossClient.generatePresignedUrl(request).toString();
+        }
+        OSS publicClient = new OSSClientBuilder().build(endpoint,
+                properties.getAccessKeyId(), properties.getAccessKeySecret());
+        try
+        {
+            return publicClient.generatePresignedUrl(request).toString();
+        }
+        finally
+        {
+            publicClient.shutdown();
+        }
     }
 
     /** 判断地址是否属于当前系统配置的存储。 */

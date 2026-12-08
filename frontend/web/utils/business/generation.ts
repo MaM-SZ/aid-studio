@@ -50,6 +50,10 @@ export function userGenerationTaskStatus(taskId: string) {
   return post<UserGenerationTask>('/task/status', { taskId })
 }
 
+export function userGenerationVideoDownload(taskId: string) {
+  return post<{ url?: string }>('/task/video-download', { taskId })
+}
+
 export function userRefreshVideoTaskStatus(taskId: string) {
   return post<VideoTaskRefreshResult | UpstreamVideoTaskStatus>('/task/refresh-video-status', { taskId })
 }

@@ -8,12 +8,13 @@ import type { UserGenerationResponse } from '@/types/generation-api'
 import type { UserGenerationSessionMessage, UserStandaloneGenerationTask } from '@/utils/business/generation'
 import { HomeMediaTasksPage } from './HomeMediaTasksPage'
 
-const { useModels, push, listTasks, readTask, readMessages, submitTask, saveWork, refreshTask, quoteTask, generateImage, generateVideo } = vi.hoisted(() => ({
+const { useModels, push, listTasks, readTask, readMessages, submitTask, saveWork, readVideoDownload, refreshTask, quoteTask, generateImage, generateVideo } = vi.hoisted(() => ({
   useModels: vi.fn<() => { data: UserModelListItem[] }>(() => ({ data: [] })),
   push: vi.fn((href: string) => window.history.pushState(null, '', href)),
   listTasks: vi.fn(async (_kind: string): Promise<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }> =>
     ({ items: [], nextCursor: null })),
   saveWork: vi.fn(),
+  readVideoDownload: vi.fn<(id: string) => Promise<{ url?: string }>>(),
   quoteTask: vi.fn(),
   generateImage: vi.fn(),
   generateVideo: vi.fn(),
@@ -43,7 +44,7 @@ vi.mock('@/stores/user', () => ({
     { getState: () => ({ token: 'test-token' }) })
 }))
 vi.mock('@/hooks/studio/useStudioCatalog', () => ({ useStudioModels: useModels }))
-vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userRefreshVideoTaskStatus: refreshTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork, userGenerationQuote: quoteTask, userGenerationImage: generateImage, userGenerationVideo: generateVideo }))
+vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userRefreshVideoTaskStatus: refreshTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork, userGenerationVideoDownload: readVideoDownload, userGenerationQuote: quoteTask, userGenerationImage: generateImage, userGenerationVideo: generateVideo }))
 vi.mock('./HomeMediaComposer', () => ({
   HomeMediaComposer: ({ kind, session, initialDraft, onAccepted }: { kind: 'image' | 'video'; session?: unknown; initialDraft?: { prompt?: string; model?: string }; onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void }) =>
     createElement('section', { 'aria-label': `${kind === 'image' ? '图片' : '视频'}输入面板` },
@@ -253,6 +254,37 @@ describe('独立生成工作区', () => {
     expect(actions.map(action => action.tagName)).toEqual(['A', 'A', 'BUTTON'])
     expect(actions.slice(0, 2).map(action => action.getAttribute('href'))).toEqual(imageUrls.slice(0, 2))
     expect(actions.slice(0, 2).every(action => action.hasAttribute('download'))).toBe(true)
+  })
+
+  it('为历史 OSS 视频请求附件地址并交给浏览器下载', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const ossUrl = 'https://rc-aigc-studio.oss-cn-shenzhen.aliyuncs.com/video.mp4'
+    const signedUrl = `${ossUrl}?response-content-disposition=attachment&Signature=a%2Fb%3D`
+    readTask.mockResolvedValueOnce({ taskId: '42', mediaType: 'VIDEO', status: 'SUCCEEDED', ossUrl })
+    readVideoDownload.mockResolvedValueOnce({ url: signedUrl })
+    window.history.replaceState(null, '', '/videos?task=42')
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    const downloads: Array<{ href: string | null; download: string | null }> = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      downloads.push({ href: this.getAttribute('href'), download: this.getAttribute('download') })
+    })
+    const fetchFile = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetchFile)
+    try {
+      await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind: 'video' })))
+      const download = [...container.querySelectorAll('button')].find(button => button.textContent?.trim() === '下载视频')
+      expect(download).toBeDefined()
+      await act(async () => download?.click())
+      expect(readVideoDownload).toHaveBeenCalledExactlyOnceWith('42')
+      expect(downloads).toEqual([{ href: signedUrl, download: '' }])
+      expect(fetchFile).not.toHaveBeenCalled()
+      expect(container.querySelector('video')?.getAttribute('src')).toBe(ossUrl)
+      expect(window.location.search).toBe('?task=42')
+    } finally {
+      click.mockRestore()
+    }
   })
 
   it('将多图任务中点击的那一张保存为作品', async () => {
