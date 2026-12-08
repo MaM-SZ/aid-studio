@@ -16,17 +16,23 @@ export function isMobileClientEnvironment(): boolean {
   return isMobileUserAgent(navigator.userAgent || '')
 }
 
+function isMobileOnlyPath(pathname: string): boolean {
+  // 静态导出开启 trailingSlash，客户端路径可能以 / 结尾。
+  const path = pathname.replace(/\/$/, '')
+  return path === MOBILE_ONLY_PATH || path === MOBILE_DESKTOP_PATH
+}
+
 /**
  * 是否应对该路径执行移动端拦截。
  * 手机只开放内容首页、电脑端创作提示和虚拟相机控制页。
  */
 export function shouldForceMobileOnlyPath(pathname: string): boolean {
-  if (pathname === MOBILE_ONLY_PATH || pathname === MOBILE_DESKTOP_PATH) return false
+  if (isMobileOnlyPath(pathname)) return false
   if (pathname === VIRTUAL_CAMERA_PATH || pathname.startsWith(`${VIRTUAL_CAMERA_PATH}/`)) return false
   return true
 }
 
 /** 桌面端访问移动专属页面时回到原有桌面首页。 */
 export function shouldLeaveMobileOnlyPath(pathname: string, isMobile: boolean): boolean {
-  return !isMobile && (pathname === MOBILE_ONLY_PATH || pathname === MOBILE_DESKTOP_PATH)
+  return !isMobile && isMobileOnlyPath(pathname)
 }
