@@ -4,10 +4,12 @@ import { DownloadOutlined, EditOutlined, ReloadOutlined, SaveOutlined } from '@a
 import { App, Button, Empty, Image, Spin } from 'antd'
 import { useEffect, useState, type CSSProperties } from 'react'
 import AgentConversationViewport from '@/components/common/agent-conversation/AgentConversationViewport'
+import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import type { UpstreamVideoTaskStatus, UserGenerationTask } from '@/types/generation-api'
 import { apiErrorMessage } from '@/utils/apiError'
 import { userSaveMediaWork, userGenerationSessionMessages, userGenerationTaskStatus, userRefreshVideoTaskStatus, type UserGenerationSessionMessage } from '@/utils/business/generation'
 import { downloadMediaFileWithToast } from '@/utils/mediaFileDownload'
+import { findModelByReference } from '@/utils/modelReference'
 import { announceSavedMediaWork } from './useSavedMediaWorks'
 import { HOME_MEDIA, homeMediaResultPrompt, isHomeMediaTaskActive, type HomeMediaKind } from './homeMediaGeneration'
 
@@ -62,10 +64,13 @@ function GeneratedVideo({ url, onError }: { url: string; onError?: () => void })
 
 function GenerationSettings({ task, kind }: { task: UserGenerationTask; kind: HomeMediaKind }) {
   const settings = task.generationSettings
+  const modelCode = task.modelName?.trim() || task.generationInput?.modelName?.trim()
+  const { data: models } = useStudioModels(kind, { enabled: Boolean(modelCode) })
+  const modelLabel = findModelByReference(models, modelCode)?.modelName || settings?.modelLabel || modelCode
   const quality = settings?.quality
   const duration = settings?.durationSeconds
   const fields = [
-    ['模型', settings?.modelLabel || task.modelName],
+    ['模型', modelLabel],
     ['比例', settings?.aspectRatio],
     ['清晰度', quality?.toLowerCase() === 'auto' ? '自动' : quality?.replace(/^(\d+)\s*[x×*]\s*(\d+)$/i, '$1 × $2')],
     ...(kind === 'image' ? [

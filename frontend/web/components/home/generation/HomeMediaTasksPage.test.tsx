@@ -3,11 +3,13 @@
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { UserModelListItem } from '@/types/business-api'
 import type { UserGenerationResponse } from '@/types/generation-api'
 import type { UserGenerationSessionMessage, UserStandaloneGenerationTask } from '@/utils/business/generation'
 import { HomeMediaTasksPage } from './HomeMediaTasksPage'
 
-const { push, listTasks, readTask, readMessages, submitTask, saveWork, refreshTask, quoteTask, generateImage, generateVideo } = vi.hoisted(() => ({
+const { useModels, push, listTasks, readTask, readMessages, submitTask, saveWork, refreshTask, quoteTask, generateImage, generateVideo } = vi.hoisted(() => ({
+  useModels: vi.fn<() => { data: UserModelListItem[] }>(() => ({ data: [] })),
   push: vi.fn((href: string) => window.history.pushState(null, '', href)),
   listTasks: vi.fn(async (_kind: string): Promise<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }> =>
     ({ items: [], nextCursor: null })),
@@ -36,6 +38,7 @@ vi.mock('@/stores/user', () => ({
   useUserStore: Object.assign((select: (state: { token: string }) => unknown) => select({ token: 'test-token' }),
     { getState: () => ({ token: 'test-token' }) })
 }))
+vi.mock('@/hooks/studio/useStudioCatalog', () => ({ useStudioModels: useModels }))
 vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userRefreshVideoTaskStatus: refreshTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork, userGenerationQuote: quoteTask, userGenerationImage: generateImage, userGenerationVideo: generateVideo }))
 vi.mock('./HomeMediaComposer', () => ({
   HomeMediaComposer: ({ kind, session, initialDraft, onAccepted }: { kind: 'image' | 'video'; session?: unknown; initialDraft?: { prompt?: string; model?: string }; onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void }) =>
@@ -154,6 +157,30 @@ describe('独立生成工作区', () => {
     expect(Array.from(actions ?? [], button => button.textContent?.trim())).toEqual([
       '保存作品', kind === 'image' ? '下载图片' : '下载视频', '重新编辑', '再次生成'
     ])
+  })
+
+  it.each([
+    ['image', 'tokenmkt-yux8-banana-2.1', 'tokenmkt-yux8-banana-2.1', 'Nano Banana 2.1', undefined],
+    ['video', 'video-legacy-code', 'video-current-code', '视频模型选项名称', '旧的模型名称']
+  ] as const)('%s 通过任务实际使用的模型查找下拉选项名称', async (kind, taskCode, modelCode, modelName, oldLabel) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    useModels.mockReturnValue({ data: [
+      { id: 1, modelCode: 'other-model', modelName: '另一款模型', modelType: kind },
+      { id: 2, modelCode, modelName, modelType: kind, legacyModelCodes: taskCode === modelCode ? [] : [taskCode] }
+    ] })
+    readTask.mockResolvedValue({
+      taskId: '42', mediaType: kind.toUpperCase(), status: 'SUCCEEDED', ossUrl: '/result',
+      modelName: taskCode, generationSettings: { modelLabel: oldLabel }
+    })
+    window.history.replaceState(null, '', `/${kind}s?task=42`)
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind })))
+
+    const model = container.querySelector('[aria-label="生成参数"] dt')
+    expect(model?.textContent).toBe('模型')
+    expect(model?.nextElementSibling?.textContent).toBe(modelName)
   })
 
   it.each(['image', 'video'] as const)('%s 重新编辑回填草稿，再次生成按原请求报价和提交', async kind => {
