@@ -101,10 +101,10 @@ async function submit(scope: ParentNode, kind: string) {
 }
 
 describe('首页生成入口', () => {
-  it('首页展示四个创作模式并默认选中图片创作，可直接提交并打开生成会话', async () => {
+  it('首页按指定顺序展示四个创作模式并默认选中创作图片，可直接提交并打开生成会话', async () => {
     await render()
     const modes = container.querySelectorAll('[aria-label="创作模式"] [data-seg]')
-    expect(Array.from(modes, button => button.textContent)).toEqual(['剧本成片', '自由画布', '图片创作', '视频创作'])
+    expect(Array.from(modes, button => button.textContent)).toEqual(['创作图片', '创作视频', '剧本成片', '自由画布'])
     expect(container.querySelector('[data-seg="image"]')?.getAttribute('aria-pressed')).toBe('true')
     await typePrompt(container, 'image', '雨夜街景')
     await submit(container, 'image')
@@ -119,7 +119,8 @@ describe('首页生成入口', () => {
     await click('[aria-label="打开创作输入框"]')
     const dock = document.querySelector('.home-composer-dock-full')!
     expect(dock.querySelector('[data-seg="image"]')?.getAttribute('aria-pressed')).toBe('true')
-    expect(dock.querySelector('[data-seg="video"]')?.textContent).toBe('视频创作')
+    const modes = dock.querySelectorAll('[aria-label="创作模式"] [data-seg]')
+    expect(Array.from(modes, button => button.textContent)).toEqual(['创作图片', '创作视频', '剧本成片', '自由画布'])
     expect(dock.querySelector('[aria-label="image prompt"]')).toBe(original)
     await switchMode('video', dock)
     await typePrompt(dock, 'video', '镜头沿街推进')
@@ -129,7 +130,7 @@ describe('首页生成入口', () => {
     expect(original.value).toBe('雨夜街景')
   })
 
-  it.each([['image', '图片创作'], ['video', '视频创作']] as const)('游客可在 %s 模式先编辑，发送时登录，登录后保留提示词', async (kind, action) => {
+  it.each([['image', '创作图片'], ['video', '创作视频']] as const)('游客可在 %s 模式先编辑，发送时登录，登录后保留提示词', async (kind, action) => {
     await render(false)
     if (kind === 'video') await switchMode(kind)
     const editor = await typePrompt(container, kind, '雨夜街景')

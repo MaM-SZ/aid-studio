@@ -48,6 +48,8 @@ const userAssetMergedPageBurst: ListBurstSlot<{ total: number; list: MergedAsset
   current: null
 }
 
+const readAssetSessionToken = () => typeof window === 'undefined' ? null : window.localStorage.getItem('token')
+
 /** 节点 Composer 弹层反复挂载时复用同一份只读目录；写操作会显式失效合并列表。 */
 const ASSET_CATALOG_BURST_MS = 30_000
 
@@ -161,12 +163,14 @@ export async function userAssetMergedPage(
   body: MergedAssetPageRequest = {}
 ): Promise<{ total: number; list: MergedAssetVO[] }> {
   const reqBody = body ?? {}
-  const key = stableRequestKey(reqBody)
+  const token = readAssetSessionToken()
+  const key = JSON.stringify([token, stableRequestKey(reqBody)])
   return runListDedupe(key, userAssetMergedPageInflight, userAssetMergedPageBurst, async () => {
     const res = await request.post<ApiEnvelope<{ total?: number; list?: MergedAssetVO[] }>>(
       '/api/user/asset/custom/page',
       reqBody
     )
+    if (readAssetSessionToken() !== token) throw new Error('登录状态已变化，请重新读取素材列表')
     const data = unwrap(res) ?? {}
     const list = Array.isArray(data.list) ? data.list : []
     const total = typeof data.total === 'number' ? data.total : list.length

@@ -18,7 +18,7 @@ import '@/components/steps/global-setting/global-setting.css'
 
 type SelectedStyle = NonNullable<GlobalSettingData['selectedStyle']>
 
-export function StudioStylePicker({ node, onOpenRequest }: { node: StudioCanvasNode; onOpenRequest?: () => void }) {
+export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
   const composerStore = useStudioComposerStore()
   const [open, setOpen] = useState(false)
   const { rendered } = useStudioPanelPresence(open)
@@ -44,10 +44,10 @@ export function StudioStylePicker({ node, onOpenRequest }: { node: StudioCanvasN
         icon={<StudioChromeIcon name="nodeStyle" fallback={<BgColorsOutlined />} />}
         label={options.styleName ?? '风格'}
         active={Boolean(options.styleId)}
-        onClick={onOpenRequest ?? (() => {
+        onClick={() => {
           restoreFocus.current = true
           setOpen(true)
-        })}
+        }}
       />
       {rendered ? (
         <StudioStyleLibraryDialog

@@ -203,7 +203,7 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
                 }))
               } : undefined}
               topLeft={<>
-                {kind === 'image' && <StudioStylePicker node={node} onOpenRequest={token ? undefined : onRequireLogin} />}
+                {kind === 'image' && <StudioStylePicker node={node} />}
                 <StudioCameraMovePanel imageOnly={kind === 'image'} />
               </>}
               topRight={<StudioPromptAssistant nodeId={node.id} mediaKind={kind} prompt={promptDraft}

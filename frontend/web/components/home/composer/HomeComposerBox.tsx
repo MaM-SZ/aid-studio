@@ -114,10 +114,10 @@ export type HomeComposerRatio = GlobalSettingData['aspectRatio']
 export type HomeComposerMode = 'flow' | 'canvas' | HomeMediaKind
 
 export const HOME_COMPOSER_MODES = {
+  image: { label: '创作图片', hint: '描述想生成的图片…' },
+  video: { label: '创作视频', hint: '描述想生成的视频…' },
   flow: { label: '剧本成片', hint: '写下灵感，或上传剧本…' },
-  canvas: { label: '自由画布', hint: '描述画布创作想法…' },
-  image: { label: '图片创作', hint: '描述想生成的图片…' },
-  video: { label: '视频创作', hint: '描述想生成的视频…' }
+  canvas: { label: '自由画布', hint: '描述画布创作想法…' }
 } as const
 
 export interface HomeComposerBoxProps {

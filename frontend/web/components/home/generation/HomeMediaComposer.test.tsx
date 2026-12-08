@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HomeMediaComposer } from './HomeMediaComposer'
 import { request } from '@/utils/api'
+import { invalidateUserAssetMergedPageCache, userAssetMergedPage } from '@/utils/business/asset'
 
 vi.mock('@/components/studio/composer/StudioComposerFrame', () => ({
   StudioComposerFrame: ({ topLeft, attachmentControl, bottomLeft }: { topLeft: ReactNode; attachmentControl: ReactNode; bottomLeft: ReactNode }) =>
@@ -32,6 +33,53 @@ afterEach(async () => {
 })
 
 describe('独立生成输入面板', () => {
+  it('游客打开风格库时只浏览并选用官方风格，即使刚退出登录', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    const getComputedStyle = window.getComputedStyle.bind(window)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(element => getComputedStyle(element))
+    const stylePage = { assetType: 'style', categoryCode: 'all', pageNum: 1, pageSize: 30 }
+    const official = { id: 1, sourceFlag: 'official', assetName: '官方水彩', promptText: '水彩画' }
+    const personal = { id: 2, sourceFlag: 'custom', assetName: '个人风格', promptText: '私人提示词' }
+    const post = vi.spyOn(request, 'post').mockImplementation(async (path) => {
+      if (path === '/api/user/asset/custom/page') {
+        const list = localStorage.getItem('token') ? [personal, official] : [official]
+        return { code: 200, data: { total: list.length, list } }
+      }
+      return { code: 200, data: [{ code: 'all', label: '全部' }] }
+    })
+    const token = localStorage.getItem('token')
+    try {
+      localStorage.setItem('token', 'test-token')
+      expect((await userAssetMergedPage(stylePage)).list).toEqual([personal, official])
+      localStorage.removeItem('token')
+
+      const onRequireLogin = vi.fn()
+      container = document.createElement('div')
+      document.body.append(container)
+      root = createRoot(container)
+      await act(async () => root?.render(createElement(HomeMediaComposer, {
+        kind: 'image', token: '', onRequireLogin, onAccepted: vi.fn(), beginSubmission: () => true, endSubmission: () => {}
+      })))
+
+      const styleButton = [...container.querySelectorAll('button')].find(button => button.textContent === '风格')!
+      await act(async () => styleButton.click())
+      expect(onRequireLogin).not.toHaveBeenCalled()
+      expect(post.mock.calls.filter(([path]) => path === '/api/user/asset/custom/page')).toHaveLength(2)
+      const dialog = document.querySelector('[role="dialog"]')!
+      expect(dialog.textContent).toContain('官方水彩')
+      expect(dialog.textContent).not.toContain('个人风格')
+      const card = dialog.querySelector<HTMLButtonElement>('button[aria-label="官方水彩"]')!
+      await act(async () => card.click())
+      expect(styleButton.textContent).toBe('官方水彩')
+      expect(onRequireLogin).not.toHaveBeenCalled()
+    } finally {
+      if (token === null) localStorage.removeItem('token')
+      else localStorage.setItem('token', token)
+      invalidateUserAssetMergedPageCache()
+    }
+  })
+
   it.each(['image', 'video'] as const)('游客打开 %s 模型列表时可浏览模型', async (kind) => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     const modelName = kind === 'image' ? '生图模型示例' : '生视频模型示例'
