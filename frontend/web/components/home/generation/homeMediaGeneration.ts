@@ -17,6 +17,10 @@ export function homeMediaTaskHref(kind: HomeMediaKind, taskId: string) {
   return `${HOME_MEDIA[kind].path}?${new URLSearchParams({ task: taskId })}`
 }
 
+export function homeMediaSessionHref(kind: HomeMediaKind, sessionId: string) {
+  return `${HOME_MEDIA[kind].path}?${new URLSearchParams({ session: sessionId })}`
+}
+
 export type SavedWorkReference = Pick<UserSavedMediaWork, 'id' | 'mediaType'>
 
 export function homeMediaCapability(kind: HomeMediaKind, uploadId?: string, work?: SavedWorkReference) {

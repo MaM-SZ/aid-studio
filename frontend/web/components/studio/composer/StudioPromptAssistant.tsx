@@ -17,7 +17,13 @@ import { StudioModelPicker } from './StudioModelPicker'
 import { StudioCreditSendButton } from './StudioCreditSendButton'
 import './studio-prompt-assistant.css'
 
-type Props = { prompt: string; nodeId?: string; mediaKind?: 'image' | 'video' | 'text'; onApply: (value: string) => void }
+type Props = {
+  prompt: string
+  nodeId?: string
+  mediaKind?: 'image' | 'video' | 'text'
+  onApply: (value: string) => void
+  onOpenRequest?: () => void
+}
 
 export function StudioPromptAssistant(props: Props) {
   const scope = useStudioUiStore(state => state.scopeKey)
@@ -29,7 +35,7 @@ function PromptAssistantEntry(props: Props) {
   const [open, setOpen] = useState(false)
   return <>
     <StudioCanvasTooltip title="提示词优化助手">
-      <button type="button" className="studio-composer__assistant" aria-label="提示词助手" onClick={() => setOpen(true)}>
+      <button type="button" className="studio-composer__assistant" aria-label="提示词助手" onClick={props.onOpenRequest ?? (() => setOpen(true))}>
         <StudioChromeIcon name="idea" fallback={<BulbOutlined />} />
       </button>
     </StudioCanvasTooltip>

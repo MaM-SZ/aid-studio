@@ -460,3 +460,7 @@ html[data-aid-ui='v10'] .home-media-composer .studio-composer-prompt-editor__tip
   color: var(--media-secondary);
   font-size: 12px;
 }
+
+.home-guest-model-list { margin: 0; max-width: 100%; list-style: none; }
+.home-guest-model-list .studio-canvas-dropdown-menu__item { cursor: default; }
+.home-guest-model-list .studio-canvas-dropdown-menu__item:hover { background: transparent; }

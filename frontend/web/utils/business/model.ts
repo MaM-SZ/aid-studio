@@ -20,6 +20,11 @@ import type {
   UserModelListRequest
 } from '~/types/business-api'
 
+export type HomeMediaModelPreview = Pick<UserModelListItem, 'modelName' | 'modelLogo' | 'providerName' | 'providerLogo'>
+
+const publicHomeMediaModelInflight = new Map<string, Promise<HomeMediaModelPreview[]>>()
+const publicHomeMediaModelBurst: ListBurstSlot<HomeMediaModelPreview[]> = { current: null }
+
 const modelListByFuncInflight = new Map<string, Promise<UserModelListByFuncGroupVO[]>>()
 const modelListByFuncBurst: ListBurstSlot<UserModelListByFuncGroupVO[]> = { current: null }
 
@@ -50,6 +55,15 @@ export async function userModelList(body: UserModelListRequest = {}): Promise<Us
   const key = modelRequestKey(body)
   return runListDedupe(key, modelListInflight, modelListBurst, async () => {
     const res = await request.post<ApiEnvelope<UserModelListItem[]>>('/api/user/model/list', body)
+    const data = unwrap(res)
+    return Array.isArray(data) ? data : []
+  }, MODEL_CATALOG_BURST_MS)
+}
+
+/** 首页游客只读取模型展示字段，生成参数和报价仍使用登录后的目录。 */
+export async function publicHomeMediaModelList(modelType: 'image' | 'video'): Promise<HomeMediaModelPreview[]> {
+  return runListDedupe(modelType, publicHomeMediaModelInflight, publicHomeMediaModelBurst, async () => {
+    const res = await request.post<ApiEnvelope<HomeMediaModelPreview[]>>('/api/public/model/list', { modelType })
     const data = unwrap(res)
     return Array.isArray(data) ? data : []
   }, MODEL_CATALOG_BURST_MS)

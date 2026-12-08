@@ -53,6 +53,6 @@ export function mapUserModelListItemToPickerOption(item: UserModelListItem) {
   }
 }
 
-export function resolveUserModelProviderLogo(item?: UserModelOptionSource | null): string {
+export function resolveUserModelProviderLogo(item?: Pick<UserModelOptionSource, 'modelLogo' | 'providerLogo'> | null): string {
   return String(item?.modelLogo || item?.providerLogo || '').trim()
 }

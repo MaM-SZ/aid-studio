@@ -24,12 +24,15 @@ import { canvasThemeFromSite } from '@/utils/studio/studioSiteTheme'
 import { useV10Theme } from '@/utils/v10ThemePreference'
 import { buildHomeMediaRequest, homeMediaCapability, HOME_MEDIA, type HomeMediaKind, type SavedWorkReference } from './homeMediaGeneration'
 import type { StudioComposerRef, StudioNodeData } from '@/types/studio'
+import { HomeGuestModelPicker } from './HomeGuestModelPicker'
 import { useSavedMediaWorks } from './useSavedMediaWorks'
 import '@/components/studio/composer/studio-composer.css'
+import './home-media-generation.css'
 
 type Props = {
   kind: HomeMediaKind
   token: string
+  onRequireLogin?: () => void
   session?: UserGenerationBaseRequest['session']
   blockedReason?: string
   initialDraft?: Partial<StudioNodeData>
@@ -38,7 +41,7 @@ type Props = {
   onAccepted: (response: UserGenerationResponse, selectResult: boolean) => void
 }
 
-export function HomeMediaComposer({ kind, token, session, blockedReason, initialDraft, beginSubmission, endSubmission, onAccepted }: Props) {
+export function HomeMediaComposer({ kind, token, onRequireLogin, session, blockedReason, initialDraft, beginSubmission, endSubmission, onAccepted }: Props) {
   const { label } = HOME_MEDIA[kind]
   const theme = useV10Theme()
   const [store] = useState(() => {
@@ -78,14 +81,16 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, initial
   const capability = homeMediaCapability(kind, referenceId, savedWork)
   const models = useStudioModels(kind, { generateMode: capability, enabled: Boolean(token) })
   const model = models.data.find(item => item.modelCode === node.data.model)
-  const requestFor = (prompt: string) => prompt.trim() && model && !conflictingReferences
+  const requestFor = (prompt: string) => token && prompt.trim() && model && !conflictingReferences
     ? buildHomeMediaRequest(kind, prompt, model.modelCode, 'home-preview', options, model, referenceId, savedWork)
     : null
   const request = requestFor(promptDraft)
   const quote = useCanvasQuote(`home-${kind}`, request, (payload, signal) => userGenerationQuote(kind, payload, signal))
-  const disabledReason = blockedReason || (conflictingReferences ? '每次生成请选择一份参考素材' : null)
+  const disabledReason = blockedReason || (token ? (
+    (conflictingReferences ? '每次生成请选择一份参考素材' : null)
     || (uploading ? '正在上传参考图' : models.loading ? '正在读取模型'
       : models.error || (!model ? '请选择生成模型' : null))
+  ) : null)
 
   useEffect(() => {
     mounted.current = true
@@ -104,10 +109,13 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, initial
 
   const updateNode = (patch: Partial<typeof node.data>) => store.getState().updateNodeData(node.id, patch)
   const currentAccount = () => mounted.current && useUserStore.getState().token === token
-  const openFilePicker = () => referenceInput.current?.click()
+  const openFilePicker = () => {
+    if (token) referenceInput.current?.click()
+    else onRequireLogin?.()
+  }
 
   async function uploadReference(file?: File) {
-    if (!file || uploadingRef.current || sendingRef.current) return
+    if (!token || !file || uploadingRef.current || sendingRef.current) return
     uploadingRef.current = true
     setUploading(true)
     setError('')
@@ -133,6 +141,10 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, initial
   }
 
   async function send(prompt: string) {
+    if (!token) {
+      if (prompt.trim()) onRequireLogin?.()
+      return
+    }
     if (blockedReason || sendingRef.current || uploadingRef.current || quote.status !== 'READY' || quote.quote?.matched === false) return
     const body = requestFor(prompt)
     if (!body) return
@@ -165,6 +177,8 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, initial
     }
   }
 
+  const promptHint = kind === 'image' ? '描述想生成的图片' : '描述想生成的视频画面、动作或镜头'
+
   return (
     <section ref={composerRef} className="home-media-input" aria-label={`${label}输入面板`} data-home-theme={theme}>
       <StudioFreeThemeScope themeOverride={canvasThemeFromSite(theme)}>
@@ -172,26 +186,28 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, initial
           <StudioComposerDraftContext.Provider value={store}>
             <StudioComposerFrame
               node={node}
+              placeholder={token ? `${promptHint}，@引用素材` : promptHint}
               cameraLibrary
-              showCredits
+              showCredits={Boolean(token)}
               pricingModel={model}
               pricingLoading={models.loading}
               quoteOverride={quote}
               submitDisabledReason={disabledReason}
               onPromptDraftChange={setPromptDraft}
               onSubmit={send}
-              standaloneMentionAssets={{
+              standaloneMentionAssets={token ? {
                 ...savedWorks, allowVideo: kind === 'video', onFilter: onWorkFilter,
                 assets: savedWorks.items.map((work): StudioComposerRef => ({
                   id: `saved-work:${work.id}`, sourceKey: `saved-work:${work.id}`, assetId: work.id,
                   kind: 'asset', mediaKind: work.mediaType === 'VIDEO' ? 'video' : 'image', title: work.title, previewUrl: work.url
                 }))
-              }}
+              } : undefined}
               topLeft={<>
-                {kind === 'image' && <StudioStylePicker node={node} />}
+                {kind === 'image' && <StudioStylePicker node={node} onOpenRequest={token ? undefined : onRequireLogin} />}
                 <StudioCameraMovePanel imageOnly={kind === 'image'} />
               </>}
               topRight={<StudioPromptAssistant nodeId={node.id} mediaKind={kind} prompt={promptDraft}
+                onOpenRequest={token ? undefined : onRequireLogin}
                 onApply={prompt => { updateNode({ prompt }); setPromptDraft(prompt) }} />}
               attachmentControl={<>
                 <StudioComposerAttachmentButton progress={uploading ? 0 : null} disabledReason={sending ? '正在发送任务' : undefined} onClick={openFilePicker} />
@@ -202,9 +218,11 @@ export function HomeMediaComposer({ kind, token, session, blockedReason, initial
                 }} />
               </>}
               bottomLeft={<>
-                <StudioModelPicker value={node.data.model} mediaKind={kind} options={models.data} optionsLoading={models.loading}
-                  optionsError={models.error} optionsReload={models.reload} popupPlacement="topRight" disabled={sending}
-                  onChange={(model, item) => updateNode({ model, modelName: item.modelName, modelIsFree: item.isFree })} />
+                {token ? (
+                  <StudioModelPicker value={node.data.model} mediaKind={kind} options={models.data} optionsLoading={models.loading}
+                    optionsError={models.error} optionsReload={models.reload} popupPlacement="topRight" disabled={sending}
+                    onChange={(model, item) => updateNode({ model, modelName: item.modelName, modelIsFree: item.isFree })} />
+                ) : <HomeGuestModelPicker kind={kind} />}
                 {model && <StudioParamsPopover mode={kind} value={options} modelCode={model.modelCode} modelOptions={models.data}
                   singleResultVideo audioControls={kind === 'video'} onChange={next => { if (!sendingRef.current) updateNode({ generationOptions: next }) }} />}
               </>}

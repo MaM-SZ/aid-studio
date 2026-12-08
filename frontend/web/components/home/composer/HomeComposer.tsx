@@ -1,7 +1,9 @@
 'use client'
 
 import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, useTransition, type CSSProperties } from 'react'
+import dynamic from 'next/dynamic'
+import { useRouter } from 'next/navigation'
 import { createPortal } from 'react-dom'
 import { message } from 'antd'
 import moviePosterRaw from '~/assets/img/home-v4/movie-front.webp'
@@ -16,8 +18,10 @@ import studioSceneRaw from '~/assets/img/home-v4/canvas-scene.webp'
 import tutorialPosterRaw from '~/assets/img/home-v4/tutorial-back.webp'
 import HomeUpdates from '~/components/home/HomeUpdates'
 import HomeComposerBox, {
+  HomeComposerDockHeader,
   HomeComposerMiniBar,
   HomeComposerModeSwitch,
+  type HomeComposerMode,
   type HomeComposerRatio
 } from '~/components/home/composer/HomeComposerBox'
 import { useHomeShellCreateModal } from '~/composables/useHomeShellCreateModal'
@@ -40,7 +44,17 @@ import {
   type HomeComposerActionCardDef
 } from '~/utils/homeComposerActionCards'
 import { readHomeScreenplayFile, resolveHomeScreenplayText } from '~/utils/homeComposerScreenplay'
+import type { UserGenerationResponse } from '@/types/generation-api'
+import { useUserStore } from '@/stores/user'
+import { homeMediaSessionHref, homeMediaTaskHref, type HomeMediaKind } from '../generation/homeMediaGeneration'
 import './home-composer.css'
+
+const HomeInlineMediaComposer = dynamic(
+  () => import('./HomeInlineMediaComposer').then(mod => mod.HomeInlineMediaComposer),
+  { ssr: false }
+)
+
+const DEFAULT_COMPOSER_MODE = 'image'
 
 type ActionCardImages = readonly [back: string, middle: string | null, front?: string]
 
@@ -74,7 +88,7 @@ function isInsideComposerDockChrome(target: EventTarget | null, morph: HTMLEleme
   if (morph?.contains(target)) return true
   if (!(target instanceof Element)) return false
   return Boolean(
-    target.closest('.skill-picker-popover, .canvas-skill-picker-popover, .studio-canvas-dropdown-popover') ||
+    target.closest('.skill-picker-popover, .canvas-skill-picker-popover, .studio-composer-popover, .studio-canvas-dropdown-popover, .studio-mention-panel') ||
       target.closest('.aspect-ratio-picker-popover') ||
       target.closest('.ant-select-dropdown') ||
       target.closest('.ant-modal-wrap') ||
@@ -113,6 +127,10 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
   const homeTheme = useHomeTheme()
   const composerRef = useRef<HTMLDivElement | null>(null)
   const morphRef = useRef<HTMLDivElement | null>(null)
+  const heroMediaSlot = useRef<HTMLDivElement | null>(null)
+  const dockMediaSlot = useRef<HTMLDivElement | null>(null)
+  const router = useRouter()
+  const token = useUserStore(state => state.token)
   const [prompt, setPrompt] = useState('')
   const [canvasPrompt, setCanvasPrompt] = useState('')
   const { identity: canvasIdentity } = useCanvasGatewayIdentity()
@@ -122,7 +140,37 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
   const updateCanvasOptions = (update: (current: typeof canvasOptions) => typeof canvasOptions) => {
     setCanvasOptions(current => update(current.identity === canvasIdentity ? current : newCanvasOptions(canvasIdentity)))
   }
-  const [mode, setMode] = useState<'flow' | 'canvas'>('canvas')
+  const [mode, setMode] = useState<HomeComposerMode>(DEFAULT_COMPOSER_MODE)
+  const [visitedMedia, setVisitedMedia] = useState<HomeMediaKind[]>([DEFAULT_COMPOSER_MODE])
+  const mediaKind = mode === 'image' || mode === 'video' ? mode : null
+  const mediaSubmissionLock = useRef(false)
+  const [submittingMedia, setSubmittingMedia] = useState(false)
+  const [openingMediaResult, openMediaResult] = useTransition()
+  const beginMediaSubmission = useCallback(() => {
+    if (mediaSubmissionLock.current || openingMediaResult) return false
+    mediaSubmissionLock.current = true
+    setSubmittingMedia(true)
+    return true
+  }, [openingMediaResult])
+  const endMediaSubmission = useCallback(() => {
+    mediaSubmissionLock.current = false
+    setSubmittingMedia(false)
+  }, [])
+
+  function onModeChange(next: HomeComposerMode) {
+    if (mediaSubmissionLock.current || openingMediaResult) return
+    if (next === 'image' || next === 'video') {
+      setVisitedMedia(current => current.includes(next) ? current : [...current, next])
+    }
+    setMode(next)
+  }
+
+  function onMediaAccepted(kind: HomeMediaKind, response: UserGenerationResponse) {
+    const href = response.sessionId
+      ? homeMediaSessionHref(kind, String(response.sessionId))
+      : homeMediaTaskHref(kind, String(response.task.taskId))
+    openMediaResult(() => router.push(href))
+  }
   const scriptLimits = useScriptLimits(mode === 'flow')
   const importingScript = useRef(false)
   const [readingScript, setReadingScript] = useState(false)
@@ -172,7 +220,11 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
 
   useEffect(() => {
     if (!showDock || !dockExpanded) return undefined
-    const focusFrame = window.requestAnimationFrame(() => morphRef.current?.querySelector('textarea')?.focus({ preventScroll: true }))
+    const focusFrame = window.requestAnimationFrame(() => {
+      morphRef.current?.querySelector<HTMLElement>(
+        '.home-composer-dock-full :is(textarea, [contenteditable="true"]):not([hidden] *)'
+      )?.focus({ preventScroll: true })
+    })
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setDockExpanded(false)
@@ -297,8 +349,8 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
   }
 
   const boxProps = {
-    mode,
-    onModeChange: setMode,
+    mode: mode === 'flow' ? 'flow' as const : 'canvas' as const,
+    onModeChange,
     prompt: mode === 'flow' ? prompt : canvasPrompt,
     onPromptChange: (value: string) => {
       if (mode === 'canvas') { setCanvasPrompt(value); return }
@@ -346,6 +398,9 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
     onSend
   }
 
+  const modeSwitchProps = { mode, onChange: onModeChange, disabled: boxProps.sending || submittingMedia || openingMediaResult }
+  const useDockMediaSlot = dockMounted && showDock && dockExpanded
+
   return (
     <>
       <section
@@ -366,16 +421,16 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
                 ))}
               </span>
             </h1>
-            <HomeComposerModeSwitch mode={mode} onChange={setMode} disabled={boxProps.sending} />
+            <HomeComposerModeSwitch {...modeSwitchProps} />
           </div>
 
           <div className="home-composer-main">
             <div ref={composerRef} className="home-composer-box-anchor">
-              <HomeComposerBox
-                {...boxProps}
-                flowing={heroFlowing}
-                onFlowingChange={setHeroFlowing}
-              />
+              {mediaKind ? (
+                <div ref={heroMediaSlot} className="home-inline-media-slot home-inline-media-slot--hero" />
+              ) : (
+                <HomeComposerBox {...boxProps} flowing={heroFlowing} onFlowingChange={setHeroFlowing} />
+              )}
             </div>
 
             <div className="home-composer-actions">
@@ -411,26 +466,43 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
         >
           <div ref={morphRef} className="home-composer-dock-morph">
             <div className="home-composer-dock-full" aria-hidden={!dockExpanded} inert={!dockExpanded}>
-              <HomeComposerBox
-                {...boxProps}
-                variant="dock"
-                toolsActive={dockExpanded}
-                flowing={dockFlowing}
-                onFlowingChange={setDockFlowing}
-                onCollapse={() => setDockExpanded(false)}
-              />
+              {mediaKind ? (
+                <div className="home-composer-box home-inline-media-dock">
+                  <HomeComposerDockHeader {...modeSwitchProps} onCollapse={() => setDockExpanded(false)} />
+                  <div ref={dockMediaSlot} className="home-inline-media-slot" />
+                </div>
+              ) : (
+                <HomeComposerBox
+                  {...boxProps}
+                  variant="dock"
+                  toolsActive={dockExpanded}
+                  flowing={dockFlowing}
+                  onFlowingChange={setDockFlowing}
+                  onCollapse={() => setDockExpanded(false)}
+                />
+              )}
             </div>
             <HomeComposerMiniBar
               expanded={dockExpanded}
               onExpand={() => setDockExpanded(true)}
               flowing={miniFlowing}
               onFlowingChange={setMiniFlowing}
-              prompt={boxProps.prompt}
+              prompt={mediaKind ? '' : boxProps.prompt}
               mode={mode}
             />
           </div>
         </div></div></div>, document.body
       ) : null}
+      <HomeInlineMediaComposer
+        kind={mediaKind}
+        visited={visitedMedia}
+        target={mediaKind ? (useDockMediaSlot ? dockMediaSlot : heroMediaSlot) : null}
+        token={token}
+        onRequireLogin={onRequireLogin}
+        beginSubmission={beginMediaSubmission}
+        endSubmission={endMediaSubmission}
+        onAccepted={onMediaAccepted}
+      />
     </>
   )
 }

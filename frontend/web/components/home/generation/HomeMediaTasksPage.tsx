@@ -18,8 +18,7 @@ import {
 } from '@/utils/business/generation'
 import { HomeMediaComposer } from './HomeMediaComposer'
 import { HomeMediaAgentReply, HomeMediaConversation, useHomeMediaTask } from './HomeMediaConversation'
-import { HOME_MEDIA, homeMediaEditDraft, homeMediaTaskHref, isHomeMediaTaskActive, type HomeMediaKind } from './homeMediaGeneration'
-import './home-media-generation.css'
+import { HOME_MEDIA, homeMediaEditDraft, homeMediaSessionHref, homeMediaTaskHref, isHomeMediaTaskActive, type HomeMediaKind } from './homeMediaGeneration'
 
 const taskStatusLabels: Record<string, string> = {
   PENDING: '待处理', QUEUED: '排队中', PROCESSING: '生成中', WAIT_POLL: '生成中',
@@ -101,7 +100,6 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
   const scopeKey = sessionId ? `session:${sessionId}` : `task:${selectedId ?? 'new'}`
   const activeScope = useRef(scopeKey)
   useEffect(() => { activeScope.current = scopeKey }, [scopeKey])
-  const sessionHref = (id: string) => `${HOME_MEDIA[kind].path}?${new URLSearchParams({ session: id })}`
   const blockedReason = invalidId ? '任务编号无效'
     : sessionId && (!currentTurn || currentTurn.unavailable) ? '请先加载对话记录'
       : selectedId && !sessionId && !selectedDetail?.task ? '请先加载任务详情'
@@ -224,7 +222,7 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
     if (nextSessionId) {
       setLatestTurn({ sessionId: nextSessionId, id: String(response.task.taskId), status: response.task.status })
       if (nextSessionId === sessionId) setHistoryRevision(value => value + 1)
-      else selectTaskHref(sessionHref(nextSessionId))
+      else selectTaskHref(homeMediaSessionHref(kind, nextSessionId))
     } else {
       selectTaskHref(homeMediaTaskHref(kind, String(response.task.taskId)))
     }
@@ -265,7 +263,7 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
                 const thumbnail = kind === 'image' && task.status === 'SUCCEEDED' ? task.ossUrl : null
                 const taskStatus = replyStatus[id] ?? (current ? selectedDetail?.task?.status : undefined) ?? task.status
                 const status = taskStatusLabels[taskStatus] ?? taskStatus
-                const href = threadId ? sessionHref(threadId) : homeMediaTaskHref(kind, id)
+                const href = threadId ? homeMediaSessionHref(kind, threadId) : homeMediaTaskHref(kind, id)
                 return <li key={id}>
                   <Link href={href} prefetch={false} aria-current={current ? 'true' : undefined} onNavigate={event => {
                     event.preventDefault()

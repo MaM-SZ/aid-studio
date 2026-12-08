@@ -12,6 +12,7 @@ import type { AspectRatioOption } from '~/utils/aspectRatioPicker'
 import { assetUrl } from '~/utils/assetUrl'
 import { HomeSegmented } from '~/components/home/theme/HomeSegmented'
 import { watchHomeMotion } from '~/components/home/theme/watchHomeMotion'
+import type { HomeMediaKind } from '../generation/homeMediaGeneration'
 import { SCRIPT_UPLOAD_ACCEPT } from '~/utils/scriptFileUpload'
 import HomeComposerOrbit from './HomeComposerOrbit'
 import type { HomeCanvasAssistantControlsProps } from './HomeCanvasAssistantControls'
@@ -110,10 +111,18 @@ function useTypingPlaceholder(ref: RefObject<HTMLTextAreaElement | null>, active
 }
 
 export type HomeComposerRatio = GlobalSettingData['aspectRatio']
+export type HomeComposerMode = 'flow' | 'canvas' | HomeMediaKind
+
+export const HOME_COMPOSER_MODES = {
+  flow: { label: '剧本成片', hint: '写下灵感，或上传剧本…' },
+  canvas: { label: '自由画布', hint: '描述画布创作想法…' },
+  image: { label: '图片创作', hint: '描述想生成的图片…' },
+  video: { label: '视频创作', hint: '描述想生成的视频…' }
+} as const
 
 export interface HomeComposerBoxProps {
   mode: 'flow' | 'canvas'
-  onModeChange: (mode: 'flow' | 'canvas') => void
+  onModeChange: (mode: HomeComposerMode) => void
   prompt: string
   onPromptChange: (value: string) => void
   setting: GlobalSettingData
@@ -271,19 +280,7 @@ export function HomeComposerBox({
     >
       <HomeComposerOrbit active={toolsActive} />
       <div className="home-composer-box-inner">
-        {isDock ? (
-          <div className="home-composer-dock-head">
-            <HomeComposerModeSwitch mode={mode} onChange={onModeChange} disabled={sending} />
-            <button
-              type="button"
-              className="home-composer-dock-close"
-              aria-label="收起创作输入框"
-              onClick={onCollapse}
-            >
-              <CloseOutlined />
-            </button>
-          </div>
-        ) : null}
+        {isDock && <HomeComposerDockHeader mode={mode} onChange={onModeChange} disabled={sending} onCollapse={onCollapse} />}
         <input
           ref={fileInputRef}
           type="file"
@@ -367,7 +364,7 @@ export function HomeComposerMiniBar({
   flowing: boolean
   onFlowingChange: (flowing: boolean) => void
   prompt: string
-  mode: 'flow' | 'canvas'
+  mode: HomeComposerMode
 }) {
   return (
     <button
@@ -387,30 +384,46 @@ export function HomeComposerMiniBar({
           <UploadPlusIcon />
         </span>
       </span>
-      <span className="home-composer-mini__mode">{mode === 'flow' ? '剧本成片' : '自由画布'}</span>
-      <span className="home-composer-mini__placeholder">{prompt.trim() || (mode === 'flow' ? '写下灵感，或上传剧本…' : '描述画布创作想法…')}</span>
+      <span className="home-composer-mini__mode">{HOME_COMPOSER_MODES[mode].label}</span>
+      <span className="home-composer-mini__placeholder">{prompt.trim() || HOME_COMPOSER_MODES[mode].hint}</span>
       <img src={sendDisabledIconUrl} alt="" width={32} height={32} className="h-8 w-8 shrink-0" />
     </button>
   )
 }
 
-export function HomeComposerModeSwitch({ mode, onChange, disabled = false }: {
-  mode: 'flow' | 'canvas'
-  onChange: (mode: 'flow' | 'canvas') => void
+type HomeComposerModeSwitchProps = {
+  mode: HomeComposerMode
+  onChange: (mode: HomeComposerMode) => void
   disabled?: boolean
-}) {
+}
+
+const MODE_OPTIONS = (Object.keys(HOME_COMPOSER_MODES) as HomeComposerMode[]).map(value => ({
+  value, label: HOME_COMPOSER_MODES[value].label
+}))
+
+export function HomeComposerModeSwitch({ mode, onChange, disabled = false }: HomeComposerModeSwitchProps) {
   return (
     <HomeSegmented
       className="home-seg--mode"
       ariaLabel="创作模式"
       value={mode}
       disabled={disabled}
-      options={[
-        { value: 'flow', label: '剧本成片' },
-        { value: 'canvas', label: '自由画布' }
-      ]}
+      options={MODE_OPTIONS}
       onChange={onChange}
     />
+  )
+}
+
+export function HomeComposerDockHeader({ onCollapse, ...switchProps }: HomeComposerModeSwitchProps & {
+  onCollapse?: () => void
+}) {
+  return (
+    <div className="home-composer-dock-head">
+      <HomeComposerModeSwitch {...switchProps} />
+      <button type="button" className="home-composer-dock-close" aria-label="收起创作输入框" onClick={onCollapse}>
+        <CloseOutlined />
+      </button>
+    </div>
   )
 }
 
