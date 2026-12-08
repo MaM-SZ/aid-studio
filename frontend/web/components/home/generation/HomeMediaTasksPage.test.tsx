@@ -24,10 +24,14 @@ const { useModels, push, listTasks, readTask, readMessages, submitTask, saveWork
 }))
 
 vi.mock('next/link', () => ({
-  default: ({ href, children, 'aria-current': current }: { href: string; children: React.ReactNode; 'aria-current'?: string }) =>
+  default: ({ href, children, onNavigate, 'aria-current': current }: {
+    href: string; children: React.ReactNode; onNavigate?: (event: { preventDefault: () => void }) => void; 'aria-current'?: string
+  }) =>
     createElement('a', { href, 'aria-current': current, onClick: (event: React.MouseEvent) => {
       event.preventDefault()
-      push(href)
+      let prevented = false
+      onNavigate?.({ preventDefault: () => { prevented = true } })
+      if (!prevented) push(href)
     } }, children)
 }))
 vi.mock('next/navigation', () => ({
@@ -89,7 +93,7 @@ describe('独立生成工作区', () => {
 
       await act(async () => composer?.querySelector('button')?.click())
       expect(listTasks).toHaveBeenCalledTimes(2)
-      expect(push).toHaveBeenCalledWith(`${path}?task=123`, { scroll: false })
+      expect(window.location.search).toBe('?task=123')
       expect(result?.querySelector('h2')).toBeNull()
       expect(container.querySelector(`[aria-label="${label}输入面板"]`)).not.toBeNull()
     }
@@ -212,7 +216,7 @@ describe('独立生成工作区', () => {
     expect(quoteTask).toHaveBeenCalledWith(kind, expect.objectContaining(generationInput))
     expect(generate).toHaveBeenCalledTimes(1)
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({ ...generationInput, clientRequestId: expect.any(String), session: { sourceTaskId: '42', title: '原请求提示词' } }))
-    expect(push).toHaveBeenCalledWith(`/${kind}s?task=43`, { scroll: false })
+    expect(window.location.search).toBe('?task=43')
   })
 
   it('打开旧任务时用面向用户的文案显示失败原因', async () => {
@@ -339,6 +343,49 @@ describe('独立生成工作区', () => {
     expect(prompt()?.value).toBe('正在编辑的提示词')
   })
 
+  it.each([['image', '图片', '/images/', 'task'], ['video', '视频', '/videos/', 'session']] as const)(
+    '%s 新增后切回旧任务只更新右侧，不触发页面导航',
+    async (kind, label, path, query) => {
+      vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+      vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+      const task = { taskId: '42', mediaType: kind.toUpperCase(), status: 'SUCCEEDED',
+        prompt: '旧任务提示词', sessionId: query === 'session' ? '42' : undefined, ossUrl: '/result' }
+      listTasks.mockResolvedValue({ items: [task], nextCursor: null })
+      readTask.mockResolvedValue(task)
+      readMessages.mockResolvedValue({ sessionId: '42', hasMore: false, items: [
+        { messageId: '1', seqNo: 1, role: 'USER', status: 'SUCCEEDED', content: task.prompt },
+        { messageId: '2', seqNo: 2, role: 'ASSISTANT', status: task.status, mediaType: task.mediaType, mediaTaskId: task.taskId }
+      ] })
+      window.history.replaceState(null, '', `${path}?${query}=42`)
+      container = document.createElement('div')
+      document.body.append(container)
+      root = createRoot(container)
+      await act(async () => root?.render(createElement(HomeMediaTasksPage, { kind })))
+
+      const history = container.querySelector(`[aria-label="${label}任务列表"]`)
+      const oldTask = history!.querySelector('a')!
+      const addTask = history!.querySelector<HTMLButtonElement>('button[aria-label="新增任务"]')!
+      await act(async () => addTask.click())
+      expect(window.location.search).toBe('?task=new')
+      const newPrompt = container.querySelector<HTMLInputElement>('input[aria-label="提示词"]')!
+      newPrompt.value = '新草稿'
+      await act(async () => {
+        oldTask.click()
+        // The mock reads the URL on render. Next.js updates the search params context on pushState.
+        root?.render(createElement(HomeMediaTasksPage, { kind }))
+      })
+
+      expect(push).not.toHaveBeenCalled()
+      expect(window.location.pathname).toBe(path)
+      expect(window.location.search).toBe(`?${query}=42`)
+      expect(container.querySelector(`[aria-label="${label}任务列表"]`)).toBe(history)
+      expect(history!.querySelector('a[aria-current="true"]')).toBe(oldTask)
+      expect(listTasks).toHaveBeenCalledOnce()
+      expect(container.querySelector('.home-media-result-prompt')?.textContent).toBe(task.prompt)
+      expect(container.querySelector<HTMLInputElement>('input[aria-label="提示词"]')?.value).toBe('')
+    }
+  )
+
   it.each([['image', '图片', '/images'], ['video', '视频', '/videos']] as const)(
     '%s 新增任务时取消历史选中并重置右侧，提交后打开新结果',
     async (kind, label, path) => {
@@ -395,7 +442,7 @@ describe('独立生成工作区', () => {
       listTasks.mockResolvedValueOnce({ items: [submittedTask, historicalTask], nextCursor: null })
       readTask.mockResolvedValueOnce(submittedTask)
       await act(async () => submit())
-      expect(push).toHaveBeenLastCalledWith(`${path}?task=123`, { scroll: false })
+      expect(window.location.search).toBe('?task=123')
       expect(history?.querySelector('a[aria-current="true"]')?.textContent).toContain('刚提交的任务')
     }
   )

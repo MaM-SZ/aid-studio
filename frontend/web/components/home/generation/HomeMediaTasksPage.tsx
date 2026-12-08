@@ -4,7 +4,7 @@ import { FileImageOutlined, HistoryOutlined, PlusOutlined, VideoCameraOutlined }
 import { Button, Empty, Spin } from 'antd'
 import Link from 'next/link'
 import NextImage from 'next/image'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useHomeTheme } from '@/components/home/theme/HomeThemeProvider'
 import type { HomeThemeId } from '@/components/home/theme/homeTheme'
@@ -31,6 +31,12 @@ const welcomeCopy = {
   video: { title: '想做一段什么样的视频？', hint: '描述画面、动作和运镜，也可以上传素材。' }
 } satisfies Record<HomeMediaKind, { title: string; hint: string }>
 
+// Next.js keeps useSearchParams in sync with native history without fetching the page again.
+function selectTaskHref(href: string) {
+  const { search } = new URL(href, window.location.href)
+  if (search !== window.location.search) window.history.pushState(null, '', search)
+}
+
 export function HomeMediaTasksPage({ kind }: { kind: HomeMediaKind }) {
   const token = useUserStore(state => state.token)
   const theme = useHomeTheme()
@@ -47,7 +53,6 @@ export function HomeMediaTasksPage({ kind }: { kind: HomeMediaKind }) {
 
 function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: string; theme: HomeThemeId }) {
   const { label } = HOME_MEDIA[kind]
-  const router = useRouter()
   const params = useSearchParams()
   const queryTaskId = params.get('task')
   const querySessionId = params.get('session')
@@ -164,7 +169,7 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
 
   function startNewTask() {
     resetDraft()
-    if (!isNewTask) router.push(homeMediaTaskHref(kind, 'new'), { scroll: false })
+    if (!isNewTask) selectTaskHref(homeMediaTaskHref(kind, 'new'))
   }
 
   const composerSession = sessionId ? { sessionId }
@@ -219,9 +224,9 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
     if (nextSessionId) {
       setLatestTurn({ sessionId: nextSessionId, id: String(response.task.taskId), status: response.task.status })
       if (nextSessionId === sessionId) setHistoryRevision(value => value + 1)
-      else router.push(sessionHref(nextSessionId), { scroll: false })
+      else selectTaskHref(sessionHref(nextSessionId))
     } else {
-      router.push(homeMediaTaskHref(kind, String(response.task.taskId)), { scroll: false })
+      selectTaskHref(homeMediaTaskHref(kind, String(response.task.taskId)))
     }
     resetDraft()
   }
@@ -256,8 +261,12 @@ function HomeMediaTasks({ kind, token, theme }: { kind: HomeMediaKind; token: st
                 const thumbnail = kind === 'image' && task.status === 'SUCCEEDED' ? task.ossUrl : null
                 const taskStatus = replyStatus[id] ?? (current ? selectedDetail?.task?.status : undefined) ?? task.status
                 const status = taskStatusLabels[taskStatus] ?? taskStatus
+                const href = threadId ? sessionHref(threadId) : homeMediaTaskHref(kind, id)
                 return <li key={id}>
-                  <Link href={threadId ? sessionHref(threadId) : homeMediaTaskHref(kind, id)} prefetch={false} scroll={false} aria-current={current ? 'true' : undefined}>
+                  <Link href={href} prefetch={false} aria-current={current ? 'true' : undefined} onNavigate={event => {
+                    event.preventDefault()
+                    selectTaskHref(href)
+                  }}>
                     <span className="home-media-thumbnail" aria-hidden="true">
                       {thumbnail ? <NextImage unoptimized src={thumbnail} alt="" width={36} height={36} /> : <Icon />}
                     </span>
