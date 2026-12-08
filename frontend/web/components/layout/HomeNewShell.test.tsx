@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, useState } from 'react'
+import { act, use, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AppShellOverlay } from '@/components/app/AppShellOverlay'
@@ -64,13 +64,21 @@ describe('首页主侧栏导航', () => {
     }
   })
 
-  it('目标路由未就绪时保留侧栏和当前内容，允许继续选另一个菜单', async () => {
+  it.each([
+    ['/', '首页'],
+    ['/images', '图片页面'],
+    ['/videos', '视频页面'],
+    ['/works', '我的作品页面'],
+    ['/assets', '资产库页面']
+  ])('进入 %s 时在右侧显示加载反馈，侧栏可继续切换', async (target, label) => {
     const waiting = new Promise<never>(() => {})
+    const initialPath = target === '/' ? '/images/' : '/'
     let commitRoute: (href: string) => void = () => {}
     function Routes() {
-      const [path, setPath] = useState('/')
+      const [path, setPath] = useState(initialPath)
       commitRoute = setPath
-      if (path === '/images') throw waiting
+      if (path === target) throw waiting
+      navigation.path = path
       return <HomeNewShell><h1>{path}</h1></HomeNewShell>
     }
     navigation.push.mockImplementation(href => commitRoute(href))
@@ -78,15 +86,39 @@ describe('首页主侧栏导航', () => {
     const sidebar = container.querySelector('nav')
     const click = (path: string) => [...container.querySelectorAll('nav button')].find(button => button.textContent === path) as HTMLButtonElement
 
-    await act(async () => click('/images').click())
-    expect(navigation.push).toHaveBeenLastCalledWith('/images')
+    await act(async () => click(target).click())
+    expect(navigation.push).toHaveBeenLastCalledWith(target)
     expect(container.querySelector('nav')).toBe(sidebar)
-    expect(container.querySelector('h1')?.textContent).toBe('/')
+    expect(container.querySelector('main [role="status"]')?.textContent).toBe(`正在加载${label}…`)
+    expect(container.querySelector('main h1')?.closest('[hidden]')).not.toBeNull()
     expect(pendingOverlay()).toBeNull()
 
-    await act(async () => click('/videos').click())
-    expect(container.querySelector('h1')?.textContent).toBe('/videos')
+    await act(async () => click('/billing').click())
+    expect(container.querySelector('h1')?.textContent).toBe('/billing')
+    expect(container.querySelector('main [role="status"]')).toBeNull()
     expect(container.querySelector('nav')).toBe(sidebar)
     expect(pendingOverlay()).toBeNull()
+  })
+
+  it.each([
+    ['/videos/', '正在加载视频页面…'],
+    ['/works', '正在加载我的作品页面…'],
+    ['/another-page', '正在加载页面…']
+  ])('共用布局为尚未就绪的 %s 渲染骨架', async (path, message) => {
+    navigation.path = path
+    const { promise, resolve } = Promise.withResolvers<string>()
+    function Content() {
+      return <h1>{use(promise)}</h1>
+    }
+
+    await act(async () => root.render(<HomeNewShell><Content /></HomeNewShell>))
+    const sidebar = container.querySelector('nav')
+    expect(sidebar).not.toBeNull()
+    expect(container.querySelector('main [role="status"]')?.textContent).toBe(message)
+
+    await act(async () => resolve('页面已就绪'))
+    expect(container.querySelector('main [role="status"]')).toBeNull()
+    expect(container.querySelector('main h1')?.textContent).toBe('页面已就绪')
+    expect(container.querySelector('nav')).toBe(sidebar)
   })
 })

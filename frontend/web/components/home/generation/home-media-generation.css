@@ -122,6 +122,34 @@
   border-radius: 4px;
 }
 
+.home-media-page--loading .home-media-history-skeleton { align-content: start; }
+
+.home-media-loading-result,
+.home-media-loading-composer {
+  padding: 20px clamp(14px, 4%, 28px);
+}
+
+.home-media-loading-composer {
+  min-height: 112px;
+  border-radius: var(--media-panel-radius);
+  background: var(--media-panel-bg);
+}
+
+.home-media-loading-lines {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+
+.home-media-loading-lines > span {
+  width: min(64%, 300px);
+  height: 12px;
+  border-radius: 4px;
+  background: var(--home-s2, var(--ui-surface-hover));
+}
+
+.home-media-loading-lines > span + span { width: min(42%, 176px); }
+
 .home-media-history-empty {
   display: flex;
   align-items: flex-start;

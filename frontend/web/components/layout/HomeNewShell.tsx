@@ -4,9 +4,10 @@ import { HtmlShellClass } from '@/components/app/HtmlShellClass'
 import { useRouteNavigation } from '~/hooks/useRouteNavigation'
 import dynamic from 'next/dynamic'
 import { usePathname } from 'next/navigation'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Suspense, useEffect, useState, type ReactNode } from 'react'
 import { AppSidebar } from './AppSidebar'
 import { useHomeShellCreateModal } from '~/composables/useHomeShellCreateModal'
+import { HomeRouteSkeleton } from './HomeRouteSkeleton'
 import { HomeThemeProvider } from '~/components/home/theme/HomeThemeProvider'
 import { useV10Theme } from '~/utils/v10ThemePreference'
 import '~/components/home/theme/home-theme.css'
@@ -14,13 +15,20 @@ import './HomeNewShell.css'
 
 const CreateFirstStepModal = dynamic(() => import('~/components/steps/CreateFirstStepModal'), { ssr: false })
 
+function routePath(href: string) {
+  return href.split(/[?#]/, 1)[0].replace(/\/$/, '') || '/'
+}
+
 /**
  * home-new 壳层（原 layouts/home-new.vue）：
  * 左侧固定侧栏 + 右侧滚动主区，承载充值弹窗 / 用户菜单 / 创建作品弹窗。
  */
 export function HomeNewShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? ''
-  const { navigate, isPending: navigationPending } = useRouteNavigation()
+  const currentPath = routePath(pathname)
+  const { navigate, isPending: navigationPending, pendingHref } = useRouteNavigation()
+  const pendingPath = pendingHref ? routePath(pendingHref) : undefined
+  const showPending = Boolean(pendingPath && pendingPath !== currentPath)
   const homeCreateModal = useHomeShellCreateModal()
   const createOpen = homeCreateModal.showCreateFirstStepModal
   const [createReady, setCreateReady] = useState(false)
@@ -28,7 +36,7 @@ export function HomeNewShell({ children }: { children: ReactNode }) {
     if (createOpen) setCreateReady(true)
   }, [createOpen])
   const homeTheme = useV10Theme()
-  const isGalleryRoute = pathname === '/' || pathname === ''
+  const isGalleryRoute = currentPath === '/'
 
   return (
     <div
@@ -40,15 +48,14 @@ export function HomeNewShell({ children }: { children: ReactNode }) {
         <AppSidebar navigate={navigate} />
 
         <div className="home-new-main-wrap">
-          <main className="home-new-main" aria-busy={navigationPending}>
+          <main className="home-new-main">
             <div className="home-route-transition-host">
-              {/*
-                原 Vue 版此处用 Suspense 规避 layout Transition + NuxtPage 叠层导致页面 onMounted
-                执行两次（案例广场 / 我的作品列表接口打成双份，Nuxt #32371 同类问题）。
-                React 无该问题；过渡改为页面子树自然换页 + CSS 进场动画（参数照抄）。
-              */}
               <HomeThemeProvider theme={homeTheme}>
-                <div key={pathname} className="home-main-route">{children}</div>
+                <div key={currentPath} className="home-main-route" hidden={showPending} aria-busy={navigationPending}>
+                  {/* 共用边界同时承接依赖 useSearchParams 的页面在静态导出时的回退。 */}
+                  <Suspense fallback={<HomeRouteSkeleton path={currentPath} />}>{children}</Suspense>
+                </div>
+                {showPending && pendingPath && <HomeRouteSkeleton path={pendingPath} />}
               </HomeThemeProvider>
             </div>
           </main>
