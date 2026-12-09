@@ -84,8 +84,9 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
   const requestFor = (prompt: string) => token && prompt.trim() && model && !conflictingReferences
     ? buildHomeMediaRequest(kind, prompt, model.modelCode, 'home-preview', options, model, referenceId, savedWork)
     : null
-  const request = requestFor(promptDraft)
-  const quote = useCanvasQuote(`home-${kind}`, request, (payload, signal) => userGenerationQuote(kind, payload, signal))
+  // 与画布一致，空白时用占位词询价。提交仍用实际提示词构建请求。
+  const quoteRequest = requestFor(promptDraft.trim() || (kind === 'image' ? '图片报价' : '生成'))
+  const quote = useCanvasQuote(`home-${kind}`, quoteRequest, (payload, signal) => userGenerationQuote(kind, payload, signal))
   const disabledReason = blockedReason || (token ? (
     (conflictingReferences ? '每次生成请选择一份参考素材' : null)
     || (uploading ? '正在上传参考图' : models.loading ? '正在读取模型'
@@ -149,7 +150,7 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
     const body = requestFor(prompt)
     if (!body) return
     const fingerprint = JSON.stringify(body)
-    if (fingerprint !== JSON.stringify(request)) {
+    if (fingerprint !== JSON.stringify(quoteRequest)) {
       setPromptDraft(prompt)
       return
     }

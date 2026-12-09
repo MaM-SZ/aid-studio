@@ -1,25 +1,32 @@
 // @vitest-environment jsdom
 
-import { act, createElement, type ReactNode } from 'react'
+import { act, createElement, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HomeMediaComposer } from './HomeMediaComposer'
+import { StudioComposerFrame } from '@/components/studio/composer/StudioComposerFrame'
 import { setAuthPublicConfigData } from '@/hooks/useAuthPublicConfig'
+import { useCanvasQuote } from '@/hooks/studio/useCanvasQuote'
+import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import type { AuthPublicConfigData } from '@/types/business-api'
 import { request } from '@/utils/api'
 import { invalidateUserAssetMergedPageCache, userAssetMergedPage } from '@/utils/business/asset'
 
 vi.mock('@/components/studio/composer/StudioComposerFrame', () => ({
-  StudioComposerFrame: ({ topLeft, attachmentControl, bottomLeft }: { topLeft: ReactNode; attachmentControl: ReactNode; bottomLeft: ReactNode }) =>
-    createElement('div', null, topLeft, attachmentControl, bottomLeft)
+  StudioComposerFrame: vi.fn(({ topLeft, attachmentControl, bottomLeft }: ComponentProps<typeof StudioComposerFrame>) =>
+    createElement('div', null, topLeft, attachmentControl, bottomLeft))
 }))
 vi.mock('@/components/studio/canvas/StudioCanvasPopover', () => ({
   StudioCanvasPopover: ({ children, content, open, onOpenChange }: {
     children: ReactNode; content: ReactNode; open: boolean; onOpenChange: (open: boolean) => void
   }) => createElement('div', null, createElement('div', { onClick: () => onOpenChange(!open) }, children), open ? content : null)
 }))
-vi.mock('@/hooks/studio/useCanvasQuote', () => ({ useCanvasQuote: () => ({ status: 'IDLE' }) }))
-vi.mock('@/hooks/studio/useStudioCatalog', () => ({ useStudioModels: () => ({ data: [], loading: false }) }))
+vi.mock('@/hooks/studio/useCanvasQuote', () => ({
+  useCanvasQuote: vi.fn(() => ({ quote: null, status: 'IDLE', loading: false, error: '', refresh: () => {} }))
+}))
+vi.mock('@/hooks/studio/useStudioCatalog', () => ({
+  useStudioModels: vi.fn(() => ({ data: [], loading: false, error: '', reload: () => {} }))
+}))
 vi.mock('@/components/studio/theme/StudioFreeThemeProvider', () => ({
   StudioFreeThemeScope: ({ children }: { children: ReactNode }) => children
 }))
@@ -35,11 +42,52 @@ afterEach(async () => {
   container?.remove()
   setAuthPublicConfigData(publicConfig)
   sessionStorage.clear()
+  vi.mocked(useStudioModels).mockReset()
+  vi.clearAllMocks()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 describe('独立生成输入面板', () => {
+  it.each([
+    { kind: 'image', settings: { size: '2K', expectedImageCount: 2, parameters: { aspectRatio: '16:9' } } },
+    { kind: 'video', settings: { durationSeconds: 5, aspectRatio: '16:9', parameters: { resolution: '720p' } } }
+  ] as const)('$kind 提示词为空时也按当前参数询价', async ({ kind, settings }) => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    const model = {
+      id: 1, modelCode: `${kind}-model`, modelName: '测试模型', modelType: kind,
+      sizeOptions: kind === 'image' ? ['2K'] : ['720p']
+    }
+    vi.mocked(useStudioModels).mockReturnValue({ data: [model], loading: false, error: '', defaultModelCode: undefined, reload: () => {} })
+    const beginSubmission = vi.fn(() => true)
+    const latestQuoteRequest = () => vi.mocked(useCanvasQuote).mock.lastCall?.[1]
+    const latestFrameProps = () => vi.mocked(StudioComposerFrame).mock.lastCall![0]
+    container = document.createElement('div')
+    document.body.append(container)
+    root = createRoot(container)
+    await act(async () => root?.render(createElement(HomeMediaComposer, {
+      kind, token: 'test-token', beginSubmission, endSubmission: () => {}, onAccepted: vi.fn(),
+      initialDraft: { model: model.modelCode, generationOptions: { aspectRatio: '16:9', ...(kind === 'image'
+        ? { count: 2, quality: '2K' } : { duration: 5, quality: '720p' }) } }
+    })))
+
+    expect(latestQuoteRequest()).toMatchObject({ modelName: model.modelCode, ...settings })
+    expect(latestFrameProps().node.data.prompt).toBe('')
+    const previewRequest = latestQuoteRequest()
+
+    await act(async () => latestFrameProps().onPromptDraftChange?.('一只猫走过窗台'))
+    expect(latestQuoteRequest()).toMatchObject({ prompt: '一只猫走过窗台', ...settings })
+
+    await act(async () => latestFrameProps().onPromptDraftChange?.('   '))
+    expect(latestQuoteRequest()).toEqual(previewRequest)
+
+    vi.mocked(useCanvasQuote).mockReturnValueOnce({ quote: { matched: true, amount: 0.1 }, status: 'READY', loading: false, error: '', refresh: () => {} })
+    await act(async () => latestFrameProps().onPromptDraftChange?.(''))
+    expect(latestFrameProps().quoteOverride?.status).toBe('READY')
+    await act(async () => latestFrameProps().onSubmit?.('   '))
+    expect(beginSubmission).not.toHaveBeenCalled()
+  })
+
   it('游客打开风格库时只浏览并选用官方风格，即使刚退出登录', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
