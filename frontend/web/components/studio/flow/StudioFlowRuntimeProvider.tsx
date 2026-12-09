@@ -157,7 +157,7 @@ export function StudioFlowRuntimeProvider({
         tasks: snapshot.taskStateComplete
           ? preserveActiveStudioNodeTasks(state.tasks, mapStudioFlowUserTasks(snapshot.source.tasks))
           : state.tasks,
-        title: `AID Studio · ${snapshot.title}`
+        title: snapshot.title
       }
     })
     return episodeForStore

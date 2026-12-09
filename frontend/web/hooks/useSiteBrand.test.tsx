@@ -16,7 +16,7 @@ function BrandSurface() {
   usePublicSiteHead()
   return createElement('section', null,
     createElement('h1', null, `和 ${name} 一起`),
-    createElement(SiteLogo, { fallbackSrc: '/default-logo.svg' })
+    createElement(SiteLogo)
   )
 }
 
@@ -41,8 +41,8 @@ test('the public brand updates visible text, image and browser metadata together
       setAuthPublicConfigData(config())
       root.render(createElement(BrandSurface))
     })
-    expect(host.querySelector('img')?.getAttribute('src')).toBe('/default-logo.svg')
-    expect(document.title).toBe('常见问题 - 视觉·AID')
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('/site-mark.png')
+    expect(document.title).toBe('常见问题 - 创作工作台')
 
     await act(async () => setAuthPublicConfigData(config('  Example Studio  ', ' /profile/upload/brand.png ', '/profile/upload/icon.ico')))
     expect(host.querySelector('h1')?.textContent).toBe('和 Example Studio 一起')
@@ -65,9 +65,9 @@ test('the public brand updates visible text, image and browser metadata together
     expect(frameworkIcon.getAttribute('href')).toBe('/other-icon.svg')
 
     await act(async () => setAuthPublicConfigData(config('   ', '', ' ')))
-    expect(host.querySelector('img')?.getAttribute('src')).toBe('/default-logo.svg')
-    expect(document.title).toBe('常见问题 - 视觉·AID')
-    expect(frameworkIcon.getAttribute('href')).toBe('/favicon.svg')
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('/site-mark.png')
+    expect(document.title).toBe('常见问题 - 创作工作台')
+    expect(frameworkIcon.getAttribute('href')).toBe('/site-mark.png')
   } finally {
     await act(async () => root.unmount())
     sessionStorage.clear()

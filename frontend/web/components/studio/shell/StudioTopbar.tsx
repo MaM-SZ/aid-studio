@@ -282,7 +282,7 @@ export function StudioTopbar({
     if (titleReadOnly) return
     if (studioMode === 'flow') {
       useCreationStore.getState().setWorkTitle(value)
-      setTitle(`AID Studio · ${(value.trim() || '未命名作品')}`)
+      setTitle(value.trim() || '未命名作品')
       syncTitleInputWidth()
       return
     }
@@ -313,7 +313,7 @@ export function StudioTopbar({
     const store = useCreationStore.getState()
     const trimmed = (store.workTitle || '').trim() || '未命名作品'
     store.setWorkTitle(trimmed)
-    setTitle(`AID Studio · ${trimmed}`)
+    setTitle(trimmed)
     if (trimmed === workTitleSaveBaselineRef.current) {
       syncTitleInputWidth()
       return
@@ -337,13 +337,13 @@ export function StudioTopbar({
       if (isProjectPublicLockError(error)) {
         message.error(projectPublicLockUserHint())
         useCreationStore.getState().setWorkTitle(workTitleSaveBaselineRef.current)
-        setTitle(`AID Studio · ${workTitleSaveBaselineRef.current}`)
+        setTitle(workTitleSaveBaselineRef.current)
         return
       }
       const err = error as { msg?: string; message?: string }
       message.error(err?.msg || err?.message || '保存标题失败')
       useCreationStore.getState().setWorkTitle(workTitleSaveBaselineRef.current)
-      setTitle(`AID Studio · ${workTitleSaveBaselineRef.current}`)
+      setTitle(workTitleSaveBaselineRef.current)
     } finally {
       syncTitleInputWidth()
     }

@@ -3,8 +3,7 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import { useStoreApi } from '@xyflow/react'
 import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
-import logoSvg from '@/assets/logo-animation/logo.svg'
-import { assetUrl } from '@/utils/assetUrl'
+import { DEFAULT_SITE_LOGO_URL } from '@/config/siteBrand'
 import { useStudioUiStore } from '@/stores/studioUi'
 import type { StudioCanvasNode } from '@/types/studio'
 import { studioNodeDimensions } from '@/utils/studio/studioNodeLod'
@@ -131,7 +130,7 @@ function mountStudioFreeDotLattice(
   const ensureLogo = (animate: boolean) => {
     if (!animate || logoRequested) return
     logoRequested = true
-    logoImage.src = logoUrl || assetUrl(logoSvg)
+    logoImage.src = logoUrl || DEFAULT_SITE_LOGO_URL
   }
 
   const draw = (now: number) => {

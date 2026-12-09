@@ -22,6 +22,21 @@ import type {
 
 export type HomeMediaModelPreview = Pick<UserModelListItem, 'modelName' | 'modelLogo' | 'providerName' | 'providerLogo'>
 
+// Early installations may still return these display labels from their model catalog.
+const legacyProviderLabel = /^视觉[\s·・]*AID(?:\s*官方中转(?:站)?)?$/i
+const legacyVideoHdLabel = /^(?:视觉[\s·・]*)?AID\s*视频高清$/i
+
+export function displayCatalogLabels<T extends HomeMediaModelPreview>(item: T): T {
+  const modelName = legacyVideoHdLabel.test(item.modelName?.trim()) ? '视频高清' : item.modelName
+  const providerName = legacyProviderLabel.test(item.providerName?.trim() ?? '') ? '官方中转' : item.providerName
+  if (modelName === item.modelName && providerName === item.providerName) return item
+  return { ...item, modelName, providerName }
+}
+
+function displayCatalogGroupLabels(groups: UserModelListByFuncGroupVO[]): UserModelListByFuncGroupVO[] {
+  return groups.map(group => ({ ...group, models: group.models?.map(displayCatalogLabels) }))
+}
+
 const publicHomeMediaModelInflight = new Map<string, Promise<HomeMediaModelPreview[]>>()
 const publicHomeMediaModelBurst: ListBurstSlot<HomeMediaModelPreview[]> = { current: null }
 
@@ -56,7 +71,7 @@ export async function userModelList(body: UserModelListRequest = {}): Promise<Us
   return runListDedupe(key, modelListInflight, modelListBurst, async () => {
     const res = await request.post<ApiEnvelope<UserModelListItem[]>>('/api/user/model/list', body)
     const data = unwrap(res)
-    return Array.isArray(data) ? data : []
+    return Array.isArray(data) ? data.map(displayCatalogLabels) : []
   }, MODEL_CATALOG_BURST_MS)
 }
 
@@ -65,7 +80,7 @@ export async function publicHomeMediaModelList(modelType: 'image' | 'video'): Pr
   return runListDedupe(modelType, publicHomeMediaModelInflight, publicHomeMediaModelBurst, async () => {
     const res = await request.post<ApiEnvelope<HomeMediaModelPreview[]>>('/api/public/model/list', { modelType })
     const data = unwrap(res)
-    return Array.isArray(data) ? data : []
+    return Array.isArray(data) ? data.map(displayCatalogLabels) : []
   }, MODEL_CATALOG_BURST_MS)
 }
 
@@ -94,7 +109,7 @@ export async function canvasUserModelList(body: UserModelListRequest = {}, force
     const response = await canvasApiPost<UserModelListItem[]>('/api/user/model/list', body, { requestTimeoutMs: CANVAS_QUOTE_TIMEOUT_MS })
     if (canvasQuoteIdentity() !== identity) throw new Error('画布账号或连接已变化，请重新读取模型')
     const data = unwrap(response)
-    return Array.isArray(data) ? data : []
+    return Array.isArray(data) ? data.map(displayCatalogLabels) : []
   }, force ? 0 : MODEL_CATALOG_BURST_MS)
 }
 
@@ -128,7 +143,7 @@ export async function userModelListByFuncCodes(
       '/api/user/model/listByFunc',
       body
     )
-    return normalizeListByFuncGroups(unwrap(res), codes)
+    return displayCatalogGroupLabels(normalizeListByFuncGroups(unwrap(res), codes))
   }, MODEL_CATALOG_BURST_MS)
 }
 
@@ -142,7 +157,7 @@ export async function canvasUserModelListByFuncCodes(funcCodes: readonly string[
   return runListDedupe(key, modelListByFuncInflight, modelListByFuncBurst, async () => {
     const response = await canvasApiPost<UserModelListByFuncGroupVO[] | UserModelListItem[]>('/api/user/model/listByFunc', body, { requestTimeoutMs: CANVAS_QUOTE_TIMEOUT_MS })
     if (canvasQuoteIdentity() !== identity) throw new Error('画布账号或连接已变化，请重新读取模型')
-    return normalizeListByFuncGroups(unwrap(response), codes)
+    return displayCatalogGroupLabels(normalizeListByFuncGroups(unwrap(response), codes))
   }, force ? 0 : MODEL_CATALOG_BURST_MS)
 }
 

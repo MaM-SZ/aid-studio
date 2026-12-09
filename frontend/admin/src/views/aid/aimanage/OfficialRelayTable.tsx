@@ -1,3 +1,4 @@
+import { displayProviderName, displayRelayModelName } from './providerCategory';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ExperimentOutlined, ExportOutlined, SettingOutlined } from '@ant-design/icons';
 import { Alert, Button, Dropdown, Input, Modal, Popover, Select, Space, Switch, Table, Tag, Tooltip, Typography, message } from 'antd';
@@ -174,11 +175,11 @@ export default function OfficialRelayTable({ provider, visible, onToggle, onEdit
       : row.kind !== 'OWN' && !ability ? '原模型没有已启用的中转能力' : undefined;
     return (
       <Tooltip title={reason}>
-        <span><Button type="link" size="small" icon={<ExperimentOutlined />} aria-label={row.name + '测试'}
+        <span><Button type="link" size="small" icon={<ExperimentOutlined />} aria-label={displayRelayModelName(row.name) + '测试'}
           loading={modelTest.testingId != null && modelTest.testingId === row.modelId}
           disabled={!!reason || !!busy || modelTest.busy}
           onClick={() => void modelTest.handleTestModel({
-            id: row.modelId, modelName: row.name, capabilityCode: row.kind === 'OWN' ? undefined : ability?.code,
+            id: row.modelId, modelName: displayRelayModelName(row.name), capabilityCode: row.kind === 'OWN' ? undefined : ability?.code,
           })}>测试</Button></span>
       </Tooltip>
     );
@@ -187,15 +188,15 @@ export default function OfficialRelayTable({ provider, visible, onToggle, onEdit
     {
       title: '模型', key: 'model', render: (_, row) => (
         <Space direction="vertical" size={0}>
-          <Typography.Text strong>{row.name}</Typography.Text>
+          <Typography.Text strong>{displayRelayModelName(row.name)}</Typography.Text>
           <Typography.Text type="secondary">{row.modelCode || row.upstreamModel}</Typography.Text>
         </Space>
       ),
     },
-    { title: '归属厂商', key: 'owner', render: (_, row) => row.owner || '待匹配' },
+    { title: '归属厂商', key: 'owner', render: (_, row) => displayProviderName(row.owner) || '待匹配' },
     {
       title: '使用中转', key: 'selected', render: (_, row) => (
-        <Switch aria-label={row.name + '使用中转'} checked={row.selected}
+        <Switch aria-label={displayRelayModelName(row.name) + '使用中转'} checked={row.selected}
           disabled={!canManage || !enabled || !['ACTIVE', 'OFF', 'UNBOUND'].includes(row.reason) || !!busy}
           loading={busy === rowKey(row)} onChange={(value) => setSelection(row, value)} />
       ),
@@ -223,7 +224,7 @@ export default function OfficialRelayTable({ provider, visible, onToggle, onEdit
                 </div>)}
               </Space>
             }>
-              <Button size="small" type="link" aria-label={row.name + '中转能力'}>
+              <Button size="small" type="link" aria-label={displayRelayModelName(row.name) + '中转能力'}>
                 能力 {abilities.length}
               </Button>
             </Popover>
@@ -254,7 +255,7 @@ export default function OfficialRelayTable({ provider, visible, onToggle, onEdit
               items: [{ key: 'bind', label: '绑定模型池' }, { key: 'unbind', label: '移出模型池' }],
               onClick: ({ key }) => void run(rowKey(row), () => onOpenPoolBinding(row, key === 'bind' ? 'bind' : 'unbind')),
             }}>
-              <Button type="link" size="small" disabled={!!busy || poolBindingLoading} aria-label={row.name + '模型池'}>
+              <Button type="link" size="small" disabled={!!busy || poolBindingLoading} aria-label={displayRelayModelName(row.name) + '模型池'}>
                 模型池
               </Button>
             </Dropdown>}
@@ -272,7 +273,7 @@ export default function OfficialRelayTable({ provider, visible, onToggle, onEdit
       <Space direction="vertical" size="middle" style={{ width: '100%', padding: 20 }}>
         <Space wrap size="middle">
           <img src={provider.logoUrl || '/brand-icons/visual_aid_official.png'} width={32} height={32} alt="" style={{ borderRadius: 8 }} />
-          <Typography.Text strong>{provider.providerName}</Typography.Text>
+          <Typography.Text strong>{displayProviderName(provider.providerName)}</Typography.Text>
           <div ref={switchArea}>
             <Switch aria-label="Relay中转总开关" checked={enabled} disabled={!canManage || !!busy}
               loading={busy === 'switch'} onChange={(value) => void run('switch', async () => {

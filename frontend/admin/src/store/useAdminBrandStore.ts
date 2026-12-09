@@ -1,7 +1,6 @@
 import { create } from 'zustand';
 
 import { getAdminBrandPublic, AdminBrandConfig } from '@/api/aid/adminBrand';
-import defaultLogo from '@/assets/logo/logo.png';
 
 interface AdminBrandState extends AdminBrandConfig {
   loaded: boolean;
@@ -15,8 +14,9 @@ interface AdminBrandState extends AdminBrandConfig {
   load: (force?: boolean) => Promise<void>;
 }
 
-export const DEFAULT_SITE_NAME = 'AID';
-const DEFAULT_FAVICON = '/favicon.ico';
+export const DEFAULT_SITE_NAME = '管理系统';
+const DEFAULT_LOGO = `${import.meta.env.BASE_URL}site-mark.png`;
+const DEFAULT_FAVICON = DEFAULT_LOGO;
 
 /** 动态替换浏览器页签图标 */
 function applyFavicon(url?: string) {
@@ -26,7 +26,8 @@ function applyFavicon(url?: string) {
     link.rel = 'icon';
     document.head.appendChild(link);
   }
-  link.href = url || DEFAULT_FAVICON;
+  link.removeAttribute('type');
+  link.href = url?.trim() || DEFAULT_FAVICON;
 }
 
 /**
@@ -40,8 +41,8 @@ export const useAdminBrandStore = create<AdminBrandState>((set, get) => ({
   loaded: false,
   loading: false,
   resolvedSiteName: DEFAULT_SITE_NAME,
-  resolvedLoginLogo: defaultLogo,
-  resolvedSidebarLogo: defaultLogo,
+  resolvedLoginLogo: DEFAULT_LOGO,
+  resolvedSidebarLogo: DEFAULT_LOGO,
 
   load: async (force = false) => {
     if (get().loading || (get().loaded && !force)) return;
@@ -50,7 +51,7 @@ export const useAdminBrandStore = create<AdminBrandState>((set, get) => ({
       const res: any = await getAdminBrandPublic();
       const data: AdminBrandConfig = res?.data || {};
       const siteName = String(data.siteName || '').trim() || DEFAULT_SITE_NAME;
-      const platformLogo = data.platformLogoUrl || defaultLogo;
+      const platformLogo = data.platformLogoUrl?.trim() || DEFAULT_LOGO;
       applyFavicon(data.faviconUrl);
       set({
         siteName: data.siteName,
@@ -69,8 +70,8 @@ export const useAdminBrandStore = create<AdminBrandState>((set, get) => ({
         platformLogoUrl: undefined,
         faviconUrl: undefined,
         resolvedSiteName: DEFAULT_SITE_NAME,
-        resolvedLoginLogo: defaultLogo,
-        resolvedSidebarLogo: defaultLogo,
+        resolvedLoginLogo: DEFAULT_LOGO,
+        resolvedSidebarLogo: DEFAULT_LOGO,
         loaded: true,
         loading: false
       });

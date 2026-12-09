@@ -18,7 +18,7 @@ public final class TokenDanceAccountModels {
     public static class AuthorizationStartRequest {
         @Schema(description = "授权模式：CALLBACK 或 HEADLESS", example = "CALLBACK")
         private String mode;
-        @Schema(description = "可选 Key 名称，默认视觉AID，最多80字符；不改变固定 App URL 归因")
+        @Schema(description = "可选 Key 名称，最多80字符；不改变固定 App URL 归因")
         private String keyName;
         @Schema(description = "后台生成的授权回调页面地址，回调模式必填")
         private String callbackUrl;

@@ -4,6 +4,7 @@ import {
   Space, Spin, Tabs, Tag, Typography, message
 } from 'antd';
 import { CopyOutlined, DollarOutlined, KeyOutlined, ReloadOutlined } from '@ant-design/icons';
+import { useAdminBrandStore } from '@/store/useAdminBrandStore';
 import type { Provider } from './types';
 import { rememberAuthorization, tokenDanceCallbackUrl } from './tokenDanceOAuth';
 import TokenDanceOldKeyNotice from './TokenDanceOldKeyNotice';
@@ -43,6 +44,8 @@ const formatMoney = (value?: number) => Number(value || 0).toLocaleString('zh-CN
 });
 
 export default function TokenDanceAccountModal({ open, provider, onClose }: Props) {
+  const siteName = useAdminBrandStore((state) => state.resolvedSiteName);
+  const keyName = siteName.replace(/[\x00-\x1f\x7f-\x9f]/g, '').slice(0, 80).trim();
   const [tab, setTab] = useState('credential');
   const [credential, setCredential] = useState<TokenDanceCredentialView | null>(null);
   const [credentialLoading, setCredentialLoading] = useState(false);
@@ -168,7 +171,7 @@ export default function TokenDanceAccountModal({ open, provider, onClose }: Prop
     setReplacedHint(credential?.credentialHint);
     try {
       const response: any = await startTokenDanceAuthorization(providerId, {
-        mode: authMode, keyName: '视觉AID',
+        mode: authMode, keyName: keyName || undefined,
         callbackUrl: authMode === 'CALLBACK' ? tokenDanceCallbackUrl() : undefined
       });
       const view = response.data as TokenDanceAuthorizationView;
@@ -337,7 +340,7 @@ export default function TokenDanceAccountModal({ open, provider, onClose }: Prop
       ]} />
       <Divider orientation="left">创建或更换 API Key</Divider>
       <Space direction="vertical" style={{ width: '100%' }} size={10}>
-        <Typography.Text type="secondary">点击后前往 TokenDance 登录确认，返回时自动保存 Key。应用：视觉AID。</Typography.Text>
+        <Typography.Text type="secondary">点击后前往 TokenDance 登录确认，返回时自动保存 Key。{keyName ? `Key 名称：${keyName}。` : null}</Typography.Text>
         <details>
           <summary style={{ cursor: 'pointer' }}>无法自动返回？使用备用授权方式</summary>
           <Radio.Group value={authMode} onChange={(event) => changeAuthorizationMode(event.target.value)} style={{ marginTop: 8 }}>

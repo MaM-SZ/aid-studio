@@ -1,6 +1,7 @@
 import LocalStorageRootSection from './LocalStorageRootSection';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useAdminBrandStore } from '@/store/useAdminBrandStore';
 import { notifyStorageStatusChanged } from '@/api/aidconfig/storageStatus';
 import { Button, ConfigProvider, Empty, Form, Input, InputNumber, Modal, Spin, Tag, message } from 'antd';
 import {
@@ -128,7 +129,7 @@ const REQUIRED_SMS_BAO_FIELDS = [
     id: -414,
     configName: 'smsBaoContentTemplate',
     configDict: '短信内容模板（含签名）',
-    configValue: '【视觉AID】您的验证码是{code}',
+    configValue: '',
     orderNum: 23
   }
 ];
@@ -610,6 +611,11 @@ export default function AidconfigPage() {
         )
       );
       const ok = results.filter((r) => r.status === 'fulfilled').length;
+      if (activeCategory === 'basic' && dirty.some((item, index) =>
+        item.configName === 'site_name' && results[index].status === 'fulfilled'
+      )) {
+        await useAdminBrandStore.getState().load(true);
+      }
       // 有新增项成功时重新拉取列表，拿到真实主键 id，避免后续重复新增
       const hasCreated = dirty.some((it) => !(it.id && it.id > 0));
       if (hasCreated) {

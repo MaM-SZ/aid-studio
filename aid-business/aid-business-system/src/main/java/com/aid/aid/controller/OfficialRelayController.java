@@ -58,7 +58,7 @@ public class OfficialRelayController extends BaseController {
 
     @PutMapping("/credential")
     @PreAuthorize("@ss.hasPermi('aid:aidprovider:edit')")
-    @Log(title = "连接视觉AID官方中转", businessType = BusinessType.UPDATE, isSaveRequestData = false)
+    @Log(title = "连接官方中转", businessType = BusinessType.UPDATE, isSaveRequestData = false)
     public AjaxResult credential(@PathVariable long id, @Valid @RequestBody CredentialInput input) {
         relay.connect(id, input.apiKey(), getUsername());
         return success();
@@ -66,7 +66,7 @@ public class OfficialRelayController extends BaseController {
 
     @PostMapping("/sync")
     @PreAuthorize("@ss.hasPermi('aid:aidprovider:edit')")
-    @Log(title = "同步视觉AID中转目录", businessType = BusinessType.UPDATE)
+    @Log(title = "同步官方中转目录", businessType = BusinessType.UPDATE)
     public AjaxResult sync(@PathVariable long id) {
         relay.sync(id, getUsername());
         return success();
@@ -74,7 +74,7 @@ public class OfficialRelayController extends BaseController {
 
     @PutMapping("/selection")
     @PreAuthorize("@ss.hasPermi('aid:aidprovider:edit') and (!#input.activate() or @ss.hasPermi('aid:aidmodel:edit'))")
-    @Log(title = "设置视觉AID型号中转", businessType = BusinessType.UPDATE)
+    @Log(title = "设置型号中转", businessType = BusinessType.UPDATE)
     public AjaxResult selection(@PathVariable long id, @Valid @RequestBody SelectionInput input) {
         relay.changeSelection(id, input.modelId(), input.expectedVersion(), input.selected(), input.activate(), getUsername());
         return success();

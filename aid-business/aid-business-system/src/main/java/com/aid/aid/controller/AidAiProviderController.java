@@ -101,7 +101,7 @@ public class AidAiProviderController extends BaseController
     public AjaxResult add(@RequestBody AidAiProvider aidAiProvider)
     {
         if (aidAiProvider != null && com.aid.relay.OfficialRelayService.CODE.equals(aidAiProvider.getProviderCode()))
-            throw new com.aid.common.exception.ServiceException("视觉AID官方中转编码由系统保留");
+            throw new com.aid.common.exception.ServiceException("官方中转编码由系统保留");
         // 写入前统一校验所有 JSON 列（schedule_strategy_json / extra_*），
         // 避免 UUID / 普通字符串误填到 JSON 字段污染 resolveStrategy 等下游链路
         AiConfigJsonValidator.validate(aidAiProvider);
@@ -131,7 +131,7 @@ public class AidAiProviderController extends BaseController
             return toAjax(officialRelay.updateProviderSettings(old, aidAiProvider, getUsername()));
         }
         if (aidAiProvider != null && com.aid.relay.OfficialRelayService.CODE.equals(aidAiProvider.getProviderCode()))
-            throw new com.aid.common.exception.ServiceException("视觉AID官方中转编码由系统保留");
+            throw new com.aid.common.exception.ServiceException("官方中转编码由系统保留");
         // 写入前统一校验所有 JSON 列，避免脏数据污染 DB
         AiConfigJsonValidator.validate(aidAiProvider);
         // 并发上限层级校验：不得超过全局上限，也不得小于其下模型已配上限
@@ -187,6 +187,6 @@ public class AidAiProviderController extends BaseController
         if (id == null) return;
         AidAiProvider provider = aidAiProviderService.selectAidAiProviderById(id);
         if (provider != null && com.aid.relay.OfficialRelayService.CODE.equals(provider.getProviderCode()))
-            throw new com.aid.common.exception.ServiceException("请使用视觉AID官方中转设置");
+            throw new com.aid.common.exception.ServiceException("请使用官方中转设置");
     }
 }

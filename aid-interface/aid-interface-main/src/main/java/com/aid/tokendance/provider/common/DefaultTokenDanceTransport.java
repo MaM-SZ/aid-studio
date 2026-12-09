@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
 public class DefaultTokenDanceTransport implements TokenDanceTransport
 {
     public static final String APP_URL = "https://aidstudio.com.cn";
-    public static final String KEY_NAME = "视觉AID";
+    public static final String KEY_NAME = "管理系统";
     public static final String RECOVERY_ACTION_HEADER = "TokenDance-Recovery-Action";
 
     private static final int DEFAULT_TIMEOUT_MS = 120_000;

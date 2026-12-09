@@ -119,7 +119,7 @@ export function createEmptyStudioWorkspace(
     version: 3,
     scopeKey,
     studioMode,
-    title: 'AID Studio · 未命名作品',
+    title: '未命名作品',
     nodes: [],
     edges: [],
     zones: studioMode === 'flow' ? structuredClone(DEFAULT_STUDIO_ZONES) : [],

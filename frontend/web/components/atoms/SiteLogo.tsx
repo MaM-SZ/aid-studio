@@ -1,23 +1,18 @@
 'use client'
 
 import { createElement } from 'react'
-import AidHoverLogo from './AidHoverLogo'
+import { DEFAULT_SITE_LOGO_URL } from '@/config/siteBrand'
 import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 
 interface SiteLogoProps {
   className?: string
-  fallbackClassName?: string
-  fallbackSrc?: string
   size?: number
   decorative?: boolean
 }
 
-export default function SiteLogo({ className, fallbackClassName, fallbackSrc, size = 40, decorative }: SiteLogoProps) {
+export default function SiteLogo({ className, size = 40, decorative }: SiteLogoProps) {
   const { name, logoUrl } = useSiteBrand()
   const alt = decorative ? '' : name
-  const src = logoUrl || fallbackSrc
-  if (!src) {
-    return createElement(AidHoverLogo, { alt, className: fallbackClassName ?? className })
-  }
+  const src = logoUrl || DEFAULT_SITE_LOGO_URL
   return createElement('img', { src, alt, width: size, height: size, className, style: { objectFit: 'contain' } })
 }

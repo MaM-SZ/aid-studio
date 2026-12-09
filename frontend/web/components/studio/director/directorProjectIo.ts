@@ -56,7 +56,7 @@ export function parseDirectorProjectText(text: string, maximumBytes = MAX_DIRECT
     throw new Error('导演工程 JSON 格式无效')
   }
   const envelope = readRecord(parsed, '导演工程')
-  if (envelope.kind !== DIRECTOR_PROJECT_KIND) throw new Error('不是有效的 AID 导演工程文件')
+  if (envelope.kind !== DIRECTOR_PROJECT_KIND) throw new Error('不是有效的导演工程文件')
   if (![1, 2, 3].includes(Number(envelope.schemaVersion ?? envelope.version))) throw new Error(`暂不支持导演工程版本 ${String(envelope.version)}`)
   return normalizeDirectorScene(validateDirectorSceneExtras(envelope.scene, readScene(envelope.scene)))
 }

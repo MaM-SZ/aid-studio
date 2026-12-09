@@ -370,7 +370,7 @@ function SettingsPanel({ settings, onSaved }: { settings: SeoSettings; onSaved: 
             <Form.Item name="siteUrl" label="公开网站地址" extra="只填写协议和域名，例如 https://www.example.com" rules={[{ required: true, message: '请填写公开网站地址' }, { type: 'url', message: '请输入完整 URL' }]}><Input placeholder="https://www.example.com" /></Form.Item>
             <Row gutter={14}>
               <Col span={12}><Form.Item name="siteName" label="站点名称" rules={[{ required: true }]}><Input maxLength={80} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="titleSuffix" label="页面标题后缀"><Input maxLength={80} placeholder="例如 AID Studio" /></Form.Item></Col>
+              <Col span={12}><Form.Item name="titleSuffix" label="页面标题后缀"><Input maxLength={80} placeholder="例如网站名称" /></Form.Item></Col>
             </Row>
             <Form.Item name="defaultDescription" label="默认描述" extra="页面未单独维护描述时使用，建议 80–160 个字符"><Input.TextArea rows={3} maxLength={300} showCount /></Form.Item>
             <Form.Item name="defaultKeywords" label="默认关键词" extra="使用逗号分隔；每个页面还会结合自身标题自动生成关键词"><Input maxLength={500} placeholder="AI视频,创作工具,分镜" /></Form.Item>

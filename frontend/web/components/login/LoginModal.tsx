@@ -4,8 +4,6 @@ import { useState } from 'react'
 import { ConfigProvider, message } from 'antd'
 import { usePathname, useRouter } from 'next/navigation'
 import SiteLogo from '@/components/atoms/SiteLogo'
-import logoMod from '~/assets/img/home/logo-new.svg'
-import { assetUrl } from '~/utils/assetUrl'
 import { LoginAltMethods } from './LoginAltMethods'
 import { LoginCodePanel } from './LoginCodePanel'
 import { LoginPasswordPanel } from './LoginPasswordPanel'
@@ -103,7 +101,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
       <section className="mobile-login-card" role="dialog" aria-modal="true" aria-label="登录" onClick={(event) => event.stopPropagation()}>
         <button type="button" className="mobile-login-close" aria-label="关闭登录" onClick={closeLoginModal}>×</button>
         <div className="mobile-login-brand">
-          <SiteLogo fallbackSrc={assetUrl(logoMod)} size={56} />
+          <SiteLogo size={56} />
         </div>
         <h2>欢迎回来</h2>
         <p className="mobile-login-subtitle">登录后继续浏览与创作</p>
@@ -179,7 +177,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
 
           <div className={LOGIN_MODAL_BODY_CLASS}>
             <div className={LOGIN_MODAL_BRAND_CLASS}>
-              <SiteLogo size={64} className="h-16 w-16" fallbackClassName="!h-16 !w-16 !min-w-0" />
+              <SiteLogo size={64} className="h-16 w-16" />
               <h2 className={LOGIN_MODAL_TITLE_CLASS}>{TITLE_MAP[tab]}</h2>
             </div>
             <div className="flex w-full justify-center">

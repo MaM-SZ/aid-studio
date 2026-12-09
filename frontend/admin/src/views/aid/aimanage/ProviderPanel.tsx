@@ -6,7 +6,7 @@ import { getProviderOperationCapabilities } from '@/api/aid/aimanage';
 import ProviderOperationsModal from './ProviderOperationsModal';
 import NewApiAccountModal from './NewApiAccountModal';
 import { isTokenDanceProvider } from './recommendedProvider';
-import { PROVIDER_CATEGORIES, providerCategory, isOfficialRelay, type ProviderCategory } from './providerCategory';
+import { PROVIDER_CATEGORIES, providerCategory, isOfficialRelay, displayProviderName, type ProviderCategory } from './providerCategory';
 import { resolveProviderLogo } from '@/utils/builtinImages';
 import {
   createProviderCapabilityScope,
@@ -159,6 +159,7 @@ export default function ProviderPanel(props: Props) {
             {expanded && <div className="provider-group__body">{providers.map((p) => {
           const isActive = active?.id === p.id;
           const enabled = p.status === '0';
+          const label = displayProviderName(p.providerName) || p.providerCode;
           return (
             <div
               key={p.id}
@@ -170,17 +171,17 @@ export default function ProviderPanel(props: Props) {
                 {resolveProviderLogo(p.providerCode, p.logoUrl) ? (
                   <img
                     src={resolveProviderLogo(p.providerCode, p.logoUrl)}
-                    alt={p.providerName}
+                    alt={label}
                     className="provider-logo"
                     onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
                   />
                 ) : (
                   <span className="provider-logo provider-logo--placeholder">
-                    {(p.providerName || p.providerCode || '?').slice(0, 1).toUpperCase()}
+                    {(label || '?').slice(0, 1).toUpperCase()}
                   </span>
                 )}
-                <button type="button" className="provider-name provider-select" title={p.providerName}
-                  aria-pressed={isActive} onClick={() => onSelect(p)}>{p.providerName}</button>
+                <button type="button" className="provider-name provider-select" title={label}
+                  aria-pressed={isActive} onClick={() => onSelect(p)}>{label}</button>
                 {/* 启停开关：阻止冒泡，避免切换时误选中该行 */}
                 <span onClick={(e) => e.stopPropagation()} style={{ flexShrink: 0 }}>
                   <Tooltip title={enabled ? '点击停用' : '点击启用'}>

@@ -917,7 +917,7 @@ export function PrevizAuthoring({
             },
             {
               key: "PACKAGE",
-              label: "AID 工程包 · 完整可编辑",
+              label: "3D 工程包 · 完整可编辑",
               description: "含对象、镜头、动画和内嵌资产",
             },
             {

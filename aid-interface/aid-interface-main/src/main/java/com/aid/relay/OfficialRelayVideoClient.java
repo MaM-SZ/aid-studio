@@ -114,13 +114,13 @@ public class OfficialRelayVideoClient implements VideoProviderClient {
                 if (validId(id)) return ProviderSubmitResult.builder().providerTaskId(id).rawResponse(raw).build();
                 if (root != null && root.hasNonNull("error"))
                     return ProviderSubmissionFailures.reportedFailure(raw, model.getModelCode());
-                return ProviderSubmissionFailures.unknownResponse("视觉AID未返回任务编号");
+                return ProviderSubmissionFailures.unknownResponse("中转服务未返回任务编号");
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return ProviderSubmissionFailures.unknownResponse("视觉AID请求中断，受理状态未知");
+            return ProviderSubmissionFailures.unknownResponse("中转服务请求中断，受理状态未知");
         } catch (IOException failure) {
-            return ProviderSubmissionFailures.unknownResponse("视觉AID暂未返回可信的提交结果");
+            return ProviderSubmissionFailures.unknownResponse("中转服务暂未返回可信的提交结果");
         }
     }
 
@@ -184,7 +184,7 @@ public class OfficialRelayVideoClient implements VideoProviderClient {
             var response = http.send(request(model, url, 20).GET().build(), HttpResponse.BodyHandlers.ofInputStream());
             String raw;
             try (var body = response.body()) {
-                if (response.statusCode() != 200) return pending(null, false, "视觉AID任务查询暂不可用");
+                if (response.statusCode() != 200) return pending(null, false, "中转服务任务查询暂不可用");
                 raw = boundedText(body);
             }
             JsonNode root = ProviderResponseHelper.readTree(raw);
@@ -196,7 +196,7 @@ public class OfficialRelayVideoClient implements VideoProviderClient {
             if (PROCESSING.contains(status)) return pending(status, true, null);
             if (FAILED.contains(status)) {
                 return ProviderTaskResult.builder().status("FAILED").providerStatus(status).terminalConfirmed(true)
-                        .querySuccessful(true).errorMessage("视觉AID视频生成失败")
+                        .querySuccessful(true).errorMessage("中转服务视频生成失败")
                         .rawErrorMessage(ProviderResponseHelper.readText(root, "error.message", "data.error.message", "fail_reason"))
                         .rawResponse(raw).build();
             }
@@ -204,9 +204,9 @@ public class OfficialRelayVideoClient implements VideoProviderClient {
             return finish(model, taskId, root, raw, status);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return pending(null, false, "视觉AID查询已中断");
+            return pending(null, false, "中转服务查询已中断");
         } catch (IOException | RuntimeException unavailable) {
-            return pending(null, false, "视觉AID任务结果暂不可用");
+            return pending(null, false, "中转服务任务结果暂不可用");
         }
     }
 
@@ -254,7 +254,7 @@ public class OfficialRelayVideoClient implements VideoProviderClient {
         if (model == null || model.getOfficialRelayCredentialId() == null
                 || model.getBaseUrl() == null || model.getBaseUrl().isBlank()
                 || model.getApiKey() == null || model.getApiKey().isBlank())
-            throw ProviderSubmissionFailures.notSent("视觉AID中转凭证不可用");
+            throw ProviderSubmissionFailures.notSent("中转服务中转凭证不可用");
     }
 
     public static boolean isH3(AiModelConfigVo model) {
@@ -291,7 +291,7 @@ public class OfficialRelayVideoClient implements VideoProviderClient {
         } catch (IllegalArgumentException invalid) {
             // Invalid input is reported through the standard validation contract.
         }
-        throw new ServiceException("视觉AID要求素材使用有效的 HTTPS 地址");
+        throw new ServiceException("中转服务要求素材使用有效的 HTTPS 地址");
     }
 
     private static String origin(URI uri) { return uri.getScheme() + "://" + uri.getHost(); }

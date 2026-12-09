@@ -29,6 +29,7 @@ UserProjectRow,
 UserProjectUpdateRequest
 } from '~/types/business-api';
 import { request } from '~/utils/api';
+import { displayCatalogLabels } from '~/utils/business/model';
 import {
 API_DEFAULT_PAGE_SIZE,
 extractPaginatedResponse,
@@ -319,7 +320,11 @@ export async function userProjectGenConfigGet(
     body
   )
   const data = unwrap(res)
-  return Array.isArray(data) ? data : []
+  return Array.isArray(data)
+    ? data.map(scene => Array.isArray(scene.availableModels)
+      ? { ...scene, availableModels: scene.availableModels.map(displayCatalogLabels) }
+      : scene)
+    : []
 }
 
 /** 保存项目级生成配置（部分更新）：POST /api/user/project/gen-config/save */

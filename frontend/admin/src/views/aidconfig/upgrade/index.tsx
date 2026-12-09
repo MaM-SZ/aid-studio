@@ -1,3 +1,4 @@
+import { useAdminBrandStore } from '@/store/useAdminBrandStore';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -266,6 +267,7 @@ const renderReleaseNotes = (markdown: string): React.ReactNode[] => {
 };
 
 export default function UpgradeConfigPage() {
+  const siteName = useAdminBrandStore((state) => state.siteName?.trim());
   const status = useUpgradeStore((state) => state.status);
   const loading = useUpgradeStore((state) => state.loading);
   const checking = useUpgradeStore((state) => state.checking);
@@ -755,7 +757,7 @@ export default function UpgradeConfigPage() {
               type="error"
               showIcon
               message="CPU 不超过 4 核或内存不超过 4 GiB，属于在线升级高风险配置"
-              description="在线升级需要在本机拉取并编译服务端、后台管理端和 Web 端，可能持续占满 CPU 和内存，导致 AID 服务无响应、构建被系统杀死，严重时可能引起服务器宕机。"
+              description="在线升级需要在本机拉取并编译服务端、后台管理端和 Web 端，可能持续占满 CPU 和内存，导致平台服务无响应、构建被系统杀死，严重时可能引起服务器宕机。"
             />
           )}
           <Descriptions size="small" column={1} className="upgrade-page__confirm-details">
@@ -2242,7 +2244,7 @@ export default function UpgradeConfigPage() {
         </div>
         <div className="upgrade-page__terminal-title">
           <CodeOutlined />
-          <span>AID Upgrade Console</span>
+          <span>{siteName ? `${siteName} · 升级中心` : '升级中心'}</span>
           <Tag
             color={
               terminalStateMeta.alert === 'error' ? 'red' : terminalStateMeta.alert === 'success' ? 'green' : 'blue'

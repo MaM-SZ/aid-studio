@@ -165,8 +165,12 @@ public class SmsConfigManager {
         properties.setSmsBaoUsername(getCacheValue("smsBaoUsername", ""));
         properties.setSmsBaoApiKey(getCacheValue("smsBaoApiKey", ""));
         properties.setSmsBaoProductId(getCacheValue("smsBaoProductId", ""));
-        properties.setSmsBaoContentTemplate(getCacheValue(
-                "smsBaoContentTemplate", "【视觉AID】您的验证码是{code}"));
+        String template = getCacheValue("smsBaoContentTemplate", "");
+        if (StrUtil.isBlank(template) && "smsbao".equalsIgnoreCase(getCacheValue("providerType", "").trim())) {
+            String siteName = StrUtil.trimToEmpty(configService.getConfigValue("basic", "site_name"));
+            template = (siteName.isEmpty() ? "" : "【" + siteName + "】") + "您的验证码是{code}";
+        }
+        properties.setSmsBaoContentTemplate(template);
         return properties;
     }
 }

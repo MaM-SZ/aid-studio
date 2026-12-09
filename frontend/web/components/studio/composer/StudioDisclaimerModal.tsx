@@ -2,9 +2,10 @@
 
 import { useState } from 'react'
 import { Checkbox, Modal } from 'antd'
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import './studio-library-modals.css'
 import {
-  STUDIO_ASSET_LIBRARY_DISCLAIMER_BODY,
+  studioAssetLibraryDisclaimerBody,
   STUDIO_ASSET_LIBRARY_DISCLAIMER_TITLE
 } from '@/config/studioDisclaimer'
 
@@ -18,6 +19,7 @@ export function StudioDisclaimerModal({
   onAgree: () => void
   variant?: 'free' | 'flow'
 }) {
+  const { name } = useSiteBrand()
   const [accepted, setAccepted] = useState(false)
   return (
     <Modal
@@ -33,7 +35,7 @@ export function StudioDisclaimerModal({
       onOk={() => { if (accepted) { setAccepted(false); onAgree() } }}
     >
       <div className="studio-disclaimer-modal__content">
-        <p>{STUDIO_ASSET_LIBRARY_DISCLAIMER_BODY}</p>
+        <p>{studioAssetLibraryDisclaimerBody(name)}</p>
         <section><h3>1. 服务说明</h3><p>资料库用于为画布节点选择项目历史素材、上传素材和截取帧，不会自动公开或发布你的内容。</p></section>
         <section><h3>2. 内容与授权</h3><p>请确认你对所选文件、人物形象、声音和视频拥有合法使用权，并遵守适用的法律法规及平台规则。</p></section>
         <section><h3>3. 信息处理</h3><p>相关素材仅用于完成你主动发起的创作与校验流程。请勿上传无权处理的敏感或受保护信息。</p></section>

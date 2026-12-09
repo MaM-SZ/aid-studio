@@ -37,7 +37,7 @@ export function createStudioPerfFixture(scopeKey: string, count = 3000): StudioW
 
   return {
     ...workspace,
-    title: `AID Studio · ${count} 节点性能夹具`,
+    title: `${count} 节点性能夹具`,
     nodes,
     edges,
     viewport: { x: 24, y: 64, zoom: 0.16 }

@@ -1,3 +1,4 @@
+import { displayProviderName, displayRelayModelName } from './providerCategory';
 import { useState } from 'react';
 import { Button, Checkbox, Input, Modal, Space, Table, Tag, Typography } from 'antd';
 import type { RelayRow } from './OfficialRelayTable';
@@ -65,10 +66,10 @@ export default function OfficialRelayDirectoryDialog({ rows, canManage, busy, on
           pagination={{ pageSize: 10, hideOnSinglePage: true, showSizeChanger: false }}
           columns={[
             { title: '模型', key: 'model', render: (_, row) => <Space direction="vertical" size={0}>
-              <Typography.Text strong>{row.name}</Typography.Text>
+              <Typography.Text strong>{displayRelayModelName(row.name)}</Typography.Text>
               <Typography.Text type="secondary">{row.upstreamModel}</Typography.Text>
             </Space> },
-            { title: '归属厂商', key: 'owner', render: (_, row) => row.owner || '待匹配' },
+            { title: '归属厂商', key: 'owner', render: (_, row) => displayProviderName(row.owner) || '待匹配' },
             { title: '状态', key: 'status', render: (_, row) => <Tag color={row.authorized ? 'green' : undefined}>
               {row.authorized && row.modelId ? '当前 Key 已授权' :
                 (row.authorized ? '待匹配原模型' : '当前 Key 未授权')}
@@ -78,7 +79,7 @@ export default function OfficialRelayDirectoryDialog({ rows, canManage, busy, on
               if (!row.modelId) return '—';
               const id = row.modelId;
               return <Checkbox
-                aria-label={row.name + '在列表展示'}
+                aria-label={displayRelayModelName(row.name) + '在列表展示'}
                 checked={draft[id] ?? (row.displayed || row.selected)}
                 disabled={!canManage || busy || !editable(row)}
                 onChange={event => {

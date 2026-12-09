@@ -131,7 +131,7 @@ const statusTag = (status?: string) => {
 
 const COMPATIBILITY_LABELS: Record<string, { label: string; color?: string }> = {
   IMPORTABLE: { label: '可导入', color: 'success' },
-  AID_INCOMPATIBLE: { label: '不兼容 AID', color: 'error' },
+  AID_INCOMPATIBLE: { label: '与当前平台不兼容', color: 'error' },
   UPGRADE_REQUIRED: { label: '需要升级', color: 'warning' },
   PROTOCOL_UNSUPPORTED: { label: '协议不支持', color: 'error' },
   CAPABILITY_UNSUPPORTED: { label: '能力不支持', color: 'error' },
@@ -145,10 +145,11 @@ const COMPATIBILITY_LABELS: Record<string, { label: string; color?: string }> = 
 const compatibilityTag = (compatibility?: TokenDanceCatalogCompatibility) => {
   if (!compatibility) return <Tag>未知</Tag>;
   const meta = COMPATIBILITY_LABELS[compatibility.status] || { label: compatibility.status };
+  const reason = compatibility.reason?.replace(/^不兼容 AID(?=[：:，,]|$)/u, '与当前平台不兼容');
   return <Space direction="vertical" size={2}>
-    <Tooltip title={compatibility.reason}><Tag color={meta.color}>{meta.label}</Tag></Tooltip>
+    <Tooltip title={reason}><Tag color={meta.color}>{meta.label}</Tag></Tooltip>
     {compatibility.status === 'AID_INCOMPATIBLE' && <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-      {compatibility.reason}；禁止导入，目录更新不会解除此限制
+      {reason}；禁止导入，目录更新不会解除此限制
     </Typography.Text>}
   </Space>;
 };
@@ -648,7 +649,7 @@ export default function TokenDanceCatalogModal({ open, provider, onClose, onImpo
               { value: 'IMPORTED', label: '已导入' },
               { value: 'UPDATE_AVAILABLE', label: '有目录更新' },
               { value: 'UPGRADE_REQUIRED', label: '需要升级' },
-              { value: 'AID_INCOMPATIBLE', label: '不兼容 AID · 禁止导入' },
+              { value: 'AID_INCOMPATIBLE', label: '与当前平台不兼容 · 禁止导入' },
               { value: 'DEPRECATED', label: '已停用' }
             ]} />
           </Space>

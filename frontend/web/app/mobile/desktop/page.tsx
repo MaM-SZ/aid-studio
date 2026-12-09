@@ -7,7 +7,6 @@ import { message } from 'antd'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import SiteLogo from '@/components/atoms/SiteLogo'
-import logoMod from '~/assets/img/home/logo-new.svg'
 import picMod from '~/assets/img/icon/pic.svg'
 import { assetUrl } from '~/utils/assetUrl'
 import styles from '../mobile-page.module.css'
@@ -42,7 +41,7 @@ export default function MobileDesktopPage() {
     <div className={styles.page}>
       <HtmlShellClass classes="mobile-only-shell" />
       <div className={styles.panel}>
-        <SiteLogo fallbackSrc={assetUrl(logoMod)} size={50} className={styles.logo} />
+        <SiteLogo size={50} className={styles.logo} />
         <div className={styles.hero}>
           <img src={picUrl} alt="用AI重新定义短剧创作" className={styles.heroImage} />
         </div>

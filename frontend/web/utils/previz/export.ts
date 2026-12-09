@@ -39,7 +39,7 @@ export async function readPackage(
   if (file.size > 80 * 1024 * 1024) throw new Error("工程包超过 80MB");
   const value = JSON.parse(await file.text());
   if (value.format !== "AID-3D-BOX" || value.packageVersion !== 1)
-    throw new Error("请选择 AID 3D-HUB 工程包；旧导演台格式不直接混用");
+    throw new Error("请选择 3D-HUB 工程包；旧导演台格式不直接混用");
   if(value.project?.scene?.directorLayer)throw new Error("统一3D预演增强数据必须使用完整工程格式导入");
   validateScene(value.project?.scene);
   const p = value.project as PrevizProject;

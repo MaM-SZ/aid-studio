@@ -178,7 +178,7 @@ export default function ValueField({ name, value, onChange, models, category, sa
           rows={3}
           maxLength={300}
           showCount
-          placeholder="例如：【视觉AID】您的验证码是{code}"
+          placeholder="例如：【已审核的短信签名】您的验证码是{code}"
         />
         <div style={{ marginTop: 6, color: '#64748b', fontSize: 12 }}>
           内容需包含 <code>{'{code}'}</code>，签名请直接写在模板开头。

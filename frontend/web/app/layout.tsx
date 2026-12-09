@@ -48,26 +48,26 @@ const baiduSiteVerification = process.env.NEXT_PUBLIC_BAIDU_SITE_VERIFICATION?.t
 
 export const metadata: Metadata = {
   title: {
-    default: '视觉AID·AI漫剧工作流引导者',
+    default: DEFAULT_SITE_NAME,
     template: `%s - ${DEFAULT_SITE_NAME}`
   },
-  description: '视觉AID是一站式AI漫剧、AI漫画与AI视频创作平台，支持从创意、剧本、角色场景设计、分镜生成、AI绘图、配音到成片输出，帮助个人创作者与内容团队高效完成作品生产',
+  description: '一站式AI漫剧、AI漫画与AI视频创作平台，支持从创意、剧本、角色场景设计、分镜生成、AI绘图、配音到成片输出，帮助个人创作者与内容团队高效完成作品生产',
   keywords: ['AI 视频', 'AI 创作', '剧本', '分镜', '视频生成'],
   robots: { index: true, follow: true },
   openGraph: {
-    title: '视觉AID·AI漫剧工作流引导者',
-    description: '视觉AID,AI漫剧,AI漫画,AI视频,AI短剧,AI电影,小说推文,AI绘画,AI分镜,AI配音,图生视频,文生视频,一站式AI创作平台',
+    title: DEFAULT_SITE_NAME,
+    description: 'AI漫剧,AI漫画,AI视频,AI短剧,AI电影,小说推文,AI绘画,AI分镜,AI配音,图生视频,文生视频,一站式AI创作平台',
     siteName: DEFAULT_SITE_NAME,
     type: 'website',
     locale: 'zh_CN'
   },
   twitter: {
     card: 'summary',
-    title: '视觉AID - AI漫剧工作流引导者',
-    description: '视觉AID是一站式AI漫剧、AI漫画与AI视频创作平台，支持从创意、剧本、角色场景设计、分镜生成、AI绘图、配音到成片输出，帮助个人创作者与内容团队高效完成作品生产'
+    title: DEFAULT_SITE_NAME,
+    description: '一站式AI漫剧、AI漫画与AI视频创作平台，支持从创意、剧本、角色场景设计、分镜生成、AI绘图、配音到成片输出，帮助个人创作者与内容团队高效完成作品生产'
   },
   icons: {
-    icon: [{ url: DEFAULT_SITE_FAVICON_URL, type: 'image/svg+xml' }],
+    icon: [{ url: DEFAULT_SITE_FAVICON_URL, type: 'image/png' }],
     apple: [{ url: DEFAULT_SITE_FAVICON_URL }]
   },
   ...(baiduSiteVerification

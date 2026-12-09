@@ -11,7 +11,6 @@ import { useUserStore } from '@/stores/user'
 import { MOBILE_CASE_PLAZA_PAGE_SIZE, useCasePlazaFeed, type CasePlazaFeedItem, type CasePlazaFilter } from '@/hooks/useCasePlazaFeed'
 import SiteLogo from '@/components/atoms/SiteLogo'
 import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
-import logoMod from '~/assets/img/home/logo-new.svg'
 import heroMod from '~/assets/img/home/movie.png'
 import groupAvtorMod from '~/assets/img/home/Group-avtor.svg'
 import { assetUrl } from '~/utils/assetUrl'
@@ -193,7 +192,7 @@ export default function MobileHomePage() {
       <HtmlShellClass classes="mobile-only-shell" />
       <div className={styles.content}>
         <header className={styles.header}>
-          <div className={styles.brand}><SiteLogo size={42} decorative fallbackSrc={assetUrl(logoMod)} />{name}</div>
+          <div className={styles.brand}><SiteLogo size={42} decorative />{name}</div>
           {token ? (
             <div className={styles.account} ref={accountRef}>
               <button

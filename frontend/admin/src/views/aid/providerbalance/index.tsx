@@ -236,7 +236,7 @@ function GlobalSettingsButton({ overview, onSaved }: { overview: BalanceOverview
           </Card>
           <Card size="small" title={<><MobileOutlined /> 短信余额提醒</>} className="settings-section">
             <Form.Item name="smsTemplateId" label="余额提醒模板 ID / 短信宝内容模板" extra="阿里云、腾讯云填写审核通过的模板 ID；短信宝填写含 {provider}、{balance}、{status} 占位符的完整内容。">
-              <Input disabled={!overview.channels.SMS.enabled} placeholder="例如 SMS_123456；短信宝可填：【AID】{provider}余额{balance}" />
+              <Input disabled={!overview.channels.SMS.enabled} placeholder="例如 SMS_123456；短信宝可填：【已审核的短信签名】{provider}余额{balance}" />
             </Form.Item>
           </Card>
           <Card size="small" title={<><WechatOutlined /> 微信模板消息</>} className="settings-section">

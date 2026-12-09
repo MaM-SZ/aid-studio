@@ -28,7 +28,6 @@ import myWorkSelIconMod from '~/assets/img/icon/myWork-sel.svg'
 import myAssetNorIconMod from '~/assets/img/icon/myAsset-nor.svg'
 import myAssetSelIconMod from '~/assets/img/icon/myAsset-sel.svg'
 import SiteLogo from '@/components/atoms/SiteLogo'
-import logoMod from '~/assets/img/home/logo.svg'
 import starlightCoinMod from '~/assets/img/home/starlightCoin.svg'
 import navActiveBgMod from '~/assets/img/home/Rectangle.svg'
 import groupAvtorMod from '~/assets/img/home/Group-avtor.svg'
@@ -261,7 +260,7 @@ export function HomeLegacyShell({ children }: { children: ReactNode }) {
       <div className="home-page">
         <aside className="sidebar" aria-label="主导航">
           <Link href="/" className="brand">
-            <SiteLogo fallbackSrc={assetUrl(logoMod)} size={44} className="logo-img" />
+            <SiteLogo size={44} className="logo-img" />
           </Link>
 
           <nav className="nav">

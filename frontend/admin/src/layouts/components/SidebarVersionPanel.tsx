@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 
+import { useAdminBrandStore } from '@/store/useAdminBrandStore';
 import { useUpgradeStore } from '@/store/useUpgradeStore';
 
 interface Props {
@@ -27,6 +28,7 @@ type VersionState = 'current' | 'update' | 'error';
  * 版本详情与升级页共享同一状态，任一处检查更新后都会全局联动。
  */
 export default function SidebarVersionPanel({ collapsed }: Props) {
+  const siteName = useAdminBrandStore((state) => state.siteName?.trim());
   const [open, setOpen] = useState(false);
   const status = useUpgradeStore((state) => state.status);
   const checking = useUpgradeStore((state) => state.checking);
@@ -64,7 +66,7 @@ export default function SidebarVersionPanel({ collapsed }: Props) {
       <div className="version-popover__header">
         <div>
           <div className="version-popover__eyebrow">版本状态</div>
-          <div className="version-popover__caption">AID Version Center</div>
+          <div className="version-popover__caption">{siteName ? `${siteName} · 版本中心` : '版本中心'}</div>
         </div>
         <Tooltip title="重新检查更新" placement="left">
           <Button

@@ -31,7 +31,7 @@ import { NotificationBadge } from '@/components/common/NotificationBadge'
 import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTooltip'
 
 function userDisplayName(user: ReturnType<typeof useUserStore.getState>['user']) {
-  return user?.nickName?.trim() || user?.username?.trim() || user?.email?.trim() || (user?.id ? `用户 ${user.id}` : 'AID 用户')
+  return user?.nickName?.trim() || user?.username?.trim() || user?.email?.trim() || (user?.id ? `用户 ${user.id}` : '用户')
 }
 
 function expiryText(value?: string | null) {

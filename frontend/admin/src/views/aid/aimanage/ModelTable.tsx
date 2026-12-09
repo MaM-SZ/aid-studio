@@ -1,4 +1,4 @@
-import { providerCategoryLabel } from './providerCategory';
+import { displayProviderName, providerCategoryLabel } from './providerCategory';
 import React from 'react';
 import ModelMigrationModal from './ModelMigrationModal';
 import ModelMigrationHistory from './ModelMigrationHistory';
@@ -147,7 +147,7 @@ export default function ModelTable({ provider, list, loading, failed, onRetry, p
       <div className="model-table__header">
         <div className="model-table__identity">
           <div className="model-table__title">
-          <h3 style={{ margin: 0 }}>{provider.providerName}</h3><Tag>{providerCategoryLabel(provider)}</Tag>
+          <h3 style={{ margin: 0 }}>{displayProviderName(provider.providerName)}</h3><Tag>{providerCategoryLabel(provider)}</Tag>
           <Tag>{provider.providerCode}</Tag>
           {provider.status === '1' && <Tag color="red">已停用</Tag>}
           </div>

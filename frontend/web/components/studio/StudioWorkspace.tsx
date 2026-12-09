@@ -98,9 +98,9 @@ function StudioWorkspaceContent({
   }, [studioMode, hydrated, loading, hydratedScope, scopeKey, canvasProjectId, loadedCanvasProjectId])
 
   useEffect(() => {
-    if (!shouldApplyStudioWorkspaceDisplayTitle(studioMode, hydrated, title, displayTitle)) return
+    if (canvasProjectId || publication || !shouldApplyStudioWorkspaceDisplayTitle(studioMode, hydrated, title, displayTitle)) return
     setTitle(displayTitle)
-  }, [displayTitle, hydrated, setTitle, studioMode, title])
+  }, [canvasProjectId, displayTitle, hydrated, publication, setTitle, studioMode, title])
 
   // Topbar / 侧栏在 React Flow 画布之外；此处若不拦截，Ctrl/⌘+滚轮会触发浏览器整页缩放。
   // 画布内缩放仍由 React Flow（zoomActivationKeyCode=Control）处理，preventDefault 只取消浏览器默认行为。
@@ -186,5 +186,5 @@ export function shouldApplyStudioWorkspaceDisplayTitle(
   displayTitle: string
 ): boolean {
   // 流程标题是服务端项目字段，由 Runtime 投影；本地默认标题不能制造布局脏状态。
-  return studioMode === 'free' && hydrated && title === 'AID Studio · 未命名作品' && Boolean(displayTitle)
+  return studioMode === 'free' && hydrated && title === '未命名作品' && Boolean(displayTitle)
 }
