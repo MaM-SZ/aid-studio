@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { readCanvasHomeAssistantDraft, readCanvasHomeAssistantLaunch } from '@/utils/canvas/canvasHomeAssistantDraft'
 import dynamic from 'next/dynamic'
 import { Button, Result, Skeleton } from 'antd'
+import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { useStudioWorkspace } from '@/hooks/studio/useStudioWorkspace'
 import { useStudioUiStore } from '@/stores/studioUi'
 import { StudioCanvas } from './canvas/StudioCanvas'
@@ -64,6 +65,7 @@ function StudioWorkspaceContent({
   episodeId: number | null
   readOnly?: boolean
 }) {
+  const { name, hasPublicConfig } = useSiteBrand()
   const loading = useStudioUiStore((state) => state.loading)
   const hydrated = useStudioUiStore((state) => state.hydrated)
   const hydratedScope = useStudioUiStore((state) => state.scopeKey)
@@ -113,7 +115,7 @@ function StudioWorkspaceContent({
   if (loading || publicationLoading || hydratedScope !== scopeKey) {
     return (
       <div className="studio-loading-screen">
-        <div className="studio-loading-screen__brand">AI·D <span>STUDIO</span></div>
+        <div className="studio-loading-screen__brand">{hasPublicConfig ? name : '正在加载画布…'}</div>
         <Skeleton active paragraph={{ rows: 5 }} title={{ width: 260 }} />
       </div>
     )

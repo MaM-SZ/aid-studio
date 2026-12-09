@@ -72,7 +72,8 @@ function resolveSiteBrand(config: AuthPublicConfigData | null) {
 
 /** AppBootstrap hydrates and refreshes the shared public config for all brand surfaces. */
 export function useSiteBrand() {
-  return resolveSiteBrand(usePublicConfigStore((state) => state.config))
+  const config = usePublicConfigStore((state) => state.config)
+  return { ...resolveSiteBrand(config), hasPublicConfig: config !== null }
 }
 
 export function getSiteBrand() {

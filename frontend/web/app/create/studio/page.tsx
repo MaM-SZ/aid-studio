@@ -51,7 +51,7 @@ function StudioPageContent() {
 }
 
 function StudioWorkspaceEntry() {
-  const { name } = useSiteBrand()
+  const { name, hasPublicConfig } = useSiteBrand()
   const router = useRouter()
   const query = useSearchParams()
   const publicationId = query.get('publicationId')
@@ -160,7 +160,7 @@ function StudioWorkspaceEntry() {
   if (!publication && studioMode === 'free' && !authReady) {
     return (
       <div className="studio-loading-screen" role="status" aria-label="正在恢复画布会话">
-        <div className="studio-loading-screen__brand">AI·D <span>STUDIO</span></div>
+        <div className="studio-loading-screen__brand">{hasPublicConfig ? name : '正在加载画布…'}</div>
       </div>
     )
   }
