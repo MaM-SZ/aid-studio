@@ -39,7 +39,6 @@
   width: 100%;
   position: relative;
   max-width: 100%;
-  height: 100dvh;
   color: var(--studio-text);
   background: var(--studio-bg);
   overflow: hidden;
