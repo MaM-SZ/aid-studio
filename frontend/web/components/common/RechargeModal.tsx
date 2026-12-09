@@ -50,7 +50,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
   const router = useRouter()
   const token = useUserStore((s) => s.token)
   const user = useUserStore((s) => s.user)
-  const { alipayEnabled, wxpayEnabled, waffoEnabled, anyPaymentEnabled, defaultPayType } =
+  const { config, alipayEnabled, wxpayEnabled, waffoEnabled, anyPaymentEnabled, defaultPayType } =
     useAuthPublicConfig()
   const [configurationLoading, setConfigurationLoading] = useState(false)
   const [configurationError, setConfigurationError] = useState('')
@@ -228,8 +228,19 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
   }
 
   function openMemberAgreement() {
+    const url = config?.basic?.membership_agreement?.trim()
+    if (!url) {
+      message.warning('会员协议暂未配置')
+      return
+    }
+    const isWebUrl = /^https?:\/\//i.test(url)
+    const isSitePath = /^\/(?![/\\])/.test(url)
+    if ((!isWebUrl && !isSitePath) || !URL.canParse(url, window.location.origin)) {
+      message.warning('会员协议地址无效')
+      return
+    }
     onOpenChange(false)
-    router.push('/about')
+    router.push(url)
   }
 
   async function loadPackages(): Promise<RechargePackageItem[]> {

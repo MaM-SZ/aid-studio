@@ -140,6 +140,8 @@ export interface AuthBasicPublicConfig {
   version_number?: string
   privacy_policy?: string
   terms_of_service?: string
+  /** 会员协议页面地址（积分充值） */
+  membership_agreement?: string
   app_permissions_description?: string
   personal_information_collection_list?: string
   third_party_sdk_and_information_sharing_list?: string

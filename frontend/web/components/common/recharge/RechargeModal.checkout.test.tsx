@@ -3,7 +3,6 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RechargeModal } from '../RechargeModal'
-import { payFlagsFromConfig } from './rechargeModalSupport'
 import type { AuthPublicConfigData, RechargeOrderRow } from '@/types/business-api'
 
 const api = vi.hoisted(() => ({ create: vi.fn(), repay: vi.fn(), list: vi.fn(), push: vi.fn(), warn: vi.fn() }))
@@ -13,14 +12,14 @@ const checkoutOrder = { orderNo: 'R1', checkoutUrl }
 const pkg = { id: 1, packageName: '充值套餐', credits: 10, payPrice: 10, originalPrice: 10 }
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: api.push }) }))
-vi.mock('@/hooks/useAuthPublicConfig', () => ({ useAuthPublicConfig: () => payFlagsFromConfig(config) }))
-vi.mock('@/utils/rechargePaymentConfiguration', () => ({ loadRechargePaymentConfiguration: async () => config }))
+vi.mock('~/utils/apiCrypto')
 vi.mock('@/stores/user', () => ({
   useUserStore: Object.assign((select: (state: object) => unknown) => select({ token: 'test', user: null }), {
     getState: () => ({ fetchProfile: async () => null })
   })
 }))
 vi.mock('~/utils/businessApi', () => ({
+  authPublicConfig: async () => config,
   rechargeOrderCreate: api.create,
   rechargeOrderRepay: api.repay,
   rechargeOrderList: api.list,
@@ -55,6 +54,7 @@ let root: Root
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   config.payment = { waffoEnabled: true }
+  config.basic = undefined
   api.list.mockResolvedValue({ rows: [{ ...checkoutOrder, ...pkg, payStatus: 'pending', payChannel: 'waffo' }] })
   host = document.createElement('div')
   document.body.append(host)
@@ -132,5 +132,32 @@ describe('Waffo checkout navigation', () => {
     expect(api.push).not.toHaveBeenCalled()
     expect(api.warn).toHaveBeenCalledWith('未获取到支付信息，请稍后重试')
     expect(host.textContent).not.toContain('扫码支付')
+  })
+})
+
+describe('membership agreement navigation', () => {
+  it.each([
+    'https://example.test/agreements/membership',
+    '/agreements/membership'
+  ])('opens the configured agreement URL %s', async (url) => {
+    config.basic = { membership_agreement: ` ${url} ` }
+    await mountRecharge()
+    await clickButton('《会员协议》')
+    expect(api.push).toHaveBeenCalledExactlyOnceWith(url)
+  })
+
+  it('warns without navigating when no agreement is configured', async () => {
+    await mountRecharge()
+    await clickButton('《会员协议》')
+    expect(api.push).not.toHaveBeenCalled()
+    expect(api.warn).toHaveBeenCalledWith('会员协议暂未配置')
+  })
+
+  it('warns without navigating when the agreement URL is invalid', async () => {
+    config.basic = { membership_agreement: 'mailto:support@example.test' }
+    await mountRecharge()
+    await clickButton('《会员协议》')
+    expect(api.push).not.toHaveBeenCalled()
+    expect(api.warn).toHaveBeenCalledWith('会员协议地址无效')
   })
 })
