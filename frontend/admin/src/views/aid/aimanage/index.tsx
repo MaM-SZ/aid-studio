@@ -14,6 +14,7 @@ import {
   type OrchestrationImpact
 } from '@/api/aid/orchestration';
 import ProviderPanel from './ProviderPanel';
+import ModelDisplaySettings from './ModelDisplaySettings';
 import OfficialRelayTable, { type RelayRow } from './OfficialRelayTable';
 import { compareProviders, isOfficialRelay } from './providerCategory';
 import { isTokenDanceProvider } from './recommendedProvider';
@@ -355,6 +356,7 @@ export default function AimanagePage() {
         {tokenDanceAction === 'account' && <TokenDanceAccountModal open provider={tokenDanceProvider} onClose={() => setTokenDanceAction(null)} />}
         {tokenDanceAction === 'catalog' && <TokenDanceCatalogModal open provider={tokenDanceProvider} onClose={() => setTokenDanceAction(null)} onImported={async () => refreshProviders(tokenDanceProvider?.id)} />}
       </Suspense>
+      <ModelDisplaySettings />
       <div className="aimanage">
       <ProviderPanel
         list={providerList}

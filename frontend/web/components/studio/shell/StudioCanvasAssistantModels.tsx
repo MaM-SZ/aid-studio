@@ -5,6 +5,7 @@ import { StudioIconGlyph } from '@/components/studio/theme/StudioIconGlyph'
 import { StudioModelTypeTabs } from '@/components/studio/composer/StudioModelTypeTabs'
 import { CloseOutlined, PictureOutlined, ToolOutlined, VideoCameraOutlined } from '@ant-design/icons'
 import type { AssistantModelSelection } from '@/types/assistant-api'
+import { useModelPickerShowProviderName } from '@/hooks/useAuthPublicConfig'
 import { useCanvasAssistantModels } from '@/hooks/studio/useCanvasAssistantModels'
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { STUDIO_CANVAS_DROPDOWN_POPOVER_CLASS } from '@/components/studio/canvas/StudioCanvasDropdownMenu'
@@ -18,6 +19,7 @@ const MODEL_TYPES = [{ value: 'image', label: '图片' }, { value: 'video', labe
 export function StudioCanvasAssistantModels({ selected, disabled, onChange }: {
   selected: AssistantModelSelection[]; disabled: boolean; onChange: (models: AssistantModelSelection[]) => void
 }) {
+  const showProviderName = useModelPickerShowProviderName()
   const [open, setOpen] = useState(false)
   const [kind, setKind] = useState<'image' | 'video'>('image')
   const [search, setSearch] = useState('')
@@ -25,7 +27,8 @@ export function StudioCanvasAssistantModels({ selected, disabled, onChange }: {
   const videoCatalog = useCanvasAssistantModels('video', true)
   const catalog = kind === 'image' ? imageCatalog : videoCatalog
   const query = search.trim().toLocaleLowerCase()
-  const options = catalog.data.filter(item => [item.modelName, item.modelCode, item.providerName].some(value => value?.toLocaleLowerCase().includes(query)))
+  const options = catalog.data.filter(item => [item.modelName, item.modelCode, showProviderName ? item.providerName : undefined].some(value => value?.toLocaleLowerCase().includes(query)))
+  const searchLabel = showProviderName ? '搜索模型或供应商' : '搜索模型'
   const active = selected.find(model => model.modelType === kind)?.modelCode
   return <StudioCanvasPopover open={open && !disabled} onOpenChange={value => { if (!disabled) setOpen(value) }}
     trigger="click" placement="topLeft" arrow={false} autoAdjustOverflow
@@ -33,12 +36,12 @@ export function StudioCanvasAssistantModels({ selected, disabled, onChange }: {
     getPopupContainer={getStudioComposerPopupContainer} content={<div className="studio-model-menu studio-model-menu--tabbed" role="dialog" aria-label="选择图片或视频模型">
       <StudioModelTypeTabs options={MODEL_TYPES} value={kind} onChange={type => { setKind(type); setSearch('') }} />
       <div className="studio-model-menu__filters">
-        <input aria-label="搜索模型或供应商" placeholder="搜索模型或供应商" value={search} onChange={event => setSearch(event.target.value)} />
+        <input aria-label={searchLabel} placeholder={searchLabel} value={search} onChange={event => setSearch(event.target.value)} />
         <button type="button" disabled={catalog.loading} onClick={catalog.reload}>重新读取</button>
       </div>
       <StudioModelMenuState loading={catalog.loading} error={catalog.error} hasModels={Boolean(catalog.data.length)} hasMatches={Boolean(options.length)} />
       <div className="studio-model-menu__list studio-canvas-popover-scroll" role="listbox" aria-busy={catalog.loading} aria-label={kind === 'image' ? '图片模型' : '视频模型'}>
-        {options.map(item => <StudioModelMenuOption key={item.modelCode} item={item} selected={active === item.modelCode} onSelect={() => {
+        {options.map(item => <StudioModelMenuOption key={item.modelCode} item={item} selected={active === item.modelCode} showProviderName={showProviderName} onSelect={() => {
           onChange([...selected.filter(model => model.modelType !== kind), { modelType: kind, modelCode: item.modelCode, modelName: item.modelName, providerName: item.providerName || undefined }])
           setOpen(false)
         }} />)}

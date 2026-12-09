@@ -37,6 +37,7 @@ import { StudioComposerChip } from '../composer/StudioComposerChip'
 import { StudioCreditSendButton } from '../composer/StudioCreditSendButton'
 import type { StudioFreeAgentPanelRenderProps } from './StudioFreeAgentPanel'
 import { useStudioUiStore } from '@/stores/studioUi'
+import { useModelPickerShowProviderName } from '@/hooks/useAuthPublicConfig'
 import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import { getStudioComposerPopupContainer } from '@/utils/studio/studioComposerPopupContainer'
 import { useCanvasProjectRuntime } from '../free/CanvasProjectRuntimeContext'
@@ -155,6 +156,7 @@ function CanvasAgentModelSelect({
   onSelect: (modelCode: string) => void
 }) {
   const [open, setOpen] = useState(false)
+  const showProviderName = useModelPickerShowProviderName()
   const [tab, setTab] = useState<(typeof MODEL_TABS)[number][0]>('text')
   const selected = MODEL_TABS.flatMap(([key]) => lists[key]).find((item) => item.modelCode === value)
   const options = lists[tab]
@@ -179,7 +181,7 @@ function CanvasAgentModelSelect({
             {options.map((item) => (
               <button key={item.modelCode} type="button" role="option" aria-selected={item.modelCode === value} className={item.modelCode === value ? 'is-active' : ''} onClick={() => { onSelect(item.modelCode); setOpen(false) }}>
                 <i><StudioModelProviderIcon logo={resolveUserModelProviderLogo(item)} name={item.modelName} /></i>
-                <span><strong>{item.modelName}</strong><small>{item.providerName || item.modelCode}</small></span>
+                <span><strong>{item.modelName}</strong>{showProviderName && <small>{item.providerName || item.modelCode}</small>}</span>
               </button>
             ))}
           </div>

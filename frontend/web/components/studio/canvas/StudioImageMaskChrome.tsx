@@ -1,5 +1,7 @@
 'use client'
 
+import { useModelPickerShowProviderName } from '@/hooks/useAuthPublicConfig'
+
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BorderOutlined,
@@ -183,6 +185,7 @@ function StudioImageMaskBottomToolbarInner({
   const [quoteMaskResource, setQuoteMaskResource] = useState<{ key: string; resourceId: string } | null>(null)
   const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null)
   const [wholeImage, setWholeImage] = useState(false)
+  const showProviderName = useModelPickerShowProviderName()
   const [modelOpen, setModelOpen] = useState(false)
   const [ratioOpen, setRatioOpen] = useState(false)
   const [qualityOpen, setQualityOpen] = useState(false)
@@ -455,7 +458,7 @@ function StudioImageMaskBottomToolbarInner({
           placement="top"
           ariaLabel="图片编辑模型"
           activeKey={canvasModel?.modelCode}
-          items={compatibleModels.map((item) => ({ key: item.modelCode, label: `${item.modelName}${item.providerName ? ` · ${item.providerName}` : ''}` }))}
+          items={compatibleModels.map((item) => ({ key: item.modelCode, label: `${item.modelName}${showProviderName && item.providerName ? ` · ${item.providerName}` : ''}` }))}
           onSelect={(key) => patchOptions({ modelCode: key })}
           trigger={<StudioComposerChip label={canvasModel?.modelName ?? (canvasEdit.loading || !sourceSize ? '读取模型中' : '当前原图尺寸没有兼容模型')} active={modelOpen} />}
         />

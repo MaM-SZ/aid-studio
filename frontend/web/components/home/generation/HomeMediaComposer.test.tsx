@@ -4,6 +4,8 @@ import { act, createElement, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HomeMediaComposer } from './HomeMediaComposer'
+import { setAuthPublicConfigData } from '@/hooks/useAuthPublicConfig'
+import type { AuthPublicConfigData } from '@/types/business-api'
 import { request } from '@/utils/api'
 import { invalidateUserAssetMergedPageCache, userAssetMergedPage } from '@/utils/business/asset'
 
@@ -22,12 +24,17 @@ vi.mock('@/components/studio/theme/StudioFreeThemeProvider', () => ({
   StudioFreeThemeScope: ({ children }: { children: ReactNode }) => children
 }))
 
+const policy = { codeLength: 6, codeExpireMinutes: 5, sendIntervalSeconds: 120, dailyLimit: 10 }
+const publicConfig: AuthPublicConfigData = { captcha: { enabled: false }, smsPolicy: { ...policy, channel: 'sms' }, emailPolicy: { ...policy, channel: 'email' } }
+
 let root: ReturnType<typeof createRoot> | undefined
 let container: HTMLDivElement | undefined
 
 afterEach(async () => {
   if (root) await act(async () => root?.unmount())
   container?.remove()
+  setAuthPublicConfigData(publicConfig)
+  sessionStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
@@ -100,6 +107,12 @@ describe('独立生成输入面板', () => {
     expect(post).toHaveBeenCalledWith('/api/public/model/list', { modelType: kind })
     expect(container.textContent).toContain(modelName)
     expect(container.textContent).toContain('模型供应商')
+
+    const basic = { model_picker_show_provider_name: 'false' }
+    await act(async () => setAuthPublicConfigData({ ...publicConfig, basic }))
+    const list = container.querySelector('[aria-label="可用生成模型"]')!
+    expect(list.textContent).toBe(modelName)
+    expect(list.querySelector('small')).toBeNull()
   })
 
   it.each([

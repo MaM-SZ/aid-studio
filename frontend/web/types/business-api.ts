@@ -159,6 +159,7 @@ export interface AuthBasicPublicConfig {
   open_source_git_url?: string
   open_source_gitee_url?: string
   work_publish_enabled?: string
+  model_picker_show_provider_name?: string
 }
 
 /** /auth/public-config → brand */

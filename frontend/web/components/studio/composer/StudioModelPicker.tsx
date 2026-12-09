@@ -6,6 +6,7 @@ import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTool
 import { useEffect, useRef, useState } from 'react'
 import { StudioModelMenuOption } from './StudioModelMenuOption'
 import { StudioModelMenuState } from './StudioModelMenuState'
+import { useModelPickerShowProviderName } from '@/hooks/useAuthPublicConfig'
 import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import { useStudioPreferredModelCode } from '@/hooks/studio/useStudioPreferredModelCode'
 import type { UserModelListItem } from '@/types/business-api'
@@ -66,6 +67,7 @@ export function StudioModelPicker({
   onChange: (value: string, model: UserModelListItem) => void
 }) {
   const catalog = useStudioModels(mediaKind ?? 'image', { enabled: optionsProp == null })
+  const showProviderName = useModelPickerShowProviderName()
   const [open, setOpen] = useState(false)
   const options = optionsProp ?? catalog.data
   const loading = optionsProp ? optionsLoading : catalog.loading
@@ -125,7 +127,7 @@ export function StudioModelPicker({
       items={options.map(item => ({
         key: item.modelCode,
         label: item.modelName,
-        description: item.providerName || item.modelCode,
+        description: showProviderName ? item.providerName || item.modelCode : undefined,
         showSelectionCheck: false,
         icon: <StudioModelProviderIcon logo={resolveUserModelProviderLogo(item)} name={item.modelName} />
       }))}
@@ -158,7 +160,7 @@ export function StudioModelPicker({
           <StudioModelMenuState loading={loading} error={error} hasModels={Boolean(options.length)} hasMatches retry={reload} />
           <div className="studio-model-menu__list studio-canvas-popover-scroll" role="listbox" aria-busy={loading} aria-label={ariaLabel}>
             {options.map((item) => (
-              <StudioModelMenuOption key={item.modelCode} item={item} selected={item.modelCode === selectedValue}
+              <StudioModelMenuOption key={item.modelCode} item={item} selected={item.modelCode === selectedValue} showProviderName={showProviderName}
                 onSelect={() => { onChange(item.modelCode, item); setOpen(false) }} />
             ))}
           </div>

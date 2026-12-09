@@ -6,6 +6,7 @@ import type { StudioCanvasNode } from '@/types/studio'
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { StudioCanvasDropdownMenu, type StudioCanvasDropdownItem } from '@/components/studio/canvas/StudioCanvasDropdownMenu'
 import { StudioCanvasCollapse } from '@/components/studio/canvas/StudioCanvasCollapse'
+import { useModelPickerShowProviderName } from '@/hooks/useAuthPublicConfig'
 import { useCanvasAssistantModels } from '@/hooks/studio/useCanvasAssistantModels'
 import { getStudioComposerPopupContainer } from '@/utils/studio/studioComposerPopupContainer'
 import { detectStudioMention, removeStudioMentionToken } from '@/utils/studio/studioMention'
@@ -41,6 +42,7 @@ export function StudioCanvasAssistantMessageEditor({ id, value, disabled, active
   skillCommands?: CanvasAssistantSkillCommands
   modelCommands?: { enabled: boolean; locked: boolean; onSelect: (model: AssistantModelSelection) => void }
 }) {
+  const showProviderName = useModelPickerShowProviderName()
   const input = useRef<HTMLTextAreaElement>(null), menu = useRef<HTMLDivElement>(null)
   const menuId = useId(), dismissed = useRef<{ value: string; caret: number } | null>(null)
   const [command, setCommand] = useState<InlineCommand | null>(null)
@@ -111,9 +113,11 @@ export function StudioCanvasAssistantMessageEditor({ id, value, disabled, active
     ...imageModels.data.map(model => ({ modelType: 'image' as const, modelCode: model.modelCode, modelName: model.modelName, providerName: model.providerName || undefined })),
     ...videoModels.data.map(model => ({ modelType: 'video' as const, modelCode: model.modelCode, modelName: model.modelName, providerName: model.providerName || undefined }))
   ]
-  const modelChoices: StudioCanvasDropdownItem[] = modelSelections.filter(model => !query || `${model.modelName} ${model.modelCode} ${model.providerName || ''}`.toLocaleLowerCase().includes(query)).map(model => ({
+  const modelChoices: StudioCanvasDropdownItem[] = modelSelections.filter(model => !query || `${model.modelName} ${model.modelCode} ${(showProviderName && model.providerName) || ''}`.toLocaleLowerCase().includes(query)).map(model => ({
     key: `model:${model.modelType}:${model.modelCode}`, label: model.modelName,
-    description: `${model.modelType === 'image' ? '图片' : '视频'} · ${model.providerName || model.modelCode}`,
+    description: showProviderName
+      ? `${model.modelType === 'image' ? '图片' : '视频'} · ${model.providerName || model.modelCode}`
+      : undefined,
     icon: model.modelType === 'image' ? <PictureOutlined /> : <VideoCameraOutlined />,
     disabled: modelCommands?.locked, disabledHint: '本轮模型已固定，结束后可选择下一轮模型'
   }))

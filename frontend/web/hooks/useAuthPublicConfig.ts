@@ -76,6 +76,12 @@ export function useSiteBrand() {
   return { ...resolveSiteBrand(config), hasPublicConfig: config !== null }
 }
 
+export function useModelPickerShowProviderName(): boolean {
+  return usePublicConfigStore((state) =>
+    trimConfigText(state.config?.basic?.model_picker_show_provider_name).toLowerCase() !== 'false'
+  )
+}
+
 export function getSiteBrand() {
   return resolveSiteBrand(usePublicConfigStore.getState().config)
 }

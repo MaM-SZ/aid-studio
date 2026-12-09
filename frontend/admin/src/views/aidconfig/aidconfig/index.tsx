@@ -172,7 +172,7 @@ const HIDDEN_CATEGORIES = new Set<string>([
 ]);
 
 /** SEO 统一由专用页面维护；历史默认值保留在数据库供兼容读取，不在这里编辑。 */
-const HIDDEN_BASIC_FIELDS = new Set<string>(['version_number', 'site_description', 'site_keywords']);
+const HIDDEN_BASIC_FIELDS = new Set<string>(['version_number', 'site_description', 'site_keywords', 'model_picker_show_provider_name']);
 
 interface ConfigItem {
   id: number;

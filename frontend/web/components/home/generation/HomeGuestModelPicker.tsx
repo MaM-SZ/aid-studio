@@ -7,11 +7,13 @@ import { StudioComposerChip } from '@/components/studio/composer/StudioComposerC
 import { StudioModelMenuState } from '@/components/studio/composer/StudioModelMenuState'
 import { StudioModelProviderIcon } from '@/components/studio/composer/StudioModelProviderIcon'
 import { publicHomeMediaModelList, type HomeMediaModelPreview } from '@/utils/business/model'
+import { useModelPickerShowProviderName } from '@/hooks/useAuthPublicConfig'
 import { getStudioComposerPopupContainer } from '@/utils/studio/studioComposerPopupContainer'
 import { resolveUserModelProviderLogo } from '@/utils/userModelOption'
 import type { HomeMediaKind } from './homeMediaGeneration'
 
 export function HomeGuestModelPicker({ kind }: { kind: HomeMediaKind }) {
+  const showProviderName = useModelPickerShowProviderName()
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState<{ models: HomeMediaModelPreview[] } | { error: string }>()
 
@@ -52,7 +54,7 @@ export function HomeGuestModelPicker({ kind }: { kind: HomeMediaKind }) {
                   <i aria-hidden><StudioModelProviderIcon logo={resolveUserModelProviderLogo(model)} name={model.modelName} /></i>
                   <span className="studio-canvas-dropdown-menu__copy">
                     <strong title={model.modelName}>{model.modelName}</strong>
-                    {model.providerName && <small>{model.providerName}</small>}
+                    {showProviderName && model.providerName && <small>{model.providerName}</small>}
                   </span>
                 </li>
               ))}

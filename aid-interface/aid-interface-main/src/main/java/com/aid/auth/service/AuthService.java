@@ -410,6 +410,14 @@ public class AuthService {
     /** publicConfig 缓存 TTL（秒）：30s 是 aid_config 改完到全局生效的最大延迟，业务可接受。 */
     private static final int PUBLIC_CONFIG_CACHE_TTL_SECONDS = 30;
 
+    public void invalidatePublicConfigCache() {
+        try {
+            redisCache.deleteObject(PUBLIC_CONFIG_CACHE_KEY);
+        } catch (Exception e) {
+            log.warn("publicConfig 缓存清理失败，等待缓存过期: err={}", e.getMessage());
+        }
+    }
+
     /**
      * 返回首屏配置：未登录只返回平台级配置，登录后在不减少任何原字段的前提下，
      * 实时追加当前用户的微信绑定、个人开关和基础可推送状态。

@@ -26,6 +26,20 @@ function providerOperationQuery(id: number, kind: 'balance' | 'tasks', values: R
   return run
 }
 
+export interface ModelDisplaySettings {
+  showProviderName: boolean;
+}
+
+const MODEL_DISPLAY_SETTINGS_PATH = '/aid/aidmodel/display-settings';
+
+export function getModelDisplaySettings() {
+  return request<ModelDisplaySettings>({ url: MODEL_DISPLAY_SETTINGS_PATH, method: 'get' });
+}
+
+export function saveModelDisplaySettings(data: ModelDisplaySettings) {
+  return request({ url: MODEL_DISPLAY_SETTINGS_PATH, method: 'put', data, headers: { repeatSubmit: false } });
+}
+
 // ==================== 服务商接口 ====================
 
 export function listProvider(query) {
