@@ -61,8 +61,8 @@ beforeEach(() => {
   root = createRoot(host)
 })
 
-async function mountRecharge() {
-  await act(async () => root.render(<RechargeModal open onOpenChange={vi.fn()} />))
+async function mountRecharge(onOpenChange = vi.fn()) {
+  await act(async () => root.render(<RechargeModal open onOpenChange={onOpenChange} />))
 }
 
 afterEach(async () => {
@@ -136,19 +136,31 @@ describe('Waffo checkout navigation', () => {
 })
 
 describe('membership agreement navigation', () => {
+  beforeEach(() => {
+    vi.spyOn(window, 'open').mockReturnValue(null)
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it.each([
     'https://example.test/agreements/membership',
     '/agreements/membership'
-  ])('opens the configured agreement URL %s', async (url) => {
+  ])('opens the configured agreement URL %s in a new tab and keeps recharge open', async (url) => {
     config.basic = { membership_agreement: ` ${url} ` }
-    await mountRecharge()
+    const onOpenChange = vi.fn()
+    await mountRecharge(onOpenChange)
     await clickButton('《会员协议》')
-    expect(api.push).toHaveBeenCalledExactlyOnceWith(url)
+    expect(window.open).toHaveBeenCalledExactlyOnceWith(url, '_blank', 'noopener,noreferrer')
+    expect(api.push).not.toHaveBeenCalled()
+    expect(onOpenChange).not.toHaveBeenCalled()
   })
 
   it('warns without navigating when no agreement is configured', async () => {
     await mountRecharge()
     await clickButton('《会员协议》')
+    expect(window.open).not.toHaveBeenCalled()
     expect(api.push).not.toHaveBeenCalled()
     expect(api.warn).toHaveBeenCalledWith('会员协议暂未配置')
   })
@@ -157,6 +169,7 @@ describe('membership agreement navigation', () => {
     config.basic = { membership_agreement: 'mailto:support@example.test' }
     await mountRecharge()
     await clickButton('《会员协议》')
+    expect(window.open).not.toHaveBeenCalled()
     expect(api.push).not.toHaveBeenCalled()
     expect(api.warn).toHaveBeenCalledWith('会员协议地址无效')
   })

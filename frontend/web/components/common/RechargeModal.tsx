@@ -239,8 +239,7 @@ export function RechargeModal({ open, onOpenChange, onPaid, loadConfiguration = 
       message.warning('会员协议地址无效')
       return
     }
-    onOpenChange(false)
-    router.push(url)
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   async function loadPackages(): Promise<RechargePackageItem[]> {
