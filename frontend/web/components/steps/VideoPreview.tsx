@@ -15,6 +15,7 @@
  * 「导出完整视频 / 下载分段素材」能力，卸载时注册 null；壳层缺失（未接线）时自动降级为不注册。
  */
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { Suspense, useContext, useEffect, useRef } from 'react'
 import { Button, Input, Modal, Slider, message } from 'antd'
 import {
@@ -116,6 +117,7 @@ import './video-preview/video-preview-global.css'
 const emptyImageIconUrl = assetUrl(emptyImageIconRaw)
 
 export function VideoPreview(props: VideoPreviewProps) {
+  const { t } = useUiLanguage()
   const { storyboardVideoPanels, dubbingPanels, bgm } = props
   const publicProjectReadOnly = isPublicProjectPreviewRuntimeActive()
 
@@ -380,7 +382,7 @@ export function VideoPreview(props: VideoPreviewProps) {
           icon={<SyncOutlined />}
           onClick={() => syncFromPreviousSteps(ctx)}
         >
-          从前面步骤同步到时间轴
+          {t('preview.sync')}
         </Button>
 
         <input
@@ -441,13 +443,13 @@ export function VideoPreview(props: VideoPreviewProps) {
             {showNoVideoOverlay && (
               <div className="preview-no-video-overlay">
                 <VideoCameraOutlined className="preview-no-video-icon" />
-                <p>暂无视频无法播放</p>
+                <p>{t('preview.empty')}</p>
               </div>
             )}
             {!videoClips.length && !S.timelineLoading.value ? (
               <div className="preview-placeholder">
                 <EyeOutlined className="placeholder-icon" />
-                <p>请先同步前面步骤</p>
+                <p>{t('preview.syncFirst')}</p>
               </div>
             ) : (
               <div className="preview-overlay-controls">
@@ -455,7 +457,7 @@ export function VideoPreview(props: VideoPreviewProps) {
                   <button
                     type="button"
                     className="dubbing-video-play-btn"
-                    aria-label="播放"
+                    aria-label={t('preview.play')}
                     onClick={(e) => {
                       e.stopPropagation()
                       void togglePlay(ctx)
@@ -465,7 +467,7 @@ export function VideoPreview(props: VideoPreviewProps) {
                 <button
                   type="button"
                   className="volume-btn"
-                  aria-label="音量"
+                  aria-label={t('preview.volume')}
                   onClick={(e) => {
                     e.stopPropagation()
                     toggleMute(ctx)
@@ -526,25 +528,25 @@ export function VideoPreview(props: VideoPreviewProps) {
 
       <Modal
         open={S.subtitleModalOpen.value}
-        title="编辑字幕"
-        okText="确定"
-        cancelText="取消"
+        title={t('preview.editSubtitles')}
+        okText={t('common.confirm')}
+        cancelText={t('common.cancel')}
         wrapClassName="create-flow-modal"
         onOk={() => saveSubtitle(ctx)}
         onCancel={() => S.subtitleModalOpen.set(false)}
       >
         <div className="subtitle-edit-form">
           <div className="subtitle-edit-form-row">
-            <div className="subtitle-edit-form-label">字幕内容</div>
+            <div className="subtitle-edit-form-label">{t('preview.subtitles')}</div>
             <Input.TextArea
               value={S.subtitleDraft.value}
               onChange={(e) => S.subtitleDraft.set(e.target.value)}
               rows={4}
-              placeholder="请输入字幕内容"
+              placeholder={t('preview.typeSubtitles')}
             />
           </div>
           <div className="subtitle-edit-form-row">
-            <div className="subtitle-edit-form-label">字体大小</div>
+            <div className="subtitle-edit-form-label">{t('preview.fontSize')}</div>
             <div className="subtitle-size-row">
               <Slider
                 value={S.subtitleFontSizeDraft.value}

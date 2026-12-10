@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { HomeSegmented } from '~/components/home/theme/HomeSegmented'
 import { FlowActionIcon } from '~/components/common/FlowActionIcon'
 
@@ -113,6 +114,7 @@ export function StoryboardScript({
   onGoStep,
   onGenerationComplete
 }: StoryboardScriptProps) {
+  const { t } = useUiLanguage()
   const createFlowShell = useContext(createFlowShellContext)
   const getStore = () => useCreationStore.getState()
 
@@ -271,7 +273,7 @@ export function StoryboardScript({
 
   const storyboardScriptProgressMessage = formatTaskSseLiveText(
     progress,
-    '正在按场次生成分镜脚本…'
+    t('flow.storyboardInProgress')
   )
 
   const storyboardImageCompletedCount = panels.filter(
@@ -287,10 +289,10 @@ export function StoryboardScript({
     if (isGenerating) {
       const live = formatTaskSseLiveText(progress, '')
       if (live) return live
-      return `第 ${progress.completed}/${progress.total} 场次`
+      return t('flow.sceneProgress', { completed: progress.completed, total: progress.total })
     }
     if (isGeneratingImageBatch) {
-      return formatTaskSseLiveTextWithCounts(imageBatchProgress, '分镜图生成中')
+      return formatTaskSseLiveTextWithCounts(imageBatchProgress, t('flow.framesInProgress'))
     }
     return `${storyboardDesignProgress.completed}/${storyboardDesignProgress.total}`
   })()
@@ -319,7 +321,7 @@ export function StoryboardScript({
     return imageBatchGeneratingTargetSet.has(sid)
   }
 
-  const scriptAutoGenerateLabel = panels.length > 0 ? '重新生成分镜' : '自动生成分镜'
+  const scriptAutoGenerateLabel = panels.length > 0 ? t('flow.regenerateBoard') : t('flow.generateBoard')
 
   const scriptToolbarOpsItems: StoryboardOpsMenuItem[] = [
     {
@@ -330,15 +332,15 @@ export function StoryboardScript({
     },
     {
       key: 'batch-image',
-      label: '批量生成分镜图',
+      label: t('flow.batchFrames'),
       icon: PictureOutlined,
       onboardingAnchor: 'sbs-batch-image',
       disabled: panels.length === 0 || isGeneratingImageBatch || isGenerating,
-      disabledTooltip: panels.length === 0 ? '暂无分镜，请先添加或自动生成分镜' : undefined
+      disabledTooltip: panels.length === 0 ? t('flow.boardRequired') : undefined
     },
     {
       key: 'batch-delete',
-      label: '批量删除分镜脚本',
+      label: t('flow.batchDeleteScript'),
       icon: DeleteOutlined,
       danger: true,
       disabled: panels.length === 0 || ops.batchDeleteSubmitting
@@ -355,7 +357,7 @@ export function StoryboardScript({
         const batchIndex = Number(item.batchIndex ?? idx)
         const sceneAtIndex = scenes[Number.isFinite(batchIndex) ? batchIndex : idx]
         const sceneName = String(item.sceneName ?? sceneAtIndex ?? '').trim()
-        const failMessage = String(item.message ?? item.reason ?? '生成失败，请重试').trim()
+        const failMessage = String(item.message ?? item.reason ?? t('flow.boardGenerationFailed')).trim()
         return {
           id: `failed-${String(item.sceneId ?? item.scene_id ?? item.batchId ?? batchIndex)}`,
           title: sceneName || `场次${(Number.isFinite(batchIndex) ? batchIndex : idx) + 1}`,
@@ -365,7 +367,7 @@ export function StoryboardScript({
     }
 
     return []
-  }, [generationError, storyboardScriptPartialFailedData, sceneCharacterScenes])
+  }, [generationError, storyboardScriptPartialFailedData, sceneCharacterScenes, t])
 
   const canResumePartialFailed =
     isPartialStoryboardError &&
@@ -417,7 +419,7 @@ export function StoryboardScript({
 
   function openBatchGenerateImageModal() {
     if (panels.length === 0) {
-      message.warning('暂无分镜，请先添加或自动生成分镜')
+      message.warning(t('flow.boardRequired'))
       return
     }
     setBatchGenerateImageModalOpen(true)
@@ -581,12 +583,12 @@ export function StoryboardScript({
     >
       <div className="storyboard-toolbar">
         <div className="storyboard-toolbar-left">
-          <HomeSegmented value={viewMode} onChange={setViewMode} ariaLabel="展示方式" className="flow-segmented flow-segmented--dim storyboard-view-toggle" options={[
-  {value:'list',label:<><FlowActionIcon src={viewMode === 'list' ? listSelIcon : listNorIcon} /><span>列表</span></>},
-  {value:'card',label:<><FlowActionIcon src={viewMode === 'card' ? cardSelIcon : cardNorIcon} /><span>卡片</span></>}
+          <HomeSegmented value={viewMode} onChange={setViewMode} ariaLabel={t('flow.viewMode')} className="flow-segmented flow-segmented--dim storyboard-view-toggle" options={[
+  {value:'list',label:<><FlowActionIcon src={viewMode === 'list' ? listSelIcon : listNorIcon} /><span>{t('flow.listView')}</span></>},
+  {value:'card',label:<><FlowActionIcon src={viewMode === 'card' ? cardSelIcon : cardNorIcon} /><span>{t('flow.cardView')}</span></>}
 ]} />
           <div className="storyboard-progress">
-            <span>分镜完成进度：{progressText}</span>
+            <span>{t('flow.boardProgress', { progress: progressText })}</span>
             {isGenerating || isGeneratingImageBatch ? (
               <LoadingOutlined className="storyboard-progress-loading" spin />
             ) : null}
@@ -599,7 +601,7 @@ export function StoryboardScript({
             onClick={() => void ops.addPanel()}
             icon={<PlusOutlined />}
           >
-            添加分镜
+            {t('flow.addBoard')}
           </Button>
           {/* 专业版 / 多参数：隐藏批量操作，仅保留「自动生成分镜」入口 */}
           {isProMode && ((!isGenerating && !isGeneratingImageBatch) || sbsOnboardingShowToolbar) ? (
@@ -629,7 +631,7 @@ export function StoryboardScript({
               onClick={() => void gen.stopImageBatchGeneration()}
               icon={<StopOutlined />}
             >
-              停止生成
+              {t('flow.stopGeneration')}
             </Button>
           ) : (
             <Button
@@ -639,7 +641,7 @@ export function StoryboardScript({
               onClick={() => void gen.stopGeneration()}
               icon={<StopOutlined />}
             >
-              停止生成
+              {t('flow.stopGeneration')}
             </Button>
           )}
         </div>
@@ -660,7 +662,7 @@ export function StoryboardScript({
             aria-busy="true"
           >
             <LoadingOutlined spin className="storyboard-list-bootstrap-mask__icon flow-generation-spinner" />
-            <p className="storyboard-list-bootstrap-mask__text">正在同步分镜列表…</p>
+            <p className="storyboard-list-bootstrap-mask__text">{t('flow.syncBoard')}</p>
           </div>
         ) : null}
         {/* 生成中：骨架屏 + 执行任务中 */}
@@ -669,10 +671,10 @@ export function StoryboardScript({
             <div className="storyboard-generating-center" role="status">
               <img src={generatingCenterIcon} alt="" className="storyboard-generating-center-icon" />
               <div className="storyboard-generating-center-title">
-                {storyboardScriptProgressMessage || '正在按场次生成分镜脚本…'}
+                {storyboardScriptProgressMessage || t('flow.storyboardInProgress')}
               </div>
               <div className="storyboard-generating-center-progress">
-                第 {progress.completed}/{progress.total} 场次
+                {t('flow.sceneProgress', { completed: progress.completed, total: progress.total })}
               </div>
             </div>
           </div>
@@ -682,13 +684,13 @@ export function StoryboardScript({
               <div className="storyboard-empty-icon-wrap">
                 <img src={emptyFjIcon} alt="" />
               </div>
-              <p className="storyboard-empty-title">暂无分镜</p>
+              <p className="storyboard-empty-title">{t('flow.noBoard')}</p>
               <Button
                 className="storyboard-empty-add-btn"
                 size="small"
                 onClick={() => void ops.addPanel()}
               >
-                <div className="text-gradient">添加分镜</div>
+                <div className="text-gradient">{t('flow.addBoard')}</div>
               </Button>
             </div>
           </div>
@@ -767,7 +769,7 @@ export function StoryboardScript({
         <BatchGenerateStoryboardModal
           open={batchGenerateImageModalOpen}
           mode="image"
-          title="批量生成分镜图"
+          title={t('flow.batchFrames')}
           panels={panels}
           onOpenChange={setBatchGenerateImageModalOpen}
           onConfirm={(payload) => void handleBatchGenerateImageConfirm(payload)}
@@ -778,7 +780,7 @@ export function StoryboardScript({
           open={batchDeleteModalOpen}
           action="delete"
           mode="image"
-          title="批量删除分镜图"
+          title={t('flow.batchDeleteFrames')}
           panels={panels}
           onOpenChange={setBatchDeleteModalOpen}
           onConfirm={(payload) => ops.handleBatchDeleteStoryboardPanels(payload.selectedStoryboardIds)}

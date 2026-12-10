@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { UserSavedMediaWork } from '@/types/generation-api'
-import { apiErrorMessage } from '@/utils/apiError'
+import { localizeRequestError } from '@/i18n/locale'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { userSavedMediaWorks } from '@/utils/business/generation'
 
 const SAVED_MEDIA_WORK = 'aid-saved-media-work'
@@ -15,10 +16,11 @@ type PageState = {
   query: string
   items: UserSavedMediaWork[]
   nextCursor?: string
-  error?: string
+  failure?: { cause: unknown; unavailable: boolean }
 }
 
 export function useSavedMediaWorks(token: string, mediaType: UserSavedMediaWork['mediaType'], query: string, enabled = true) {
+  const { t } = useUiLanguage()
   const [page, setPage] = useState<PageState>()
   const [request, setRequest] = useState<{ token: string; mediaType: PageState['mediaType']; query: string; cursor?: string }>()
   const latest = page?.token === token && page.mediaType === mediaType && page.query === query ? page : undefined
@@ -49,13 +51,16 @@ export function useSavedMediaWorks(token: string, mediaType: UserSavedMediaWork[
       const failure = error as { code?: number; status?: number } | null | undefined
       const unavailable = failure?.code === 404 || failure?.status === 404
       setPage(previous => ({ token, mediaType, query, items: cursor ? previous?.items ?? [] : [], nextCursor: cursor,
-        error: unavailable ? '当前环境的作品服务尚未部署，更新后端后即可使用' : apiErrorMessage(error, '作品加载失败') }))
+        failure: { cause: error, unavailable } }))
     }).finally(() => { if (active) setPending(false) })
     return () => { active = false }
   }, [token, mediaType, query, enabled, currentRequest, cursor])
 
+  const failure = latest?.failure
+  const error = failure?.unavailable ? t('works.serviceUnavailable')
+    : failure ? localizeRequestError(failure.cause, t, t('works.mediaFailed')) : undefined
   return {
-    items: latest?.items ?? [], error: latest?.error,
+    items: latest?.items ?? [], error,
     loading: Boolean(token && enabled && (!latest || pending)), hasMore: Boolean(latest?.nextCursor),
     loadMore: () => setRequest({ token, mediaType, query, cursor: latest?.nextCursor }),
     retry: () => setRequest({ token, mediaType, query, cursor })

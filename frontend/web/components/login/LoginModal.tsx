@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useState } from 'react'
 import { ConfigProvider, message } from 'antd'
 import { usePathname, useRouter } from 'next/navigation'
@@ -30,9 +31,9 @@ import { LOGIN_VISUAL_VIDEO_URLS, nextLoginVisualVideoIndex } from '~/utils/logi
 const LOGIN_VISUAL_POSTER = '/media/login/poster.webp'
 
 const TITLE_MAP = {
-  code: '验证码登录',
-  wechat: '微信扫码登录',
-  password: '密码登录'
+  code: 'auth.code',
+  wechat: 'auth.wechat',
+  password: 'auth.password'
 } as const
 
 function LoginModalVisual() {
@@ -72,6 +73,7 @@ interface LoginModalProps {
 }
 
 export function LoginModal({ visible = true }: LoginModalProps) {
+  const { t } = useUiLanguage()
   const router = useRouter()
   const pathname = usePathname() ?? ''
   const mobile = pathname === '/mobile' || pathname === '/mobile/desktop'
@@ -90,7 +92,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
 
   function handleForgotPassword() {
     if (!codeLoginPresentation.enabled) {
-      message.warning('验证码登录未开启，无法找回密码')
+      message.warning(t('auth.forgotUnavailable'))
       return
     }
     enterForgotPasswordFlow(router)
@@ -98,21 +100,21 @@ export function LoginModal({ visible = true }: LoginModalProps) {
 
   if (mobile) return (
     <div className="login-modal-overlay mobile-login-overlay fixed inset-0 z-[5000] flex items-center justify-center" data-state={visible ? 'open' : 'closed'} role="presentation" onClick={handleOverlayClick}>
-      <section className="mobile-login-card" role="dialog" aria-modal="true" aria-label="登录" onClick={(event) => event.stopPropagation()}>
-        <button type="button" className="mobile-login-close" aria-label="关闭登录" onClick={closeLoginModal}>×</button>
+      <section className="mobile-login-card" role="dialog" aria-modal="true" aria-label={t('auth.signIn')} onClick={(event) => event.stopPropagation()}>
+        <button type="button" className="mobile-login-close" aria-label={t('auth.close')} onClick={closeLoginModal}>×</button>
         <div className="mobile-login-brand">
           <SiteLogo size={56} />
         </div>
-        <h2>欢迎回来</h2>
-        <p className="mobile-login-subtitle">登录后继续浏览与创作</p>
-        <div className="mobile-login-tabs" role="tablist" aria-label="登录方式">
-          <button type="button" role="tab" aria-selected={tab === 'password'} onClick={() => selectTab('password')}>账号密码</button>
-          <button type="button" role="tab" aria-selected={tab === 'code' && codeLoginPresentation.enabled} disabled={!codeLoginPresentation.enabled} onClick={() => selectTab('code')}>手机验证码</button>
+        <h2>{t('auth.welcome')}</h2>
+        <p className="mobile-login-subtitle">{t('auth.subtitle')}</p>
+        <div className="mobile-login-tabs" role="tablist" aria-label={t('auth.methods')}>
+          <button type="button" role="tab" aria-selected={tab === 'password'} onClick={() => selectTab('password')}>{t('auth.accountPassword')}</button>
+          <button type="button" role="tab" aria-selected={tab === 'code' && codeLoginPresentation.enabled} disabled={!codeLoginPresentation.enabled} onClick={() => selectTab('code')}>{t('auth.sms')}</button>
         </div>
         <ConfigProvider theme={LOGIN_MODAL_ANTD_THEME} wave={{ disabled: true }}>
           <div id="login-captcha-box" className="mobile-login-captcha" aria-hidden="true" />
           {tab === 'code' && codeLoginPresentation.enabled ? <LoginCodePanel
-            account={session.account} code={session.code} accountPlaceholder="请输入手机号" registrationHint={codeLoginPresentation.registrationHint}
+            account={session.account} code={session.code} accountPlaceholder={t('auth.enterPhone')} registrationHint={codeLoginPresentation.registrationHint}
             loading={session.loading} sendCodeLoading={session.sendCodeLoading} sendCodeCountdown={session.sendCodeCountdown} codeMaxLength={session.loginCodeMaxLength}
             termsOfServiceUrl={session.termsOfServiceUrl} privacyPolicyUrl={session.privacyPolicyUrl}
             onAccountChange={session.setAccount} onCodeChange={session.setCode} onSendCode={() => void session.handleSendCode()}
@@ -147,7 +149,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
         className={LOGIN_MODAL_FRAME_CLASS}
         role="dialog"
         aria-modal="true"
-        aria-label={TITLE_MAP[tab]}
+        aria-label={t(TITLE_MAP[tab])}
         style={{
           transform: `scale(${fitScale})`,
           transformOrigin: 'top left'
@@ -160,7 +162,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
           <ConfigProvider theme={LOGIN_MODAL_ANTD_THEME} wave={{ disabled: true }}>
           <button
             type="button"
-            aria-label="关闭"
+            aria-label={t('common.close')}
             className={LOGIN_MODAL_CLOSE_CLASS}
             onClick={() => closeLoginModal()}
           >
@@ -178,7 +180,7 @@ export function LoginModal({ visible = true }: LoginModalProps) {
           <div className={LOGIN_MODAL_BODY_CLASS}>
             <div className={LOGIN_MODAL_BRAND_CLASS}>
               <SiteLogo size={64} className="h-16 w-16" />
-              <h2 className={LOGIN_MODAL_TITLE_CLASS}>{TITLE_MAP[tab]}</h2>
+              <h2 className={LOGIN_MODAL_TITLE_CLASS}>{t(TITLE_MAP[tab])}</h2>
             </div>
             <div className="flex w-full justify-center">
               {tab === 'code' && (

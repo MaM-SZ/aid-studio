@@ -48,7 +48,7 @@ async function changePath(path: string) {
   await act(async () => root.render(<AppShellOverlay />))
 }
 
-const globalLoading = () => document.querySelector('[aria-label="页面加载中"]')
+const globalLoading = () => document.querySelector('.global-page-loading[role="status"]')
 const pendingOverlay = () => document.querySelector('[aria-label="页面切换中…"]')
 
 describe('首页主侧栏导航', () => {

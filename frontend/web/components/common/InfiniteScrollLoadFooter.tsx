@@ -1,3 +1,4 @@
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import './InfiniteScrollLoadFooter.css'
 
 export interface InfiniteScrollLoadFooterProps {
@@ -13,9 +14,10 @@ export function InfiniteScrollLoadFooter({
   loading = false,
   hasMore = true,
   hasItems = false,
-  loadingText = '加载中…',
-  endText = '已加载全部'
+  loadingText,
+  endText
 }: InfiniteScrollLoadFooterProps) {
+  const { t } = useUiLanguage()
   if (loading) {
     return (
       <div
@@ -31,7 +33,7 @@ export function InfiniteScrollLoadFooter({
           <span className="infinite-scroll-load-footer__dot" />
         </span>
         <span className="infinite-scroll-load-footer__text text-[12px] text-[#8e97a5]">
-          {loadingText}
+          {loadingText ?? t('common.loading')}
         </span>
       </div>
     )
@@ -40,7 +42,7 @@ export function InfiniteScrollLoadFooter({
   if (!hasMore && hasItems) {
     return (
       <div className="infinite-scroll-load-footer infinite-scroll-load-footer--end flex items-center justify-center pt-[14px] pb-[18px] text-[12px] text-[#8e97a5]">
-        {endText}
+        {endText ?? t('common.allItemsLoaded')}
       </div>
     )
   }

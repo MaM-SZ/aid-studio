@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { LOGIN_MODAL_HINT_CLASS } from '~/utils/loginModalLayout'
 
 interface LoginAgreementHintProps {
@@ -36,12 +37,14 @@ export function LoginAgreementHint({
   termsOfServiceUrl,
   privacyPolicyUrl
 }: LoginAgreementHintProps) {
+  const { language, t } = useUiLanguage()
+  const space = language === 'en' ? ' ' : ''
   return (
     <p className={LOGIN_MODAL_HINT_CLASS}>
-      登录即表示同意
-      <PolicyLink href={termsOfServiceUrl}>《用户协议》</PolicyLink>
-      和
-      <PolicyLink href={privacyPolicyUrl}>《隐私政策》</PolicyLink>
+      {t('auth.agreement')}{space}
+      <PolicyLink href={termsOfServiceUrl}>{t('auth.terms')}</PolicyLink>
+      {space}{t('auth.agreementAnd')}{space}
+      <PolicyLink href={privacyPolicyUrl}>{t('auth.privacy')}</PolicyLink>
       {extra}
     </p>
   )

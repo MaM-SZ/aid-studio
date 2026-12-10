@@ -1,0 +1,81 @@
+.aid-language-select {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-inline-size: 0;
+  margin: 0.375rem 0.5rem;
+  color: inherit;
+}
+
+.aid-language-select select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: 0.25rem;
+  border: 1px solid currentColor;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.aid-language-select select:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.aid-language-select option {
+  background: Canvas;
+  color: CanvasText;
+}
+
+.studio-user-menu .aid-language-select {
+  margin-inline: 0;
+}
+
+.home-new-sidebar .aid-language-select > .anticon {
+  flex: none;
+}
+
+@media (max-width: 760px) {
+  .home-new-sidebar .aid-language-select {
+    gap: 0;
+    margin-inline: 0.125rem;
+  }
+  .home-new-sidebar .aid-language-select > .anticon {
+    display: none;
+  }
+}
+
+.aid-workspace-language {
+  position: relative;
+  flex: none;
+}
+
+.aid-workspace-language summary {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 1px solid var(--ui-hair, currentColor);
+  border-radius: 50%;
+  cursor: pointer;
+  list-style: none;
+}
+
+.aid-workspace-language summary::-webkit-details-marker {
+  display: none;
+}
+
+.aid-workspace-language__panel {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% + 0.375rem);
+  inset-inline-end: 0;
+  padding: 0.25rem;
+  border: 1px solid var(--ui-hair, currentColor);
+  border-radius: 0.5rem;
+  background: var(--ui-bg, Canvas);
+  color: var(--ui-text, CanvasText);
+}

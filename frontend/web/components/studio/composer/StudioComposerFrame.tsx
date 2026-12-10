@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CompressOutlined, ExpandAltOutlined, SlidersOutlined } from '@ant-design/icons'
 import { Tooltip, message } from 'antd'
@@ -88,7 +89,7 @@ export function StudioComposerFrame({
   bottomLeft,
   promptLeading,
   promptTrailing,
-  placeholder = '描述你想要生成的画面内容，@引用素材',
+  placeholder,
   showCredits,
   pricingModel,
   pricingLoading = false,
@@ -133,6 +134,7 @@ export function StudioComposerFrame({
   attachmentControl?: ReactNode
   standaloneMentionAssets?: StandaloneMentionAssets
 }) {
+  const { t } = useUiLanguage()
   const standalone = useContext(StudioComposerDraftContext) !== null
   const composerStore = useStudioComposerStore()
   const canvasRuntime = useCanvasProjectRuntime()
@@ -169,7 +171,7 @@ export function StudioComposerFrame({
     if (!expandOnly || !viewportTransition.restoreMentionFocus) return
     // The portal has already unmounted at this commit; restore its focus to the
     // surviving entry instead of leaving focus on document.body.
-    frameRef.current?.querySelector<HTMLButtonElement>('[aria-label="放大输入面板"]')?.focus({ preventScroll: true })
+    frameRef.current?.querySelector<HTMLButtonElement>('[data-expand-composer]')?.focus({ preventScroll: true })
   }, [expandOnly, viewportTransition.restoreMentionFocus])
   useLayoutEffect(() => {
     const panel = advancedPanelRef.current
@@ -786,28 +788,28 @@ export function StudioComposerFrame({
         <div className="studio-composer__top-end">
           {!presentation?.expandOnly ? headerTools : null}
           {!presentation?.centered && !presentation?.expandOnly ? topRight : null}
-          {presentation?.centered ? <StudioCanvasTooltip title="还原到节点底部">
-            <button type="button" className="studio-composer__expand is-active" aria-label="缩小输入面板" onClick={presentation.toggleCentered}>
+          {presentation?.centered ? <StudioCanvasTooltip title={t('media.returnToNode')}>
+            <button type="button" className="studio-composer__expand is-active" aria-label={t('media.minimize')} onClick={presentation.toggleCentered}>
               <StudioIconGlyph name="composerRestore" />
             </button>
           </StudioCanvasTooltip> : <>
-          {!presentation?.expandOnly && (studioMode === 'free' ? <StudioCanvasTooltip title={expanded ? '还原输入框高度' : '拉高输入框'}>
-            <button type="button" className={`studio-composer__expand${expanded ? ' is-active' : ''}`} aria-label={expanded ? '还原输入框高度' : '拉高输入框'} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>
+          {!presentation?.expandOnly && (studioMode === 'free' ? <StudioCanvasTooltip title={expanded ? t('media.restoreHeight') : t('media.enlarge')}>
+            <button type="button" className={`studio-composer__expand${expanded ? ' is-active' : ''}`} aria-label={expanded ? t('media.restoreHeight') : t('media.enlarge')} aria-pressed={expanded} onClick={() => setExpanded(value => !value)}>
               <StudioIconGlyph name={expanded ? 'composerShorten' : 'composerGrow'} />
             </button>
-          </StudioCanvasTooltip> : <Tooltip title={expanded ? '还原输入框' : '放大输入框'}>
+          </StudioCanvasTooltip> : <Tooltip title={expanded ? t('media.restoreField') : t('media.enlargeField')}>
             <button
               type="button"
               className={`studio-composer__expand${expanded ? ' is-active' : ''}`}
-              aria-label={expanded ? '还原输入框' : '放大输入框'}
+              aria-label={expanded ? t('media.restoreField') : t('media.enlargeField')}
               aria-pressed={expanded}
               onClick={() => setExpanded((value) => !value)}
             >
               {expanded ? <CompressOutlined /> : <ExpandAltOutlined />}
             </button>
           </Tooltip>)}
-          {presentation ? <StudioCanvasTooltip title="在画布中央放大编辑">
-            <button type="button" className="studio-composer__expand" aria-label="放大输入面板" onClick={presentation.toggleCentered}>
+          {presentation ? <StudioCanvasTooltip title={t('media.expandCentered')}>
+            <button type="button" className="studio-composer__expand" aria-label={t('media.expandPanel')} data-expand-composer onClick={presentation.toggleCentered}>
               <StudioIconGlyph name="expand" />
             </button>
           </StudioCanvasTooltip> : null}
@@ -832,7 +834,7 @@ export function StudioComposerFrame({
               <StudioComposerPromptEditor
                 key={node.id}
                 ref={promptEditorRef}
-                placeholder={voice.active ? '聆听中…' : placeholder}
+                placeholder={voice.active ? t('media.voiceListening') : placeholder ?? t('media.placeholder')}
                 readOnly={voice.active || (standalone && submitting)}
                 initialPrompt={voice.active ? promptDraft : node.data.prompt}
                 initialRefs={node.data.composerRefs ?? EMPTY_COMPOSER_REFS}
@@ -871,7 +873,7 @@ export function StudioComposerFrame({
                 value={promptDraft}
                 readOnly={voice.active}
                 rows={3}
-                placeholder={voice.active ? '聆听中…' : placeholder}
+                placeholder={voice.active ? t('media.voiceListening') : placeholder ?? t('media.placeholder')}
                 onChange={(event) => {
                   const nextPrompt = event.target.value
                   if (canvasRuntime && !canApplyStudioComposerPromptChange(
@@ -907,7 +909,7 @@ export function StudioComposerFrame({
         ) : null}
         {promptTrailing}
         {showAdvanced && advancedOpen && !presentation?.expandOnly ? (
-          <div ref={advancedPanelRef} id={advancedPanelId} role="region" aria-label="高级设置">
+          <div ref={advancedPanelRef} id={advancedPanelId} role="region" aria-label={t('media.advanced')}>
           <StudioComposerAdvancedSettings
             autoLinkEnabled={autoLinkEnabled}
             onAutoLinkChange={(autoLink) => {
@@ -934,11 +936,11 @@ export function StudioComposerFrame({
             onStart={startVoice}
             onStop={voice.stop}
             leading={showAdvanced ? (
-              <Tooltip title="高级设置">
+              <Tooltip title={t('media.advanced')}>
                 <button
                   type="button"
                   className={`studio-composer__advanced-trigger${advancedOpen ? ' is-active' : ''}`}
-                  aria-label="高级设置"
+                  aria-label={t('media.advanced')}
                   aria-pressed={advancedOpen}
                   aria-expanded={advancedOpen}
                   aria-controls={advancedOpen ? advancedPanelId : undefined}

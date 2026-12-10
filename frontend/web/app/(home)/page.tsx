@@ -1,4 +1,5 @@
 'use client'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useCanvasPublicationChannel } from '@/hooks/useCanvasPublicationChannel'
 
 import { SearchOutlined } from '@ant-design/icons'
@@ -41,11 +42,12 @@ const CanvasPublicationGalleryContent = dynamic(
 const DiscoverySubmissionModal = dynamic(() => import('~/components/home/DiscoverySubmissionModal'), { ssr: false })
 
 const filterTabs = [
-  { label: '发现', value: 'discovery' },
-  { label: '电影/短片', value: 'movie' }
+  { label: 'home.discovery', value: 'discovery' },
+  { label: 'home.film', value: 'movie' }
 ] as const
 
 export default function HomeNewIndexPage() {
+  const { t } = useUiLanguage()
   const token = useUserStore((s) => s.token)
   const { requireLogin } = useHomeGuestAccess()
   const { markHomeHeroContentReady } = useHomeHeroContentReady()
@@ -59,7 +61,8 @@ export default function HomeNewIndexPage() {
   const [submissionReady, setSubmissionReady] = useState(false)
   const [canvasSearchQuery, setCanvasSearchQuery] = useState('')
   const canvasEnabled = useCanvasPublicationChannel()
-  const availableTabs = canvasEnabled ? [...filterTabs, { label: '画布', value: 'canvas' } as const] : filterTabs
+  const tabDefinitions = canvasEnabled ? [...filterTabs, { label: 'home.canvas', value: 'canvas' } as const] : filterTabs
+  const availableTabs = tabDefinitions.map(({ label, value }) => ({ label: t(label), value }))
 
   const rememberCasePosition = useCallback((item: CasePlazaFeedItem) => {
     saveHomeGalleryScrollSnapshot({
@@ -81,7 +84,7 @@ export default function HomeNewIndexPage() {
 
   function openSubmissionModal() {
     if (!isLoggedIn) {
-      requireLogin('投稿作品')
+      requireLogin(t('home.submitWork'))
       return
     }
     setSubmissionModalOpen(true)
@@ -100,11 +103,11 @@ export default function HomeNewIndexPage() {
         {isLoggedIn ? <CanvasProjectCollection variant="home" enabled /> : null}
         <section className="gallery-section" aria-labelledby="gallery-section-title">
           <header className="section-header">
-            <h2 id="gallery-section-title" className="section-title">案例广场</h2>
+            <h2 id="gallery-section-title" className="section-title">{t('nav.gallery')}</h2>
             <div className="section-toolbar">
               <HomeSegmented
                 className="home-seg--sub"
-                ariaLabel="案例分类"
+                ariaLabel={t('home.category')}
                 value={activeTab}
                 options={availableTabs}
                 onChange={(value) => {
@@ -116,13 +119,13 @@ export default function HomeNewIndexPage() {
                 <button
                   type="button"
                   className="gallery-submit-btn"
-                  aria-label="投稿作品"
+                  aria-label={t('home.submitWork')}
                   onClick={openSubmissionModal}
                 >
                   <span className="gallery-submit-btn__icon-wrap" aria-hidden="true">
                     <GallerySubmitIcon />
                   </span>
-                  <span>投稿</span>
+                  <span>{t('home.submit')}</span>
                 </button>
               ) : (
                 <div className="search-box">
@@ -132,9 +135,9 @@ export default function HomeNewIndexPage() {
                     onChange={(event) => activeTab === 'canvas' ? setCanvasSearchQuery(event.target.value) : setSearchQuery(event.target.value)}
                     type="search"
                     maxLength={activeTab === 'canvas' ? 100 : undefined}
-                    placeholder={activeTab === 'canvas' ? '搜索画布作品...' : '搜索作品...'}
+                    placeholder={activeTab === 'canvas' ? t('home.searchCanvasPlaceholder') : t('home.searchPlaceholder')}
                     className="search-input"
-                    aria-label={activeTab === 'canvas' ? '搜索画布作品' : '搜索作品'}
+                    aria-label={activeTab === 'canvas' ? t('home.searchCanvas') : t('home.search')}
                   />
                 </div>
               )}

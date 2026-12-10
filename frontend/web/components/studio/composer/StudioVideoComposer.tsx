@@ -1,5 +1,7 @@
 'use client'
 
+import type { MessageKey } from '@/i18n/messages'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useMemo, useState } from 'react'
 import { DatabaseOutlined, LinkOutlined, SwapOutlined } from '@ant-design/icons'
 import { StudioChromeIcon } from '../theme/StudioChromeIcon'
@@ -42,15 +44,20 @@ import { modelForCapability, modelSupportsCapability } from '@/utils/modelCapabi
 import { parseReferenceVideoCapability } from '@/utils/referenceVideoCapability'
 import { resolveVideoGenerationRequestSettings } from '@/utils/videoGenerationRequest'
 
-const MODE_LABEL: Record<StudioVideoGenMode, string> = {
-  imageToVideo: '图生视频',
-  multiParam: '多参数',
-  gridVideo: '宫格视频'
-}
+const MODE_LABELS = {
+  imageToVideo: 'flow.i2v', multiParam: 'flow.multi', gridVideo: 'composer.gridVideo'
+} as const satisfies Record<StudioVideoGenMode, MessageKey>
+
+const CAPABILITY_LABELS = new Map<string, MessageKey>([
+  ['text_to_video', 'node.textVideo'], ['image_to_video', 'flow.i2v'],
+  ['start_end_to_video', 'composer.framePair'], ['reference_to_video', 'composer.fullReference'],
+  ['video_to_video', 'composer.videoToVideo'], ['multi_param', 'flow.multi'],
+])
 
 const EMPTY_STUDIO_NODES: StudioCanvasNode[] = []
 
 export function StudioVideoComposer({ node: original }: { node: StudioCanvasNode }) {
+  const { t } = useUiLanguage()
   const canvasRuntime = useCanvasProjectRuntime()
   const specialPurpose = original.data.videoPurpose === 'reshoot' || original.data.videoPurpose === 'continuation'
     ? original.data.videoPurpose
@@ -114,14 +121,18 @@ export function StudioVideoComposer({ node: original }: { node: StudioCanvasNode
   const selectedVideoModel = canvasVideoModels.find((model) => model.modelCode === node.data.model)
   const videoCapability = specialPurpose ? specialCapability : resolveCanvasVideoCapability({ node, model: selectedVideoModel, links: videoLinks })
   const videoCapabilityChoices = specialPurpose ? [] : canvasVideoCapabilityChoices(selectedVideoModel)
+  const renderCapabilityLabel = (code: string, fallback?: string) => {
+    const key = CAPABILITY_LABELS.get(code)
+    return key ? t(key) : canvasVideoCapabilityLabel(code, fallback)
+  }
   const videoModeItems = (videoCapabilityChoices.length
     ? videoCapabilityChoices
     : videoCapability ? [{ code: videoCapability, label: canvasVideoCapabilityLabel(videoCapability) }] : []
   ).map((choice) => {
-    const availability = canvasVideoCapabilityAvailability(choice, videoLinks)
+    const availability = canvasVideoCapabilityAvailability(choice, videoLinks, t)
     return {
       key: choice.code,
-      label: choice.label,
+      label: renderCapabilityLabel(choice.code, choice.label),
       disabled: !availability.allowed,
       disabledHint: availability.disabledHint
     }
@@ -233,15 +244,15 @@ export function StudioVideoComposer({ node: original }: { node: StudioCanvasNode
           : canvasRuntime && canvasRuntime.isNodeBusy(node.id)
             ? '该节点正在生成中'
           : canvasRuntime && (specialFuncCode ? specialPool.loading : canvasModels.loading)
-            ? '正在读取视频模型'
+            ? t('media.loadingModels')
           : canvasRuntime && (specialFuncCode ? specialPool.error : canvasModels.error)
             ? specialFuncCode ? specialPool.error : canvasModels.error
           : canvasRuntime && !canvasVideoModels.length
             ? specialFuncCode ? '该视频工具暂无可用模型' : requiresReferenceVideo ? '暂无支持参考视频的成片模型' : hasImageReference ? '暂无可用的图生视频模型' : '暂无可用的文生视频模型，请添加图片参考'
           : canvasRuntime && !canvasVideoModels.some(item => item.modelCode === node.data.model)
-            ? '请选择生成模型'
+            ? t('media.modelRequired')
           : canvasRuntime && !specialPurpose && selectedVideoModel && !videoCapability
-            ? '请连接图片或视频节点后再选择生成模式'
+            ? t('composer.linkRequired')
           : specialPurpose && !sourceNode
           ? '未找到源视频节点'
           : specialPurpose === 'reshoot' && !selectedClipRange
@@ -251,14 +262,14 @@ export function StudioVideoComposer({ node: original }: { node: StudioCanvasNode
           <>
             <StudioComposerChip
               icon={<StudioChromeIcon name="link" fallback={<LinkOutlined />} />}
-              label={referencePicker?.targetNodeId === node.id ? '点选参考节点' : '参考'}
+              label={referencePicker?.targetNodeId === node.id ? t('composer.pickReference') : t('composer.reference')}
               active={referencePicker?.targetNodeId === node.id}
               onClick={() => referencePicker?.targetNodeId === node.id
                 ? cancelReferencePick()
                 : beginReferencePick(node.id)}
             />
             {!node.data.videoPurpose ? <StudioCameraMovePanel /> : null}
-            <StudioComposerChip icon={<StudioChromeIcon name="library" fallback={<DatabaseOutlined />} />} label="资料库" arrow={false} onClick={requestLibrary} />
+            <StudioComposerChip icon={<StudioChromeIcon name="library" fallback={<DatabaseOutlined />} />} label={t('composer.assetLibrary')} arrow={false} onClick={requestLibrary} />
           </>
         }
         topRight={<StudioPromptAssistant nodeId={node.id} mediaKind="video" prompt={node.data.prompt} onApply={(prompt) => updateNodeData(node.id, { prompt })} />}
@@ -305,21 +316,21 @@ export function StudioVideoComposer({ node: original }: { node: StudioCanvasNode
                 open={modeOpen}
                 onOpenChange={setModeOpen}
                 nodePlacement
-                ariaLabel="视频生成模式"
+                ariaLabel={t('composer.videoGenerationMode')}
                 getPopupContainer={getStudioComposerPopupContainer}
-                trigger={<StudioComposerChip className="studio-composer-chip--mode" icon={<StudioChromeIcon name="videoMode" fallback={<SwapOutlined />} />} label={videoCapabilityChoices.find((choice) => choice.code === videoCapability)?.label || (videoCapability ? canvasVideoCapabilityLabel(videoCapability) : '生成模式')} active={modeOpen} />}
+                trigger={<StudioComposerChip className="studio-composer-chip--mode" icon={<StudioChromeIcon name="videoMode" fallback={<SwapOutlined />} />} label={videoCapability ? renderCapabilityLabel(videoCapability, videoCapabilityChoices.find((choice) => choice.code === videoCapability)?.label) : t('composer.videoGenerationMode')} active={modeOpen} />}
               />
             ) : !canvasRuntime && modeChoices.length > 1 ? (
               <StudioCanvasDropdownPopover
-                items={modeChoices.map((mode) => ({ key: mode, label: MODE_LABEL[mode] }))}
+                items={modeChoices.map((mode) => ({ key: mode, label: t(MODE_LABELS[mode]) }))}
                 activeKey={activeMode}
                 onSelect={(mode) => updateNodeData(node.id, { generationOptions: { ...options, videoMode: mode as StudioVideoGenMode } })}
                 open={modeOpen}
                 onOpenChange={setModeOpen}
                 nodePlacement
-                ariaLabel="视频生成模式"
+                ariaLabel={t('composer.videoGenerationMode')}
                 getPopupContainer={getStudioComposerPopupContainer}
-                trigger={<StudioComposerChip className="studio-composer-chip--mode" icon={<StudioChromeIcon name="videoMode" fallback={<SwapOutlined />} />} label={MODE_LABEL[activeMode]} active={modeOpen} />}
+                trigger={<StudioComposerChip className="studio-composer-chip--mode" icon={<StudioChromeIcon name="videoMode" fallback={<SwapOutlined />} />} label={t(MODE_LABELS[activeMode])} active={modeOpen} />}
               />
             ) : null}
             <StudioParamsPopover
@@ -341,8 +352,8 @@ export function StudioVideoComposer({ node: original }: { node: StudioCanvasNode
       />
       {options.endFrameEnabled ? (
         <div className="studio-composer-frame-slots">
-          <button type="button" style={options.startFrameUrl ? { backgroundImage: `url(${options.startFrameUrl})` } : undefined} onClick={() => updateNodeData(node.id, { generationOptions: { ...options, startFrameUrl: node.data.composerRefs?.find((ref) => ref.mediaKind === 'image')?.previewUrl } })}>首帧</button>
-          <button type="button" style={options.endFrameUrl ? { backgroundImage: `url(${options.endFrameUrl})` } : undefined} onClick={() => updateNodeData(node.id, { generationOptions: { ...options, endFrameUrl: [...(node.data.composerRefs ?? [])].reverse().find((ref) => ref.mediaKind === 'image')?.previewUrl } })}>尾帧</button>
+          <button type="button" style={options.startFrameUrl ? { backgroundImage: `url(${options.startFrameUrl})` } : undefined} onClick={() => updateNodeData(node.id, { generationOptions: { ...options, startFrameUrl: node.data.composerRefs?.find((ref) => ref.mediaKind === 'image')?.previewUrl } })}>{t('composer.firstFrame')}</button>
+          <button type="button" style={options.endFrameUrl ? { backgroundImage: `url(${options.endFrameUrl})` } : undefined} onClick={() => updateNodeData(node.id, { generationOptions: { ...options, endFrameUrl: [...(node.data.composerRefs ?? [])].reverse().find((ref) => ref.mediaKind === 'image')?.previewUrl } })}>{t('composer.lastFrame')}</button>
         </div>
       ) : null}
       <StudioDisclaimerModal

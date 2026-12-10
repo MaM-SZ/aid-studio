@@ -1,5 +1,8 @@
 'use client'
 
+import { localizeRequestError, type UiLanguage } from '@/i18n/locale'
+import type { MessageKey } from '@/i18n/messages'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { ExportOutlined,SearchOutlined } from '@ant-design/icons'
 import { message,Modal,Tooltip } from 'antd'
 import { InfiniteScrollLoadFooter } from '~/components/common/InfiniteScrollLoadFooter'
@@ -67,13 +70,13 @@ type WorkListItem = Work & {
   auditStatusTone?: AuditBadgeTone | null
 }
 
-const typeTabs: { label: string; value: WorksPageTab }[] = [
-  { label: '图片', value: 'image' },
-  { label: '视频', value: 'video' },
-  { label: '电影/短片', value: 'film' },
-  { label: '电视剧集', value: 'series' },
-  { label: '画布', value: 'canvas' },
-  { label: '我的投稿', value: 'submission' }
+const typeTabs: { label: MessageKey; value: WorksPageTab }[] = [
+  { label: 'nav.images', value: 'image' },
+  { label: 'nav.videos', value: 'video' },
+  { label: 'home.film', value: 'film' },
+  { label: 'works.series', value: 'series' },
+  { label: 'home.canvas', value: 'canvas' },
+  { label: 'works.submissions', value: 'submission' }
 ]
 
 function toWorkStatus(status?: number): Work['status'] {
@@ -101,7 +104,7 @@ function mapProjectToWorkItem(row: UserProjectRow): WorkListItem {
     typeof ec === 'number' && Number.isFinite(ec) ? Math.max(0, Math.floor(ec)) : 0
   return {
     id: String(row.id),
-    title: row.projectName || '未命名草稿',
+    title: row.projectName || '',
     description: row.projectDesc || '',
     coverImage: coverRaw || workCoverPlaceholderUrl,
     hasCover: !!coverRaw,
@@ -127,20 +130,14 @@ function auditBadgeClass(tone?: AuditBadgeTone | null): string {
   return ''
 }
 
-function formatCompactNumber(n: number): string {
-  if (n >= 10000) {
-    return `${(n / 10000).toFixed(1)}万`
-  }
-  if (n >= 1000) {
-    return `${(n / 1000).toFixed(1)}k`
-  }
-  return String(n)
+function formatCompactNumber(n: number, language: UiLanguage): string {
+  return n.toLocaleString(language, { notation: 'compact', maximumFractionDigits: 1 })
 }
 
-const formatDate = (dateString: string) => {
+const formatDate = (dateString: string, language: UiLanguage) => {
   if (!dateString) return '--'
   const date = new Date(dateString)
-  return date.toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
+  return date.toLocaleDateString(language, { year: 'numeric', month: '2-digit', day: '2-digit' })
 }
 
 function serializeFlowQuery(query: Record<string, string>): string {
@@ -148,6 +145,7 @@ function serializeFlowQuery(query: Record<string, string>): string {
 }
 
 export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
+  const { language, t } = useUiLanguage()
   const router = useRouter()
   const searchParams = useSearchParams()
   const { beginEnterCreateFlowOverlay, endEnterCreateFlowOverlay } = useEnterCreateFlowOverlay()
@@ -264,7 +262,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
     pageSize: API_DEFAULT_PAGE_SIZE,
     threshold: WORKS_SCROLL_LOAD_THRESHOLD_PX,
     onError: (_error, { reset }) => {
-      message.error(reset ? '查询项目列表失败，请稍后重试' : '加载更多作品失败，请稍后重试')
+      message.error(reset ? t('works.queryFailure') : t('works.moreFailure'))
     }
   })
   const listLoading = listRequestLoading || !listInitialLoaded
@@ -291,7 +289,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
   async function addEpisodeFromCard(work: WorkListItem) {
     const projectId = Number(work.id)
     if (!Number.isFinite(projectId) || projectId <= 0) {
-      message.error('项目ID无效')
+      message.error(t('works.invalidId'))
       return
     }
     setAddingEpisodeProjectId(projectId)
@@ -301,15 +299,14 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
         projectId,
         comicTitle: `第${nextNo}集`
       })
-      message.success('已新增一集')
+      message.success(t('works.episodeAdded'))
       await fetchWorkList()
     } catch (e: unknown) {
       if (isProjectPublicLockError(e)) {
         message.error(projectPublicLockUserHint())
         return
       }
-      const err = e as { msg?: string; message?: string }
-      message.error(err?.msg || err?.message || '新增失败')
+      message.error(localizeRequestError(e, t, t('works.episodeFailed')))
     } finally {
       setAddingEpisodeProjectId(null)
     }
@@ -318,7 +315,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
   async function goToSeriesEpisodeManage(work: WorkListItem) {
     const projectId = Number(work.id)
     if (!Number.isFinite(projectId) || projectId <= 0) {
-      message.error('项目ID无效')
+      message.error(t('works.invalidId'))
       return
     }
     beginEnterCreateFlowOverlay()
@@ -336,17 +333,17 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
       useCreationStore.getState().setSeriesFlowEnteredStoryScript(false)
     } catch {
       endEnterCreateFlowOverlay()
-      message.error('进入剧集管理失败，请稍后重试')
+      message.error(t('works.manageFailed'))
     }
   }
 
   function renderWorkTitle(work: Work, className: string) {
     return (
-      <h3 className={className} title={work.title}>
+      <h3 className={className} title={work.title || t('works.untitledDraft')}>
         <button type="button" className="works-lib-card__title-action" onClick={(event) => {
           event.stopPropagation()
           onWorkEditClick(work)
-        }}>{work.title}</button>
+        }}>{work.title || t('works.untitledDraft')}</button>
       </h3>
     )
   }
@@ -372,7 +369,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
   async function publishToCasePlazaFromCard(work: WorkListItem) {
     const projectId = Number(work.id)
     if (!Number.isFinite(projectId) || projectId <= 0) {
-      message.error('项目ID无效')
+      message.error(t('works.invalidId'))
       return
     }
     if (publishNavigatingProjectIdRef.current != null) return
@@ -401,7 +398,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
       }
     } catch {
       endEnterCreateFlowOverlay()
-      message.error('获取项目详情失败，请稍后重试')
+      message.error(t('works.detailFailed'))
     } finally {
       publishNavigatingProjectIdRef.current = null
     }
@@ -416,19 +413,18 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
     if (unpublishingProjectId !== null || unpublishDialogProjectIdRef.current !== null) return
     unpublishDialogProjectIdRef.current = projectId
     Modal.confirm({
-      title: '确认取消发布？',
-      content: '取消后作品将从案例广场下架，您可继续修改内容。',
-      okText: '取消发布',
-      cancelText: '取消',
+      title: t('works.unpublishConfirm'),
+      content: t('works.unpublishDescription'),
+      okText: t('works.unpublish'),
+      cancelText: t('common.cancel'),
       onOk: async () => {
         setUnpublishingProjectId(projectId)
         try {
           await userProjectUnpublish({ id: projectId })
-          message.success('已取消发布')
+          message.success(t('works.unpublished'))
           await fetchWorkList()
         } catch (e: unknown) {
-          const err = e as { msg?: string; message?: string }
-          message.error(err?.msg || err?.message || '取消发布失败')
+          message.error(localizeRequestError(e, t, t('works.unpublishFailed')))
           throw e
         } finally {
           setUnpublishingProjectId(null)
@@ -459,12 +455,12 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
     const likes = all.reduce((s, w) => s + w.likes, 0)
     const inProgress = all.filter((w) => w.status === 'in-progress').length
     return [
-      { key: 'total', label: '总作品', value: String(total) },
-      { key: 'views', label: '总浏览', value: formatCompactNumber(views) },
-      { key: 'likes', label: '获赞数', value: formatCompactNumber(likes) },
-      { key: 'doing', label: '进行中', value: String(inProgress) }
+      { key: 'total', label: t('works.total'), value: total.toLocaleString(language) },
+      { key: 'views', label: t('works.views'), value: formatCompactNumber(views, language) },
+      { key: 'likes', label: t('works.likes'), value: formatCompactNumber(likes, language) },
+      { key: 'doing', label: t('works.inProgress'), value: inProgress.toLocaleString(language) }
     ]
-  }, [myWorks])
+  }, [language, myWorks, t])
 
   /** 单一入口：挂载时拉一次，切换 Tab 再拉；投稿 Tab 不走项目列表 */
   useEffect(() => {
@@ -501,7 +497,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
   async function openWork(work: Work) {
     const projectId = Number(work.id)
     if (!Number.isFinite(projectId) || projectId <= 0) {
-      message.error('项目ID无效')
+      message.error(t('works.invalidId'))
       return
     }
     const item = work as WorkListItem
@@ -530,7 +526,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
       }
     } catch (_error) {
       endEnterCreateFlowOverlay()
-      message.error('获取项目详情失败，请稍后重试')
+      message.error(t('works.detailFailed'))
     }
   }
 
@@ -539,19 +535,19 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
       className: 'home-confirm-modal',
       wrapClassName: 'create-flow-modal home-confirm-wrap',
       centered: true,
-      title: '删除作品',
-      content: `确认删除《${work.title}》吗？`,
-      okText: '删除',
-      cancelText: '取消',
+      title: t('works.delete'),
+      content: t('common.confirmDeleteWork', { title: work.title || t('works.untitledDraft') }),
+      okText: t('common.delete'),
+      cancelText: t('common.cancel'),
       okType: 'danger',
       async onOk() {
         const projectId = Number(work.id)
         if (!Number.isFinite(projectId) || projectId <= 0) {
-          message.error('项目ID无效')
+          message.error(t('works.invalidId'))
           return
         }
         await userProjectDelete(projectId)
-        message.success('删除成功')
+        message.success(t('common.deleted'))
         await fetchWorkList()
       }
     })
@@ -564,7 +560,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
     >
       <div className="page-content works-library-figma__inner">
         <header className="works-lib-header">
-          <h1 className="works-lib-header__title">我的作品</h1>
+          <h1 className="works-lib-header__title">{t('nav.works')}</h1>
         </header>
 
         {/* <section class="works-lib-stats" aria-label="作品统计">
@@ -578,7 +574,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
           </div>
         </section> */}
 
-        <section className="works-lib-toolbar" aria-label="筛选与搜索">
+        <section className="works-lib-toolbar" aria-label={t('works.filterSearch')}>
           <div className="works-lib-type-tabs" role="tablist">
             {typeTabs.map((tab) => (
               <button
@@ -589,7 +585,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                 className={`works-lib-type-tabs__btn${workType === tab.value ? ' is-active' : ''}`}
                 onClick={() => selectWorkType(tab.value)}
               >
-                {tab.label}
+                {t(tab.label)}
               </button>
             ))}
           </div>
@@ -603,8 +599,8 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                 type="search"
                 maxLength={workType === 'image' || workType === 'video' ? 120 : undefined}
                 className="works-lib-search__input"
-                placeholder={workType === 'canvas' ? '搜索画布名称' : '搜索作品...'}
-                aria-label={workType === 'canvas' ? '搜索画布名称' : '搜索作品'}
+                placeholder={workType === 'canvas' ? t('works.searchName') : t('home.searchPlaceholder')}
+                aria-label={workType === 'canvas' ? t('works.searchName') : t('home.search')}
                 autoComplete="off"
               />
             </div>
@@ -624,9 +620,9 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
           <DiscoverySubmissionsPanel />
         ) : (
           <div ref={worksLibGridRef} className="works-lib-grid">
-          <WorksLibraryAddCard label="新建作品" onClick={goToCreate} />
+          <WorksLibraryAddCard label={t('works.create')} onClick={goToCreate} />
           {listLoading && !myWorks.length && <>
-            <div className="works-lib-card__cover works-lib-card__cover--skeleton" role="status" aria-label="正在加载我的作品" />
+            <div className="works-lib-card__cover works-lib-card__cover--skeleton" role="status" aria-label={t('works.loading')} />
             <div className="works-lib-card__cover works-lib-card__cover--skeleton" aria-hidden="true" />
           </>}
           {filteredWorks.map((work, workIdx) => (
@@ -667,7 +663,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                       coverLoadedById[work.id] ? ' is-loaded' : ''
                     }`}
                     src={work.coverImage}
-                    alt={work.title}
+                    alt={work.title || t('works.untitledDraft')}
                     data-work-id={work.id}
                     loading="eager"
                     decoding="async"
@@ -689,7 +685,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                   <button
                     type="button"
                     className="works-lib-card__cover-btn"
-                    aria-label="删除"
+                    aria-label={t('common.delete')}
                     onClick={(e) => {
                       e.stopPropagation()
                       deleteWork(work)
@@ -700,20 +696,20 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                 </div>
               </div>
               <div className="works-lib-card__body">
-                <h3 className="works-lib-card__title" title={work.title}>
+                <h3 className="works-lib-card__title" title={work.title || t('works.untitledDraft')}>
                   <button type="button" className="works-lib-card__title-action" onClick={(event) => {
                     event.stopPropagation()
                     onWorkEditClick(work)
-                  }}>{work.title}</button>
+                  }}>{work.title || t('works.untitledDraft')}</button>
                 </h3>
                 <div className="works-lib-card__row">
                   <span className="works-lib-card__updated">
-                    最后更新 {formatDate(work.updatedAt)}
+                    {t('works.updated', { date: formatDate(work.updatedAt, language) })}
                   </span>
                   {work.category === 'series' ? (
                     <div className="works-lib-card__row-trailing">
                       <span className="works-lib-card__ep-label">
-                        集数 <em>{work.episodeCount ?? 0}</em>
+                        {t('works.episodeCount')} <em>{(work.episodeCount ?? 0).toLocaleString(language)}</em>
                       </span>
                       {work.isPublished ? (
                         <WorksLibraryPublishedAction
@@ -725,7 +721,7 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                           type="button"
                           className="works-lib-card__ep-add works-lib-card__ep-add--primary"
                           disabled={addingEpisodeProjectId === Number(work.id)}
-                          aria-label="添加集"
+                          aria-label={t('works.addEpisode')}
                           onClick={(e) => {
                             e.stopPropagation()
                             void addEpisodeFromCard(work)
@@ -742,14 +738,14 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                     />
                   ) : (
                     <Tooltip
-                      title="发布至案例广场"
+                      title={t('works.publish')}
                       placement="top"
                       classNames={{ root: 'works-lib-publish-tooltip' }}
                     >
                       <button
                         type="button"
                         className="works-lib-card__open"
-                        aria-label="发布至案例广场"
+                        aria-label={t('works.publish')}
                         onClick={(e) => {
                           e.stopPropagation()
                           void publishToCasePlazaFromCard(work)
@@ -769,8 +765,8 @@ export function WorksLibraryPanel({ onOpenCreate }: WorksLibraryPanelProps) {
                 loading={listLoadingMore}
                 hasMore={listHasMore}
                 hasItems={showListEnd}
-                loadingText="正在加载更多作品…"
-                endText="已加载全部作品"
+                loadingText={t('works.loadingMore')}
+                endText={t('works.loadedAll')}
               />
             </div>
           ) : null}

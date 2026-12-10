@@ -1,5 +1,7 @@
 'use client'
 
+import { creationModeLabels, modelStrategyLabels, scriptTypeLabels } from '@/i18n/workflowLabels'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { CheckOutlined, InfoCircleOutlined, PlusOutlined, RightOutlined } from '@ant-design/icons'
@@ -47,15 +49,16 @@ export function GlobalSetting({
   styleLockHint = '',
   styleThumbSizePx = 160
 }: GlobalSettingProps) {
+  const { language, t } = useUiLanguage()
   void description
 
   const styleLocked = modelValue.styleLocked === true || forceStyleLocked === true
   const styleLockHintText = styleLockHint.trim()
     ? styleLockHint.trim()
-    : '当前项目已生成角色、场景或道具，风格已锁定；其它项目配置仍可正常保存。'
+    : t('settings.locked')
   const styleLockActionMessage = forceStyleLocked
-    ? '已生成分镜脚本，画面风格仅可查看'
-    : '已有资产，无法切换风格'
+    ? t('settings.storyboardLocked')
+    : t('settings.assetLocked')
 
   // 事件回调读最新 props（新增风格回填等 async 流程）
   const modelValueRef = useRef(modelValue)
@@ -252,12 +255,12 @@ export function GlobalSetting({
         role="button"
         tabIndex={styleLocked ? -1 : 0}
         aria-disabled={styleLocked}
-        aria-label={styleLocked ? '风格已锁定，无法添加风格' : '添加风格'}
+        aria-label={styleLocked ? t('settings.addLocked') : t('settings.addStyle')}
         onClick={openCreateStyleModal}
         onKeyDown={(event) => onCardActivateKeyDown(event, openCreateStyleModal)}
       >
         <PlusOutlined className="add-icon" />
-        <span className="add-text">添加风格</span>
+        <span className="add-text">{t('settings.addStyle')}</span>
       </div>
     )
   }
@@ -283,7 +286,7 @@ export function GlobalSetting({
         aria-disabled={styleLocked && !isActive}
         onClick={() => selectStyle(style)}
       >
-        {style.featured && <span className="featured-badge">精选</span>}
+        {style.featured && <span className="featured-badge">{t('settings.featured')}</span>}
         <span
           className={`style-selected-mark${isActive ? ' style-selected-mark--visible' : ''}`}
           aria-hidden="true"
@@ -315,11 +318,11 @@ export function GlobalSetting({
         {/* 选择画面比例 */}
         {!styleLibraryOnly && (
           <div className="setting-section">
-            <h3 className="section-title">选择画面比例</h3>
+            <h3 className="section-title">{t('settings.aspect')}</h3>
             {!dictLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !aspectRatios.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : (
               <div className="option-group">
                 {aspectRatios.map((ratio) => (
@@ -344,11 +347,11 @@ export function GlobalSetting({
         {/* 选择剧本类型 */}
         {!styleLibraryOnly && (
           <div className="setting-section">
-            <h3 className="section-title">选择剧本类型</h3>
+            <h3 className="section-title">{t('settings.scriptType')}</h3>
             {!dictLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !scriptTypes.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : (
               <div className="option-group">
                 {scriptTypes.map((type) => (
@@ -357,7 +360,9 @@ export function GlobalSetting({
                     className={`option-card${modelValue.scriptType === type.value ? ' active' : ''}`}
                     onClick={() => updateValue('scriptType', type.value)}
                   >
-                    <span className="option-label">{type.label}</span>
+                    <span className="option-label">{language === 'zh-CN' || !scriptTypeLabels[type.value]
+                      ? type.label
+                      : t(scriptTypeLabels[type.value])}</span>
                   </div>
                 ))}
               </div>
@@ -368,11 +373,11 @@ export function GlobalSetting({
         {/* 选择模型策略 */}
         {!styleLibraryOnly && (
           <div className="setting-section">
-            <h3 className="section-title">选择模型策略</h3>
+            <h3 className="section-title">{t('settings.strategy')}</h3>
             {!dictLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !modelStrategies.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : (
               <div className="option-group">
                 {modelStrategies.map((strategy) => (
@@ -381,7 +386,9 @@ export function GlobalSetting({
                     className={`option-card${modelValue.modelStrategy === strategy.value ? ' active' : ''}`}
                     onClick={() => updateValue('modelStrategy', strategy.value)}
                   >
-                    <span className="option-label">{strategy.label}</span>
+                    <span className="option-label">{language === 'zh-CN' || !modelStrategyLabels[strategy.value]
+                      ? strategy.label
+                      : t(modelStrategyLabels[strategy.value])}</span>
                   </div>
                 ))}
               </div>
@@ -393,13 +400,13 @@ export function GlobalSetting({
         {!styleLibraryOnly && (
           <div className="setting-section">
             <h3 className="section-title">
-              选择创作模式
+              {t('settings.mode')}
               <InfoCircleOutlined className="info-icon" />
             </h3>
             {!dictLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !creationModes.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : (
               <div className="option-group">
                 {creationModes.map((mode) => (
@@ -408,7 +415,9 @@ export function GlobalSetting({
                     className={`option-card${modelValue.creationMode === mode.value ? ' active' : ''}`}
                     onClick={() => updateValue('creationMode', mode.value)}
                   >
-                    <span className="option-label">{mode.label}</span>
+                    <span className="option-label">{language === 'zh-CN' || !creationModeLabels[mode.value]
+                      ? mode.label
+                      : t(creationModeLabels[mode.value])}</span>
                   </div>
                 ))}
               </div>
@@ -426,18 +435,18 @@ export function GlobalSetting({
           {styleLocked && <p className="style-lock-hint">{styleLockHintText}</p>}
           {/* 我的风格库 */}
           <div className="my-styles">
-            <h4 className="subsection-title title-one">我的风格库</h4>
+            <h4 className="subsection-title title-one">{t('settings.myStyles')}</h4>
             <div className="styles-grid">
               {selectedStyleShortcut && (
                 <div
                   className="style-card active selected-style-shortcut"
                   role="button"
                   tabIndex={0}
-                  aria-label="定位当前选择的风格"
+                  aria-label={t('settings.locateStyle')}
                   onClick={() => void locateSelectedStyle()}
                   onKeyDown={(e) => onCardActivateKeyDown(e, () => void locateSelectedStyle())}
                 >
-                  <span className="current-style-badge">当前风格</span>
+                  <span className="current-style-badge">{t('settings.currentStyle')}</span>
                   <span
                     className="style-selected-mark style-selected-mark--visible"
                     aria-hidden="true"
@@ -468,7 +477,7 @@ export function GlobalSetting({
           {/* 精选风格库 */}
           <div className="featured-styles">
             <div className="subsection-header">
-              <h4 className="subsection-title">精选风格库</h4>
+              <h4 className="subsection-title">{t('settings.featuredStyles')}</h4>
               <button
                 type="button"
                 className="style-more-button"
@@ -476,16 +485,16 @@ export function GlobalSetting({
                 aria-haspopup="dialog"
                 onClick={toggleStylePanel}
               >
-                <span>更多</span>
+                <span>{t('settings.more')}</span>
                 <RightOutlined className="style-more-button__arrow" aria-hidden="true" />
               </button>
             </div>
             {commonStylesLoadError ? (
-              <p className="dict-placeholder">加载失败，请稍后重试</p>
+              <p className="dict-placeholder">{t('settings.styleLoadFailed')}</p>
             ) : !commonStylesLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !commonStyles.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : null}
             {commonStylesLoaded && !commonStylesLoadError && (
               <div className="styles-grid">

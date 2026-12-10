@@ -1,5 +1,7 @@
 'use client'
 
+import { WorkspaceLanguageMenu } from '@/i18n/LanguageSelect'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { StudioChromeSlot } from './StudioChromeSlot'
 import { StudioChromeIcon } from '../theme/StudioChromeIcon'
 
@@ -30,7 +32,7 @@ import {
 import { userProjectDelete, userProjectUpdate } from '@/utils/business/project'
 import { canvasProjectUpdate } from '@/utils/business/canvas'
 import type { CanvasProjectWorkspaceRuntime } from '@/hooks/studio/useCanvasProjectWorkspace'
-import { isProjectPublicLockError, projectPublicLockUserHint } from '@/utils/projectAudit'
+import { isProjectPublicLockError } from '@/utils/projectAudit'
 import { assetUrl } from '@/utils/assetUrl'
 import SiteLogo from '@/components/atoms/SiteLogo'
 import { PublicProjectReadonlyBadge } from '@/components/create/project-preview/PublicProjectReadonlyBadge'
@@ -38,7 +40,7 @@ import { buildPublicProjectPreviewFlowHref } from '@/utils/publicProjectPreviewN
 import '@/components/home/composer/home-composer-flow.css'
 import { CanvasProjectPanel } from '@/components/canvas/CanvasProjectPanel'
 import { deleteCanvasProjectAfterCancellingQueuedTasks } from '@/utils/canvas/canvasProjectDeletion'
-import { apiErrorMessage } from '@/utils/apiError'
+import { localizeRequestError } from '@/i18n/locale'
 import { StudioCanvasPublishShare } from './StudioCanvasPublishShare'
 import { StudioUserMenu } from './StudioUserMenu'
 
@@ -54,6 +56,7 @@ export function StudioTopbar({
   readOnly?: boolean
   canvasRuntime?: CanvasProjectWorkspaceRuntime | null
 }) {
+  const { language, t } = useUiLanguage()
   const router = useRouter()
   const flowRuntime = useStudioFlowRuntime()
   const title = useStudioUiStore((state) => state.title)
@@ -81,7 +84,7 @@ export function StudioTopbar({
   const canvasTitleSaveBaselineRef = useRef('')
   const titleFocusedRef = useRef(false)
   const trimmedTitle = titleValue?.trim()
-  const titleMeasureText = trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : '作品名称'
+  const titleMeasureText = trimmedTitle && trimmedTitle.length > 0 ? trimmedTitle : t('studio.workName')
 
   const syncTitleInputWidth = useCallback(() => {
     window.setTimeout(() => {
@@ -93,7 +96,7 @@ export function StudioTopbar({
 
   useEffect(() => {
     syncTitleInputWidth()
-  }, [syncTitleInputWidth, titleValue])
+  }, [syncTitleInputWidth, titleMeasureText])
 
   useEffect(() => {
     if (titleFocusedRef.current) return
@@ -126,62 +129,61 @@ export function StudioTopbar({
       await onSave()
       return true
     } catch (error: unknown) {
-      const state = useStudioUiStore.getState()
-      message.error(state.saveError || apiErrorMessage(error, '画布保存失败，请稍后重试'))
+      message.error(localizeRequestError(error, t, t('studio.saveCanvasFailed')))
       return false
     }
-  }, [onSave])
+  }, [onSave, t])
 
   const deleteWork = () => {
     if (studioMode === 'free' && canvasRuntime?.project) {
       if (canvasRuntime.role !== 'OWNER') {
-        message.warning('只有画布所有者可以删除项目')
+        message.warning(t('studio.deleteCanvasOwner'))
         return
       }
       Modal.confirm({
-        title: '删除自由画布',
-        content: `确认删除《${canvasRuntime.project.projectName}》吗？可取消的排队任务会先停止，删除后无法恢复。`,
-        okText: '删除',
-        cancelText: '取消',
+        title: t('studio.deleteCanvas'),
+        content: t('studio.deleteCanvasConfirm', { title: canvasRuntime.project.projectName }),
+        okText: t('common.delete'),
+        cancelText: t('common.cancel'),
         okType: 'danger',
         className: 'create-flow-modal',
         async onOk() {
           try {
             const current = canvasRuntime.project
-            if (!current) throw new Error('画布项目已切换，请重新删除')
+            if (!current) throw new Error(t('studio.canvasChanged'))
             const result = await deleteCanvasProjectAfterCancellingQueuedTasks(
               String(current.projectId),
               String(current.workspace.workspaceId)
             )
             message.success(result.cancelledTaskCount > 0
-              ? `已停止 ${result.cancelledTaskCount} 个排队任务并删除项目`
-              : '删除成功')
+              ? t('studio.deletedJobs', { count: result.cancelledTaskCount.toLocaleString(language) })
+              : t('common.deleted'))
             router.push('/works?tab=canvas&from=studio')
           } catch (error: unknown) {
-            message.error(apiErrorMessage(error, '删除自由画布失败'))
+            message.error(localizeRequestError(error, t, t('studio.deleteCanvasFailed')))
           }
         }
       })
       return
     }
     if (!projectId) {
-      message.warning('当前预览作品无法删除')
+      message.warning(t('studio.previewCannotDelete'))
       return
     }
     Modal.confirm({
-      title: '删除作品',
-      content: `确认删除《${title}》吗？`,
-      okText: '删除',
-      cancelText: '取消',
+      title: t('works.delete'),
+      content: t('common.confirmDeleteWork', { title }),
+      okText: t('common.delete'),
+      cancelText: t('common.cancel'),
       okType: 'danger',
       className: 'create-flow-modal',
       async onOk() {
         try {
           await userProjectDelete(projectId)
-          message.success('删除成功')
+          message.success(t('common.deleted'))
           router.push('/works?from=studio')
         } catch (error: unknown) {
-          message.error(apiErrorMessage(error, '删除作品失败'))
+          message.error(localizeRequestError(error, t, t('studio.deleteWorkFailed')))
         }
       }
     })
@@ -193,20 +195,20 @@ export function StudioTopbar({
     items: [
       {
         key: 'home',
-        label: '返回主页',
+        label: t('nav.backHome'),
         icon: <HomeOutlined />,
         onClick: () => router.push('/')
       },
       {
         key: 'works',
-        label: '我的作品',
+        label: t('nav.works'),
         icon: <UnorderedListOutlined />,
         onClick: () => router.push(studioMode === 'free' ? '/works?tab=canvas&from=studio' : '/works?from=studio')
       },
       { type: 'divider' },
       {
         key: 'delete',
-        label: '删除作品',
+        label: t('works.delete'),
         icon: <DeleteOutlined />,
         danger: true,
         disabled: studioMode === 'free'
@@ -235,9 +237,9 @@ export function StudioTopbar({
       }
       if (flowRuntime && !await flowRuntime.flushDirtyEditors()) {
         Modal.error({
-          title: '剧本尚未保存',
-          content: '剧本自动保存失败或存在内容冲突，请处理后再切换到步骤流程。',
-          okText: '知道了',
+          title: t('studio.scriptNotSaved'),
+          content: t('studio.resolveScriptConflict'),
+          okText: t('common.gotIt'),
           className: 'create-flow-modal'
         })
         return
@@ -245,9 +247,9 @@ export function StudioTopbar({
       if (!await saveFromUi()) return
       if (useStudioUiStore.getState().saveStatus === 'error') {
         Modal.error({
-          title: '画布布局保存失败',
-          content: useStudioUiStore.getState().saveError || '请重试后再切换到步骤流程。',
-          okText: '知道了',
+          title: t('studio.layoutSaveFailed'),
+          content: t('studio.retryBeforeSwitch'),
+          okText: t('common.gotIt'),
           className: 'create-flow-modal'
         })
         return
@@ -264,15 +266,15 @@ export function StudioTopbar({
     }
     if (!dirtyRevision) {
       void proceed().catch((error: unknown) => {
-        message.error(apiErrorMessage(error, '切换步骤流程失败，请稍后重试'))
+        message.error(localizeRequestError(error, t, t('studio.switchFailed')))
       })
       return
     }
     Modal.confirm({
-      title: '保存画布布局并返回步骤流程？',
-      content: '流程业务数据已经实时保存到服务端；这里只保存节点位置、连线和画布专属内容。',
-      okText: '保存并返回',
-      cancelText: '留在画布',
+      title: t('studio.saveLayoutConfirm'),
+      content: t('studio.saveLayoutDescription'),
+      okText: t('studio.saveAndReturn'),
+      cancelText: t('studio.stay'),
       className: 'create-flow-modal',
       onOk: proceed
     })
@@ -293,7 +295,7 @@ export function StudioTopbar({
   const handleTitleBlur = async () => {
     if (titleReadOnly) return
     if (studioMode === 'free') {
-      const trimmed = (useStudioUiStore.getState().title || '').trim() || '未命名画布'
+      const trimmed = (useStudioUiStore.getState().title || '').trim() || t('canvas.untitled')
       setTitle(trimmed, !canvasRuntime?.project)
       if (!canvasRuntime?.project || canvasRuntime.role !== 'OWNER') {
         void saveFromUi()
@@ -305,7 +307,7 @@ export function StudioTopbar({
         canvasTitleSaveBaselineRef.current = updated.projectName
         await canvasRuntime.refreshProject()
       } catch (error: unknown) {
-        message.error(apiErrorMessage(error, '保存画布名称失败'))
+        message.error(localizeRequestError(error, t, t('studio.saveNameFailed')))
         setTitle(canvasTitleSaveBaselineRef.current || canvasRuntime.project.projectName, false)
       }
       return
@@ -335,13 +337,12 @@ export function StudioTopbar({
       })
     } catch (error: unknown) {
       if (isProjectPublicLockError(error)) {
-        message.error(projectPublicLockUserHint())
+        message.error(t('studio.publicProjectLocked'))
         useCreationStore.getState().setWorkTitle(workTitleSaveBaselineRef.current)
         setTitle(workTitleSaveBaselineRef.current)
         return
       }
-      const err = error as { msg?: string; message?: string }
-      message.error(err?.msg || err?.message || '保存标题失败')
+      message.error(localizeRequestError(error, t, t('studio.saveTitleFailed')))
       useCreationStore.getState().setWorkTitle(workTitleSaveBaselineRef.current)
       setTitle(workTitleSaveBaselineRef.current)
     } finally {
@@ -354,7 +355,7 @@ export function StudioTopbar({
       <div className="studio-topbar__left">
         <div className="studio-topbar__project">
           <Dropdown menu={projectMenu} trigger={['click']} placement="bottomLeft" classNames={dropdownClassNames}>
-            <button type="button" className="studio-topbar__aid-trigger" aria-label="作品菜单">
+            <button type="button" className="studio-topbar__aid-trigger" aria-label={t('studio.projectMenu')}>
               <SiteLogo className="studio-topbar__aid-logo" size={36} />
               {studioMode === 'free' ? <DownOutlined className="studio-topbar__project-chevron" aria-hidden /> : null}
             </button>
@@ -367,11 +368,11 @@ export function StudioTopbar({
             <Input
               className="studio-title-input"
               value={titleValue}
-              aria-label="Studio 作品名称"
+              aria-label={t('studio.workTitleAria')}
               readOnly={titleReadOnly}
               maxLength={100}
-              title={titleReadOnly ? '当前账号不能修改画布名称' : '点击修改作品名称'}
-              placeholder="作品名称"
+              title={titleReadOnly ? t('studio.titleReadOnly') : t('studio.editWorkName')}
+              placeholder={t('studio.workName')}
               onFocus={() => { titleFocusedRef.current = true }}
               onChange={(event) => handleTitleChange(event.target.value)}
               onBlur={() => {
@@ -384,7 +385,7 @@ export function StudioTopbar({
       </div>
       {studioMode === 'flow' ? (
         <div className="studio-topbar__center">
-          <span className="studio-topbar__mode-tag">流程创作</span>
+          <span className="studio-topbar__mode-tag">{t('studio.flow')}</span>
         </div>
       ) : null}
       {studioMode === 'free' ? <StudioChromeSlot /> : null}
@@ -401,13 +402,13 @@ export function StudioTopbar({
         ) : null}
         {studioMode === 'flow' ? (
           <>
-            <span className="studio-topbar__stats">{visibleFlowNodes.length} 节点 · {running} 进行中</span>
-            {failed ? <span className="studio-diagnostic-banner"><WarningOutlined /> {failed} 个节点待处理</span> : null}
+            <span className="studio-topbar__stats">{t('studio.nodeStats', { count: visibleFlowNodes.length.toLocaleString(language), running: running.toLocaleString(language) })}</span>
+            {failed ? <span className="studio-diagnostic-banner"><WarningOutlined /> {t('studio.nodesNeedAttention', { count: failed.toLocaleString(language) })}</span> : null}
             <Button
               icon={<StudioChromeIcon name="save" fallback={<SaveOutlined />} />}
               disabled={readOnly || Boolean(canvasRuntime?.project && !canvasRuntime.canMutate)}
               onClick={() => void saveFromUi()}
-            >保存</Button>
+            >{t('common.save')}</Button>
           </>
         ) : (
           <StudioCanvasPublishShare canvasRuntime={canvasRuntime} />
@@ -417,18 +418,18 @@ export function StudioTopbar({
             <StudioFlowDeliveryMenu compact disabled={readOnly || !deliveryReady} />
           </span>
         ) : null}
-        {studioMode === 'flow' ? <Button onClick={switchToSteps}>切换到步骤流程</Button> : null}
+        {studioMode === 'flow' ? <Button onClick={switchToSteps}>{t('studio.switchToSteps')}</Button> : null}
         {studioMode === 'flow' ? (
           <button
             type="button"
             className="studio-topbar__ai-create home-composer-flow is-flowing"
             data-studio-guide="conversation"
-            aria-label="打开 AI 创作"
+            aria-label={t('studio.aiOpen')}
             disabled={readOnly}
             onClick={() => setRightCollapsed(false)}
           >
             <StudioChromeIcon name="sparkle" fallback={<img src={agentIconUrl} alt="" className="studio-topbar__ai-create-icon" />} />
-            AI创作
+            {t('studio.ai')}
           </button>
         ) : null}
         {studioMode === 'free' ? (
@@ -437,7 +438,7 @@ export function StudioTopbar({
             triggerRef={avatarTriggerRef}
             onOpenCollaboration={() => setCollaborationOpen(true)}
           />
-        ) : null}
+        ) : <WorkspaceLanguageMenu />}
       </div>
     </header>
   )

@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { LoadingOutlined, PaperClipOutlined } from '@ant-design/icons'
 import { message } from 'antd'
@@ -135,9 +136,10 @@ export function StudioComposerAttachmentButton({ progress, disabledReason, onCli
   disabledReason?: string
   onClick: () => void
 }) {
+  const { t } = useUiLanguage()
   return (
-    <StudioCanvasTooltip title={disabledReason || (progress == null ? '上传素材' : `上传中 ${Math.round(progress)}%`)}>
-      <button type="button" className="studio-composer__upload" disabled={progress !== null || Boolean(disabledReason)} onClick={onClick} aria-label="上传素材">
+    <StudioCanvasTooltip title={disabledReason || (progress == null ? t('media.upload') : t('media.uploadProgress', { percent: Math.round(progress) }))}>
+      <button type="button" className="studio-composer__upload" disabled={progress !== null || Boolean(disabledReason)} onClick={onClick} aria-label={t('media.upload')}>
         {progress == null ? <PaperClipOutlined /> : <LoadingOutlined spin />}
       </button>
     </StudioCanvasTooltip>

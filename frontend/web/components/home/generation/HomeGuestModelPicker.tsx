@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useState } from 'react'
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { STUDIO_CANVAS_DROPDOWN_POPOVER_CLASS } from '@/components/studio/canvas/StudioCanvasDropdownMenu'
@@ -13,9 +14,10 @@ import { resolveUserModelProviderLogo } from '@/utils/userModelOption'
 import type { HomeMediaKind } from './homeMediaGeneration'
 
 export function HomeGuestModelPicker({ kind }: { kind: HomeMediaKind }) {
+  const { t } = useUiLanguage()
   const showProviderName = useModelPickerShowProviderName()
   const [open, setOpen] = useState(false)
-  const [result, setResult] = useState<{ models: HomeMediaModelPreview[] } | { error: string }>()
+  const [result, setResult] = useState<{ models: HomeMediaModelPreview[] } | { error: true }>()
 
   useEffect(() => {
     if (!open || result) return
@@ -23,13 +25,13 @@ export function HomeGuestModelPicker({ kind }: { kind: HomeMediaKind }) {
     void publicHomeMediaModelList(kind).then(models => {
       if (active) setResult({ models })
     }).catch(() => {
-      if (active) setResult({ error: '模型列表加载失败' })
+      if (active) setResult({ error: true })
     })
     return () => { active = false }
   }, [kind, open, result])
 
   const models = result && 'models' in result ? result.models : []
-  const error = result && 'error' in result ? result.error : ''
+  const error = result && 'error' in result ? t('media.modelsFailed') : ''
   const loading = !result
 
   return (
@@ -48,7 +50,7 @@ export function HomeGuestModelPicker({ kind }: { kind: HomeMediaKind }) {
           <StudioModelMenuState loading={loading} error={error} hasModels={models.length > 0}
             hasMatches={models.length > 0} retry={() => setResult(undefined)} />
           {models.length > 0 && (
-            <ul className="studio-canvas-dropdown-menu studio-canvas-popover-scroll home-guest-model-list" aria-label="可用生成模型" tabIndex={0}>
+            <ul className="studio-canvas-dropdown-menu studio-canvas-popover-scroll home-guest-model-list" aria-label={t('media.availableModels')} tabIndex={0}>
               {models.map((model, index) => (
                 <li key={`${model.modelName}:${model.providerName ?? ''}:${index}`} className="studio-canvas-dropdown-menu__item">
                   <i aria-hidden><StudioModelProviderIcon logo={resolveUserModelProviderLogo(model)} name={model.modelName} /></i>
@@ -65,7 +67,7 @@ export function HomeGuestModelPicker({ kind }: { kind: HomeMediaKind }) {
     >
       <span className="studio-canvas-dropdown-popover__trigger">
         <StudioComposerChip className="studio-composer-chip--model" icon={<StudioModelProviderIcon />}
-          label="选择模型" aria-label="选择生成模型" aria-expanded={open} />
+          label={t('media.pickModel')} aria-label={t('media.pickGenerationModel')} aria-expanded={open} />
       </span>
     </StudioCanvasPopover>
   )

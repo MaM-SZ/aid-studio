@@ -1,5 +1,7 @@
 'use client'
 
+import { localizeRequestError } from '@/i18n/locale'
+import { useUiLanguage, translateCurrentUi } from '@/i18n/UiLanguageProvider'
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button, message } from 'antd'
 import {
@@ -96,6 +98,7 @@ export function StudioRightPanel({ readOnly = false, canvasProjectId }: { readOn
 }
 
 function StudioFlowAgentConsolePanel({ onClose }: { onClose: () => void }) {
+  const { t } = useUiLanguage()
   const runtime = useStudioFlowRuntime()
   const nodes = useStudioUiStore((state) => state.nodes)
   const selectedNodeIds = useStudioUiStore((state) => state.selectedNodeIds)
@@ -165,9 +168,10 @@ function StudioFlowAgentConsolePanel({ onClose }: { onClose: () => void }) {
       const saved = await config.handleGlobalSettingConfirm({ navigateAfterSave: false })
       if (!saved) return
       await runtime?.refresh()
-      message.success('项目配置已保存')
+      message.success(translateCurrentUi('flow.configSaved'))
     } catch (error) {
-      message.error(error instanceof Error ? error.message : '保存项目参数失败，请重试')
+      console.error('Project settings could not be saved', error)
+      message.error(localizeRequestError(error, translateCurrentUi, translateCurrentUi('flow.configSaveFailed')))
     } finally {
       setSaving(false)
     }
@@ -183,7 +187,7 @@ function StudioFlowAgentConsolePanel({ onClose }: { onClose: () => void }) {
             className="studio-flow-series-split-link"
             onClick={() => setSeriesSplitOpen(true)}
           >
-            剧集 · 上传剧本并拆集
+            {t('flow.splitSeries')}
           </button>
         ) : null}
         <StudioFlowStoryScriptAgentShell
@@ -204,7 +208,7 @@ function StudioFlowAgentConsolePanel({ onClose }: { onClose: () => void }) {
   return (
     <>
       <AgentConversationPanel
-        title="流程创作助手"
+        title={t('flow.setupAssistant')}
         onClose={onClose}
         updateToken={scopeKey}
         scopeKey={scopeKey}
@@ -212,23 +216,23 @@ function StudioFlowAgentConsolePanel({ onClose }: { onClose: () => void }) {
         composer={contextChips}
       >
         <article className="studio-flow-setup-message">
-          <header><SettingOutlined /><strong>完善项目配置</strong></header>
-          <p>当前项目尚未完成风格与模型配置。请补全后保存，即可开始与剧本 Agent 对话。</p>
+          <header><SettingOutlined /><strong>{t('flow.completeSetup')}</strong></header>
+          <p>{t('flow.completeSetupHint')}</p>
           <button type="button" className={`studio-flow-setup-style${styleReady ? ' is-selected' : ''}`} onClick={() => runtime?.openEditor('global-setting')}>
             {draft.selectedStyle?.thumbnail
               ? <i className="studio-flow-setup-style__preview" style={{ backgroundImage: `url("${draft.selectedStyle.thumbnail.replace(/"/g, '%22')}")` }} />
               : <i><SkinOutlined /></i>}
-            <span><small>创作风格</small><strong>{draft.selectedStyle?.name || '选择风格'}</strong></span>
+            <span><small>{t('flow.creativeStyle')}</small><strong>{draft.selectedStyle?.name || t('settings.chooseStyle')}</strong></span>
           </button>
           <FlowChoiceGroup
-            title="创作模型"
+            title={t('flow.creationMode')}
             disabled={!styleReady}
             value={draft.creationMode}
             options={[
-              ['i2v', '图生视频'],
-              ['multi', '多参', isCreationModeDisabledForScriptType('multi', draft.scriptType)],
-              ['pro', '专业版', isCreationModeDisabledForScriptType('pro', draft.scriptType)],
-              ['auto_grid', '自动宫格', isCreationModeDisabledForScriptType('auto_grid', draft.scriptType)]
+              ['i2v', t('flow.i2v')],
+              ['multi', t('flow.multi'), isCreationModeDisabledForScriptType('multi', draft.scriptType)],
+              ['pro', t('flow.pro'), isCreationModeDisabledForScriptType('pro', draft.scriptType)],
+              ['auto_grid', t('flow.autoGrid'), isCreationModeDisabledForScriptType('auto_grid', draft.scriptType)]
             ]}
             onChange={(value) => {
               const creationMode = value as typeof draft.creationMode
@@ -239,31 +243,31 @@ function StudioFlowAgentConsolePanel({ onClose }: { onClose: () => void }) {
             }}
           />
           <FlowChoiceGroup
-            title="视频比例"
+            title={t('flow.aspectRatio')}
             disabled={!draft.creationMode}
             value={draft.aspectRatio}
             options={[['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1'], ['4:3', '4:3'], ['3:4', '3:4'], ['21:9', '21:9']]}
             onChange={(value) => updateProjectChoice('aspectRatio', value as typeof draft.aspectRatio)}
           />
           <FlowChoiceGroup
-            title="剧本类型"
+            title={t('flow.scriptType')}
             disabled={!draft.aspectRatio}
             value={draft.scriptType}
             options={[
-              ['plot', '剧情演绎'],
-              ['monologue', '真人解说', isCreationModeDisabledForScriptType(draft.creationMode, 'monologue')]
+              ['plot', t('flow.plot')],
+              ['monologue', t('flow.monologue'), isCreationModeDisabledForScriptType(draft.creationMode, 'monologue')]
             ]}
             onChange={(value) => updateProjectChoice('scriptType', value as typeof draft.scriptType)}
           />
           <FlowChoiceGroup
-            title="模型策略"
+            title={t('flow.modelStrategy')}
             disabled={!draft.scriptType}
             value={draft.modelStrategy}
-            options={[['economy', '经济模式'], ['performance', '性能模式']]}
+            options={[['economy', t('flow.economy')], ['performance', t('flow.performance')]]}
             onChange={(value) => updateProjectChoice('modelStrategy', value as typeof draft.modelStrategy)}
           />
           <Button block type="primary" disabled={!allComplete} loading={saving} onClick={() => void confirmSetup()}>
-            保存并进入创作
+            {t('flow.saveAndCreate')}
           </Button>
         </article>
       </AgentConversationPanel>

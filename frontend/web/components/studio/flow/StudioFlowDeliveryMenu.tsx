@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { Button, Dropdown, Tooltip } from 'antd'
 import { ExportOutlined } from '@ant-design/icons'
 import { useStudioFlowPublishExportContext } from './StudioFlowPublishExportProvider'
@@ -11,6 +12,7 @@ export function StudioFlowDeliveryMenu({
   compact?: boolean
   disabled?: boolean
 }) {
+  const { t } = useUiLanguage()
   const publishExport = useStudioFlowPublishExportContext()
   if (!publishExport) return null
 
@@ -27,8 +29,8 @@ export function StudioFlowDeliveryMenu({
   } = publishExport
 
   const menu = (
-    <div className="studio-flow-delivery-menu" role="menu" aria-label="导出与发布">
-      <div className="studio-flow-delivery-menu__title">导出与发布</div>
+    <div className="studio-flow-delivery-menu" role="menu" aria-label={t('export.title')}>
+      <div className="studio-flow-delivery-menu__title">{t('export.title')}</div>
       <button
         type="button"
         className="studio-flow-delivery-menu__btn"
@@ -36,7 +38,7 @@ export function StudioFlowDeliveryMenu({
         disabled={previewExportBusy}
         onClick={() => void onExportFullVideo()}
       >
-        导出完整视频
+        {t('export.full')}
       </button>
       <button
         type="button"
@@ -45,7 +47,7 @@ export function StudioFlowDeliveryMenu({
         disabled={previewExportBusy}
         onClick={() => void onExportSegments()}
       >
-        导出分段素材
+        {t('export.segments')}
       </button>
       {publishToCasePlazaDisabled ? (
         <Tooltip
@@ -56,7 +58,7 @@ export function StudioFlowDeliveryMenu({
         >
           <span className="studio-flow-delivery-menu__btn-wrap">
             <button type="button" className="studio-flow-delivery-menu__btn studio-flow-delivery-menu__btn--secondary" role="menuitem" disabled>
-              发布至案例广场
+              {t('works.publish')}
             </button>
           </span>
         </Tooltip>
@@ -68,7 +70,7 @@ export function StudioFlowDeliveryMenu({
           disabled={previewExportBusy}
           onClick={onPublishToCasePlaza}
         >
-          发布至案例广场
+          {t('works.publish')}
         </button>
       )}
     </div>
@@ -92,7 +94,7 @@ export function StudioFlowDeliveryMenu({
         disabled={disabled || previewExportBusy}
         loading={previewExportBusy}
       >
-        {compact ? '交付' : '导出/发布'}
+        {compact ? t('export.delivery') : t('export.action')}
       </Button>
     </Dropdown>
   )

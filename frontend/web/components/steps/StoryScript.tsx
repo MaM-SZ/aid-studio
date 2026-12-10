@@ -1,5 +1,7 @@
 'use client'
 
+import { localizeRequestError } from '@/i18n/locale'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -104,6 +106,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
   },
   forwardedRef
 ) {
+  const { language, t } = useUiLanguage()
   const currentProjectType = useCreationStore((s) => s.currentProjectType)
   const createFlowShell = useContext(createFlowShellContext)
   const editorRef = useRef<RichTextEditorHandle | null>(null)
@@ -212,51 +215,51 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
 
   const handleCopy = async () => {
     if (isHtmlContentEmpty(localContent)) {
-      message.warning('没有内容可复制')
+      message.warning(t('script.noCopy'))
       return
     }
     try {
       await navigator.clipboard.writeText(htmlToPlainText(localContent))
-      message.success('已复制到剪贴板')
+      message.success(t('script.copied'))
     } catch {
-      message.error('复制失败')
+      message.error(t('script.copyFailed'))
     }
   }
 
   const handleClear = () => {
     if (isHtmlContentEmpty(localContent)) return
     Modal.confirm({
-      title: '确认清空',
-      content: '确定要清空所有内容吗？此操作不可撤销。',
+      title: t('script.confirmClear'),
+      content: t('script.confirmClearDetail'),
       onOk: () => {
         setLocalContent('')
         onChange('')
         queueEdit('')
         setHistory({ stack: [''], index: 0 })
-        message.success('已清空')
+        message.success(t('script.cleared'))
       }
     })
   }
 
   function beforeScriptImport(): Promise<boolean> {
     if (scriptMaxLength === undefined) {
-      message.warning('剧本字数配置暂未获取，请刷新后再导入')
+      message.warning(t('script.limitUnavailable'))
       return Promise.resolve(false)
     }
     if (isHtmlContentEmpty(localContent)) return Promise.resolve(true)
-    return confirmAction('覆盖确认', '确定要覆盖当前剧本内容吗？', '确定')
+    return confirmAction(t('script.confirmOverwrite'), t('script.confirmOverwriteDetail'), t('common.confirm'))
   }
 
   const handleImport = (content: string) => {
     const pureLen = htmlPureTextCharCount(content)
     if (scriptMaxLength !== undefined && pureLen > scriptMaxLength) {
       message.warning(
-        `导入内容已超过字数上限（${scriptMaxLength.toLocaleString('zh-CN')}字），请删减后再导入`
+        t('script.importLimit', { limit: scriptMaxLength.toLocaleString(language) })
       )
       return
     }
     handleContentChange(content)
-    message.success('导入成功')
+    message.success(t('script.imported'))
     setShowImportModal(false)
   }
 
@@ -267,7 +270,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
   async function loadHistory(pageNum: number, append: boolean) {
     const ctx = await resolveSaveContext()
     if (!ctx) {
-      message.warning('缺少项目信息')
+      message.warning(t('script.missingProject'))
       return
     }
     if (append) setHistoryLoadingMore(true)
@@ -287,7 +290,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
       setHistoryTotal(result.total)
     } catch (error: unknown) {
       const err = error as { msg?: string; message?: string }
-      message.error(err?.msg || err?.message || '加载历史版本失败')
+      message.error(localizeRequestError(err, t, t('script.historyFailed')))
     } finally {
       setHistoryLoading(false)
       setHistoryLoadingMore(false)
@@ -297,7 +300,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
   const openHistoryPanel = async () => {
     setShowHistoryPanel(true)
     const result = await flushLatestEditorContent()
-    if (result === 'conflict') message.warning('请先处理剧本内容冲突')
+    if (result === 'conflict') message.warning(t('script.resolveConflict'))
     await loadHistory(1, false)
   }
 
@@ -305,17 +308,17 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
     if (version.status !== 2) return
     const flushResult = await flushLatestEditorContent()
     if (flushResult === 'conflict') {
-      message.warning('请先处理剧本内容冲突')
+      message.warning(t('script.resolveConflict'))
       return
     }
     if (flushResult === 'error') {
-      message.error('当前修改尚未同步，暂不能恢复版本')
+      message.error(t('script.pendingChanges'))
       return
     }
     const confirmed = await confirmAction(
-      '恢复历史版本',
-      '恢复后会生成一个新的当前版本，原历史版本仍会保留。',
-      '确认恢复'
+      t('script.restoreHistory'),
+      t('script.restoreDetail'),
+      t('script.confirmRestore')
     )
     if (!confirmed) return
 
@@ -324,7 +327,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
     try {
       const originalText = String(version.originalText ?? '')
       if (htmlPlainTextLength(originalText) === 0) {
-        message.warning('空剧本不能保存为新版本')
+        message.warning(t('script.emptyVersion'))
         return
       }
       const row = await saveStoryScriptAsNewVersion(ctx, originalText, (server) => {
@@ -336,30 +339,30 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
       applyEditorContent(
         resolveStoryScriptEditorHtmlAfterApiLoad(String(row.originalText ?? originalText), '')
       )
-      message.success('历史版本已恢复为新版本')
+      message.success(t('script.restored'))
       await loadHistory(1, false)
     } catch (error: unknown) {
       const err = error as { msg?: string; message?: string }
-      message.error(err?.msg || err?.message || '恢复历史版本失败')
+      message.error(localizeRequestError(err, t, t('script.restoreFailed')))
     }
   }
 
   const deleteVersion = async (version: ScriptDetailRow) => {
     if (version.status !== 2) return
     const confirmed = await confirmAction(
-      '删除历史版本',
-      `确定删除版本 ${Number(version.comicVersion) || '-'} 吗？`,
-      '删除'
+      t('script.deleteRevision'),
+      t('script.deleteVersionConfirm', { version: Number(version.comicVersion) || '-' }),
+      t('common.delete')
     )
     if (!confirmed) return
     try {
       await userScriptDelete(Number(version.id))
       if (expandedHistoryId === version.id) setExpandedHistoryId(null)
-      message.success('历史版本已删除')
+      message.success(t('script.deletedVersion'))
       await loadHistory(1, false)
     } catch (error: unknown) {
       const err = error as { msg?: string; message?: string }
-      message.error(err?.msg || err?.message || '删除历史版本失败')
+      message.error(localizeRequestError(err, t, t('script.deleteVersionFailed')))
     }
   }
 
@@ -377,12 +380,12 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
   }
 
   const historyTitle = (version: ScriptDetailRow) => {
-    if (version.status === 1) return `当前工作副本 · 版本 ${Number(version.comicVersion) || 1}`
-    if (version.status === 0) return `草稿 · 版本 ${Number(version.comicVersion) || '-'}`
-    return `历史版本 ${Number(version.comicVersion) || '-'}`
+    if (version.status === 1) return t('script.currentVersion', { version: Number(version.comicVersion) || 1 })
+    if (version.status === 0) return t('script.draftVersion', { version: Number(version.comicVersion) || '-' })
+    return t('script.olderVersion', { version: Number(version.comicVersion) || '-' })
   }
 
-  const autosaveHintText = formatStoryScriptAutosaveHint(saveState.status, saveState.lastSavedAt)
+  const autosaveHintText = formatStoryScriptAutosaveHint(saveState.status, saveState.lastSavedAt, language, t)
   const autosaveHintClassName =
     saveState.status === 'error'
       ? ' is-error'
@@ -396,21 +399,21 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
     <div className="story-script create-step-story-script">
       <div className="toolbar">
         <div className={`toolbar-left${hasEditorText ? ' toolbar-left--has-text' : ''}`}>
-          <button className="toolbar-btn" onClick={handleUndo} disabled={!canUndo} title="撤销">
+          <button className="toolbar-btn" onClick={handleUndo} disabled={!canUndo} title={t('canvas.undo')}>
             <UndoOutlined />
-            <span>撤销</span>
+            <span>{t('canvas.undo')}</span>
           </button>
-          <button className="toolbar-btn" onClick={handleRedo} disabled={!canRedo} title="重做">
+          <button className="toolbar-btn" onClick={handleRedo} disabled={!canRedo} title={t('canvas.redo')}>
             <RedoOutlined />
-            <span>重做</span>
+            <span>{t('canvas.redo')}</span>
           </button>
-          <button className="toolbar-btn" onClick={handleCopy} title="复制">
+          <button className="toolbar-btn" onClick={handleCopy} title={t('script.copy')}>
             <CopyOutlined />
-            <span>复制</span>
+            <span>{t('script.copy')}</span>
           </button>
-          <button className="toolbar-btn" onClick={handleClear} title="清空">
+          <button className="toolbar-btn" onClick={handleClear} title={t('script.clear')}>
             <DeleteOutlined />
-            <span>清空</span>
+            <span>{t('script.clear')}</span>
           </button>
         </div>
         <div className="toolbar-right">
@@ -420,14 +423,14 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
                 id={agentTriggerId}
                 onClick={onAgentToggle}
                 className="agent-btn"
-                aria-label="打开 AI写剧本"
+                aria-label={t('script.aiOpen')}
                 aria-expanded={agentOpen}
                 aria-controls={agentPanelId}
                 aria-hidden={agentOpen}
                 tabIndex={agentOpen ? -1 : 0}
                 icon={<img src={agentIconUrl} alt="" className="agent-btn__icon" />}
               >
-                AI写剧本
+                {t('script.ai')}
               </Button>
             </div>
           ) : null}
@@ -436,10 +439,10 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
             className="import-btn"
             icon={<UploadOutlined />}
           >
-            导入剧本(单集)
+            {t('script.importEpisode')}
           </Button>
           <Button onClick={openHistoryPanel} className="history-btn" icon={<HistoryOutlined />}>
-            历史版本
+            {t('script.versions')}
           </Button>
         </div>
       </div>
@@ -454,7 +457,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
               <button
                 type="button"
                 className="story-script-selection-action"
-                aria-label="针对选段批注"
+                aria-label={t('script.annotate')}
                 title={formatEditorSelectionLocation(textSelection.selection)}
                 style={{
                   left: Math.min(
@@ -473,7 +476,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
                 }}
               >
                 <CommentOutlined />
-                针对选段批注
+                {t('script.annotate')}
               </button>,
               document.body
             )
@@ -483,9 +486,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
           value={localContent}
           onChange={handleContentChange}
           className="script-editor"
-          placeholder={`请输入本集剧本内容，或点击右上角「导入剧本(单集)」
-
-整部剧本请在「剧集管理」中导入并自动分集。`}
+          placeholder={t('script.placeholder')}
           minHeight="0px"
           maxLength={scriptMaxLength}
           countPureTextOnly
@@ -519,7 +520,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
         title={
           <div className="drawer-title">
             <HistoryOutlined />
-            <span>历史版本</span>
+            <span>{t('script.versions')}</span>
           </div>
         }
       >
@@ -528,7 +529,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
         ) : historyVersions.length === 0 ? (
           <div className="empty-history">
             <FileTextOutlined className="empty-icon" />
-            <p>暂无历史记录</p>
+            <p>{t('script.emptyHistory')}</p>
           </div>
         ) : (
           <div className="history-list">
@@ -547,8 +548,8 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
                       {formatTime(version.updateTime || version.createTime)}
                     </span>
                   </div>
-                  <div className="history-preview">{content || '空内容'}</div>
-                  {expanded && <pre className="history-full-content">{content || '空内容'}</pre>}
+                  <div className="history-preview">{content || t('script.emptyContent')}</div>
+                  {expanded && <pre className="history-full-content">{content || t('script.emptyContent')}</pre>}
                   <div className="history-actions">
                     {version.status === 2 ? (
                       <>
@@ -561,7 +562,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
                             void restoreVersion(version)
                           }}
                         >
-                          恢复此版本
+                          {t('script.restore')}
                         </Button>
                         <Button
                           size="small"
@@ -572,11 +573,11 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
                             void deleteVersion(version)
                           }}
                         >
-                          删除
+                          {t('common.delete')}
                         </Button>
                       </>
                     ) : (
-                      <span className="history-readonly">只读</span>
+                      <span className="history-readonly">{t('script.readonly')}</span>
                     )}
                   </div>
                 </div>
@@ -588,7 +589,7 @@ export const StoryScript = forwardRef<StoryScriptHandle, Props>(function StorySc
                 loading={historyLoadingMore}
                 onClick={() => void loadHistory(historyPage + 1, true)}
               >
-                加载更多
+                {t('script.loadMore')}
               </Button>
             )}
           </div>

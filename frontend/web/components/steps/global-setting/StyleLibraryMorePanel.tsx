@@ -1,9 +1,25 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
+import type { MessageKey } from '@/i18n/messages'
 import { useId, type ReactNode, type RefObject } from 'react'
 import { InfiniteScrollLoadFooter } from '~/components/common/InfiniteScrollLoadFooter'
 import type { UserAssetStyleCategoryItem } from '~/types/business-api'
 import GlobalSettingStyleDialog from './GlobalSettingStyleDialog'
+
+
+const STYLE_CATEGORY_LABELS = new Map<string, MessageKey>([
+  ['comic_drama', 'styleCategory.comic_drama'],
+  ['live_action', 'styleCategory.live_action'],
+  ['three_d', 'styleCategory.three_d'],
+  ['chinese', 'styleCategory.chinese'],
+  ['two_d', 'styleCategory.two_d'],
+  ['chibi', 'styleCategory.chibi'],
+  ['game', 'styleCategory.game'],
+  ['japanese', 'styleCategory.japanese'],
+  ['western', 'styleCategory.western'],
+  ['korean', 'styleCategory.korean'],
+])
 
 export interface StyleLibraryMorePanelProps {
   open: boolean
@@ -46,6 +62,7 @@ export function StyleLibraryMorePanel({
   appending = false,
   children
 }: StyleLibraryMorePanelProps) {
+  const { t } = useUiLanguage()
   const panelId = useId()
   const activeCategory = categories.find(category => category.code === activeCategoryCode)
   return (
@@ -55,7 +72,7 @@ export function StyleLibraryMorePanel({
           <div
             className="style-category-filter"
             role="tablist"
-            aria-label="精选风格分类"
+            aria-label={t('settings.featuredCategories')}
             aria-orientation="horizontal"
             onKeyDown={(event) => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -71,25 +88,28 @@ export function StyleLibraryMorePanel({
             }}
           >
             {categoriesLoading ? (
-              <span className="style-category-filter__hint">分类加载中…</span>
+              <span className="style-category-filter__hint">{t('settings.categoriesLoading')}</span>
             ) : categoriesError ? (
-              <span className="style-category-filter__hint">分类加载失败，请重新打开</span>
+              <span className="style-category-filter__hint">{t('settings.categoriesFailed')}</span>
             ) : (
-              categories.map((category) => (
-                <button
-                  key={category.code}
-                  type="button"
-                  role="tab"
-                  id={`${panelId}-${category.code}`} data-category-code={category.code} aria-controls={panelId}
-                  tabIndex={(activeCategory?.code ?? categories[0]?.code) === category.code ? 0 : -1}
-                  className={`style-category-filter__item${activeCategoryCode === category.code ? ' is-active' : ''}`}
-                  aria-selected={activeCategoryCode === category.code}
-                  disabled={categoryDisabled}
-                  onClick={() => onSelectCategory(category.code)}
-                >
-                  {category.label}
-                </button>
-              ))
+              categories.map((category) => {
+                const label = STYLE_CATEGORY_LABELS.get(category.code)
+                return (
+                  <button
+                    key={category.code}
+                    type="button"
+                    role="tab"
+                    id={`${panelId}-${category.code}`} data-category-code={category.code} aria-controls={panelId}
+                    tabIndex={(activeCategory?.code ?? categories[0]?.code) === category.code ? 0 : -1}
+                    className={`style-category-filter__item${activeCategoryCode === category.code ? ' is-active' : ''}`}
+                    aria-selected={activeCategoryCode === category.code}
+                    disabled={categoryDisabled}
+                    onClick={() => onSelectCategory(category.code)}
+                  >
+                    {label ? t(label) : category.label}
+                  </button>
+                )
+              })
             )}
           </div>
         </div>
@@ -102,11 +122,11 @@ export function StyleLibraryMorePanel({
           onScroll={onScroll}
         >
           {loadError ? (
-            <p className="dict-placeholder">加载失败，请稍后重试</p>
+            <p className="dict-placeholder">{t('settings.styleLoadFailed')}</p>
           ) : !loaded ? (
-            <p className="dict-placeholder">加载中…</p>
+            <p className="dict-placeholder">{t('common.loading')}</p>
           ) : !hasItems ? (
-            <p className="dict-placeholder">暂无数据</p>
+            <p className="dict-placeholder">{t('common.empty')}</p>
           ) : null}
           {loaded && !loadError ? (
             <div className={`styles-grid${appending ? ' styles-grid--appending' : ''}`}>{children}</div>

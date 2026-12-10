@@ -1,12 +1,13 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { GlobalOutlined, LinkOutlined, ShareAltOutlined } from '@ant-design/icons'
 import { message } from 'antd'
 import { lazy, Suspense, useState } from 'react'
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTooltip'
 import type { CanvasProjectWorkspaceRuntime } from '@/hooks/studio/useCanvasProjectWorkspace'
-import { apiErrorMessage } from '@/utils/apiError'
+import { localizeRequestError } from '@/i18n/locale'
 import { withAppBasePath } from '@/utils/appBasePath'
 import { canvasShareCreate, canvasShareList } from '@/utils/business/canvas'
 import { canvasAccessUncertaintyStore, createCanvasAccessLinkSafely } from '@/utils/canvas/canvasAccessCreation'
@@ -23,6 +24,7 @@ export function StudioCanvasPublishShare({
 }: {
   canvasRuntime?: CanvasProjectWorkspaceRuntime | null
 }) {
+  const { t } = useUiLanguage()
   const [open, setOpen] = useState(false)
   const [publishOpen, setPublishOpen] = useState(false)
   const [sharing, setSharing] = useState(false)
@@ -31,11 +33,11 @@ export function StudioCanvasPublishShare({
   const publish = () => {
     setOpen(false)
     if (!canvasProjectId) {
-      message.warning('画布还没有保存为项目，暂时不能发布')
+      message.warning(t('share.saveToPublish'))
       return
     }
     if (canvasRuntime?.role !== 'OWNER') {
-      message.warning('只有画布所有者可以发布')
+      message.warning(t('share.ownerPublish'))
       return
     }
     setPublishOpen(true)
@@ -44,15 +46,15 @@ export function StudioCanvasPublishShare({
   const share = async () => {
     if (sharing) return
     if (!canvasProjectId) {
-      message.warning('画布还没有保存为项目，暂时不能分享')
+      message.warning(t('share.saveToShare'))
       return
     }
     if (canvasRuntime?.role !== 'OWNER') {
-      message.warning('只有画布所有者可以分享')
+      message.warning(t('share.ownerShare'))
       return
     }
     if (canvasAccessUncertaintyStore.read(canvasProjectId, 'share')) {
-      message.warning('上次分享可能已创建，请先在协作面板核对后再创建')
+      message.warning(t('share.checkPrevious'))
       return
     }
     setSharing(true)
@@ -64,17 +66,17 @@ export function StudioCanvasPublishShare({
       if (result.status === 'created') {
         const token = result.value.shareToken || ''
         if (!token) {
-          message.error('分享已创建，但没有返回可复制的链接')
+          message.error(t('share.missingLink'))
           return
         }
         const link = `${window.location.origin}${withAppBasePath('/canvas/share')}#token=${encodeURIComponent(token)}`
         const copied = await copyPlainText(link)
         if (!copied) {
-          message.error('分享链接已生成，但复制失败，请稍后重试')
+          message.error(t('share.copyFailed'))
           return
         }
         setOpen(false)
-        message.success('分享链接已复制')
+        message.success(t('share.copied'))
         return
       }
       if (result.status === 'uncertain') {
@@ -82,30 +84,30 @@ export function StudioCanvasPublishShare({
           beforeIds: result.beforeIds,
           newActiveIds: result.newActiveIds
         })
-        message.warning('分享创建结果不确定，请到协作面板核对后再创建')
+        message.warning(t('share.checkResult'))
         return
       }
-      message.error(apiErrorMessage(result.error, '创建分享失败'))
+      message.error(localizeRequestError(result.error, t, t('share.failed')))
     } finally {
       setSharing(false)
     }
   }
 
   const panel = (
-    <section className="studio-publish-share" aria-label="发布与分享">
-      <h2>发布与分享</h2>
+    <section className="studio-publish-share" aria-label={t('share.title')}>
+      <h2>{t('share.title')}</h2>
       <button type="button" className="studio-publish-share__action" onClick={publish}>
         <span className="studio-publish-share__icon" aria-hidden><GlobalOutlined /></span>
         <span>
-          <strong>在案例广场发布</strong>
-          <small>发布你的作品和创作过程，让更多创作者看到。</small>
+          <strong>{t('share.showcase')}</strong>
+          <small>{t('share.showcaseHint')}</small>
         </span>
       </button>
       <button type="button" className="studio-publish-share__action" disabled={sharing} onClick={() => void share()}>
         <span className="studio-publish-share__icon" aria-hidden><LinkOutlined /></span>
         <span>
-          <strong>分享链接</strong>
-          <small>拥有此链接的人可以查看并复制你的画布。</small>
+          <strong>{t('share.link')}</strong>
+          <small>{t('share.linkHint')}</small>
         </span>
       </button>
     </section>
@@ -113,7 +115,7 @@ export function StudioCanvasPublishShare({
 
   return (
     <>
-      <StudioCanvasTooltip title="发布与分享" open={open ? false : undefined}>
+      <StudioCanvasTooltip title={t('share.title')} open={open ? false : undefined}>
         <StudioCanvasPopover
           open={open}
           onOpenChange={setOpen}
@@ -126,7 +128,7 @@ export function StudioCanvasPublishShare({
           <button
             type="button"
             className="studio-topbar__icon-trigger"
-            aria-label="发布与分享"
+            aria-label={t('share.title')}
             aria-haspopup="dialog"
             aria-expanded={open}
           >

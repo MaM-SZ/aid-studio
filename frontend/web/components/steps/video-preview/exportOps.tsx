@@ -1,3 +1,5 @@
+import { translateCurrentUi as t } from '@/i18n/UiLanguageProvider'
+import { localizeRequestError } from '@/i18n/locale'
 import { message } from 'antd'
 import { LoadingOutlined } from '@ant-design/icons'
 import { useCreationStore, liveGenScopeKeyFromIds } from '~/stores/creation'
@@ -19,13 +21,6 @@ import type { VideoPreviewCtx } from './types'
 
 /** 成片导出：进度 toast、状态跟进（export/status 轮询）、分段素材下载（原 setup 导出函数区） */
 
-/** 业务接口 reject 多为 { code, msg }，优先用后端 msg */
-export function exportApiErr(e: unknown, fallback: string): string {
-  const x = e as { msg?: string; message?: string }
-  const text = String(x?.msg || x?.message || '').trim()
-  return text || fallback
-}
-
 export function showEpisodeExportProgress(
   ctx: VideoPreviewCtx,
   progress: { exportProgress?: number; exportStatus?: number },
@@ -45,7 +40,7 @@ export function showEpisodeExportProgress(
     previousPercent: S.exportProgressPercent.get()
   })
   S.exportProgressPercent.set(percent)
-  const label = exportStatus === 2 ? '视频合成完成，正在准备下载' : '视频合成中'
+  const label = exportStatus === 2 ? t('export.composed') : t('export.compositing')
   const displayPercent = Math.floor(percent)
   // 关闭 message 默认左侧 loading（会单独占一行），改放到文案后面
   message.open({
@@ -215,7 +210,7 @@ export async function resumeEpisodeExportFollowIfNeeded(ctx: VideoPreviewCtx) {
       }
       useCreationStore.getState().clearEpisodeExportFollowTask(scopeKey)
       message.error({
-        content: exportApiErr(e, '导出失败'),
+        content: localizeRequestError(e, t, t('export.failed')),
         key,
         duration: 4
       })
@@ -241,15 +236,15 @@ export async function handleExport(ctx: VideoPreviewCtx): Promise<{
   const S = ctx.state
   const R = ctx.runtime
   if (!S.videoClips.get().length) {
-    message.warning('暂无可导出视频，请先同步前面步骤')
+    message.warning(t('export.noVideo'))
     return null
   }
   if (!S.videoClips.get().some((clip) => hasClipVideoUrl(clip))) {
-    message.warning('时间轴上暂无有效视频片段，请先同步前面步骤')
+    message.warning(t('export.noClips'))
     return null
   }
   if (R.exportFollowInFlight) {
-    message.info('视频正在合成中，请稍候')
+    message.info(t('export.wait'))
     return null
   }
 
@@ -261,7 +256,7 @@ export async function handleExport(ctx: VideoPreviewCtx): Promise<{
   S.exporting.set(true)
   const key = 'export'
   try {
-    message.loading({ content: '保存时间轴并准备导出…', key, duration: 0 })
+    message.loading({ content: t('export.preparing'), key, duration: 0 })
     try {
       const saved = await R.timelineSaver.flushNow()
       if (saved?.timeline) S.serverTimelineBaseline.set(saved.timeline)
@@ -321,7 +316,7 @@ export async function handleExport(ctx: VideoPreviewCtx): Promise<{
       message.destroy(key)
       return null
     }
-    message.error({ content: exportApiErr(e, '导出失败'), key, duration: 4 })
+    message.error({ content: localizeRequestError(e, t, t('export.failed')), key, duration: 4 })
     return null
   } finally {
     if (gen === R.exportFollowGeneration) {
@@ -339,7 +334,7 @@ export async function handleDownloadSegments(ctx: VideoPreviewCtx) {
   S.segmentsDownloading.set(true)
   const key = 'export-segments'
   try {
-    message.loading({ content: '正在打包分段素材…', key, duration: 0 })
+    message.loading({ content: t('export.packing'), key, duration: 0 })
     const { filename } = await downloadEpisodeSegmentsZipForContext(
       { store: useCreationStore.getState(), route: ctx.getRoute() },
       (msg) => {
@@ -347,12 +342,12 @@ export async function handleDownloadSegments(ctx: VideoPreviewCtx) {
       }
     )
     message.success({
-      content: `已开始下载 ${filename || '分段素材.zip'}`,
+      content: t('export.started', { file: filename || 'segments.zip' }),
       key,
       duration: 3
     })
   } catch (e: unknown) {
-    message.error({ content: exportApiErr(e, '分段导出失败'), key, duration: 3 })
+    message.error({ content: localizeRequestError(e, t, t('export.segmentsFailed')), key, duration: 3 })
   } finally {
     S.segmentsDownloading.set(false)
   }

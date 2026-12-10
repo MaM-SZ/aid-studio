@@ -5,6 +5,8 @@
  * 当前步骤用滑块标出，完成显示勾，生成中显示进度环。
  */
 
+import { workflowLabels } from '@/i18n/workflowLabels'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { Tooltip } from 'antd'
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { CreationStep } from '~/types'
@@ -66,6 +68,7 @@ export function CreateFlowStepStrip({
   onPillClick,
   onPillIntent
 }: CreateFlowStepStripProps) {
+  const { language, t } = useUiLanguage()
   const scrollRef = useRef<HTMLDivElement>(null)
 
   function pillLoading(stepKey: CreationStep): boolean {
@@ -99,6 +102,7 @@ export function CreateFlowStepStrip({
     return () => observer?.disconnect()
   }, [
     flowStepIndex,
+    language,
     unlockedStepIndex,
     displaySteps,
     stepStatus,
@@ -124,10 +128,12 @@ export function CreateFlowStepStrip({
   }, [flowStepIndex, displaySteps.length])
 
   return (
-    <nav className="create-workflow" data-onboarding="create-step-bar" aria-label="创作流程">
+    <nav className="create-workflow" data-onboarding="create-step-bar" aria-label={t('flow.workflow')}>
       <div className="create-workflow__scroll flow-rail" ref={scrollRef}>
         <span className="flow-rail__thumb" aria-hidden="true" />
         {displaySteps.map((step) => {
+          const [label, description] = workflowLabels[step.key]
+          const title = t(label)
           const realIndex = stepRealIndex(step.key)
           const isActive = flowStepIndex === realIndex
           const loading = pillLoading(step.key)
@@ -139,14 +145,14 @@ export function CreateFlowStepStrip({
                 ? 'done'
                 : 'open'
           const statusText = loading
-            ? '生成中'
+            ? t('flow.generating')
             : state === 'done'
-              ? '已完成'
+              ? t('flow.completed')
               : state === 'locked'
-                ? '完成上一步后解锁'
+                ? t('flow.locked')
                 : state === 'active'
-                  ? '当前步骤'
-                  : '可进入'
+                  ? t('flow.current')
+                  : t('flow.available')
           const guideHere = Boolean(publishGuideTooltipOpen && isActive)
           const classes = [
             'flow-step',
@@ -158,7 +164,7 @@ export function CreateFlowStepStrip({
             <Tooltip
               key={step.key}
               open={guideHere ? true : undefined}
-              title={guideHere ? '请先完成作品' : `${step.description} · ${statusText}`}
+              title={guideHere ? t('flow.finishFirst') : `${t(description)} · ${statusText}`}
               placement="bottom"
               classNames={guideHere ? { root: 'publish-guide-tooltip' } : undefined}
             >
@@ -169,7 +175,7 @@ export function CreateFlowStepStrip({
                   data-state={state}
                   aria-current={isActive ? 'step' : undefined}
                   aria-busy={loading}
-                  aria-label={`${step.title}，${statusText}`}
+                  aria-label={`${title} · ${statusText}`}
                   disabled={isPillDisabled(realIndex)}
                   onPointerEnter={() => onPillIntent(step.key)}
                   onPointerDown={() => onPillIntent(step.key)}
@@ -182,7 +188,7 @@ export function CreateFlowStepStrip({
                     {ringIcon}
                     {checkIcon}
                   </span>
-                  <span className="flow-step__label">{step.title}</span>
+                  <span className="flow-step__label">{title}</span>
                 </button>
               </div>
             </Tooltip>

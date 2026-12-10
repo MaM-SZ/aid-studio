@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { HomeSegmented } from '~/components/home/theme/HomeSegmented'
 import { FlowActionIcon } from '~/components/common/FlowActionIcon'
 
@@ -113,6 +114,7 @@ export function StoryboardVideo({
   onGoStep,
   onJumpToStoryboardScript
 }: StoryboardVideoProps) {
+  const { t } = useUiLanguage()
   useEffect(() => preloadStoryboardVideoEditorWhenIdle(), [])
   const route = useRouteLike()
   const createFlowShell = useContext(createFlowShellContext)
@@ -283,12 +285,12 @@ export function StoryboardVideo({
   /** 批量生成分镜视频不可用时的提示（专业版/多参数不提示「需先有分镜图」） */
   const batchVideoDisabledTooltip = (() => {
     if (canAutoGenerateVideo) {
-      return panels.length === 0 ? '暂无分镜视频' : ''
+      return panels.length === 0 ? t('flow.noVideo') : ''
     }
     if (skipsStoryboardImageGeneration(creationMode)) {
-      return '暂无分镜视频'
+      return t('flow.noVideo')
     }
-    return '需先有分镜图或参考图（至少一条）'
+    return t('flow.frameRequired')
   })()
 
   // 异步动作中读取最新派生值（原 Vue computed 调用时求值）
@@ -396,7 +398,7 @@ export function StoryboardVideo({
     const storeErr = String(store.storyboardPanelVideoGenErrorByStoryboardId[key] ?? '').trim()
     if (storeErr) return storeErr
     if (store.storyboardPanelVideoGenStatusByStoryboardId[key] === 'failed') {
-      return '视频生成失败'
+      return t('flow.videoGenerationFailed')
     }
     return undefined
   }
@@ -431,7 +433,7 @@ export function StoryboardVideo({
     return store.storyboardPanelVideoGenStatusByStoryboardId[String(sid)] === 'generating'
   }
 
-  const batchVideoGenerateLabel = videoCompletedCount > 0 ? '批量生成分镜视频' : '批量生成分镜视频'
+  const batchVideoGenerateLabel = t('flow.batchVideos')
 
   const videoToolbarOpsItems: StoryboardOpsMenuItem[] = [
     {
@@ -444,7 +446,7 @@ export function StoryboardVideo({
     },
     {
       key: 'batch-delete',
-      label: '批量删除分镜视频',
+      label: t('flow.batchDeleteVideos'),
       icon: DeleteOutlined,
       danger: true,
       disabled: panels.length === 0 || panelOps.batchDeleteSubmitting
@@ -463,7 +465,7 @@ export function StoryboardVideo({
 
   function openBatchGenerateVideoModal() {
     if (!canAutoGenerateVideo || panels.length === 0) {
-      message.warning(batchVideoDisabledTooltip || '暂无分镜视频')
+      message.warning(batchVideoDisabledTooltip || t('flow.noVideo'))
       return
     }
     setBatchGenerateVideoModalOpen(true)
@@ -638,12 +640,12 @@ export function StoryboardVideo({
     >
       <div className="storyboard-toolbar">
         <div className="storyboard-toolbar-left">
-          <HomeSegmented value={viewMode} onChange={setViewMode} ariaLabel="展示方式" className="flow-segmented flow-segmented--dim storyboard-view-toggle" options={[
-  {value:'list',label:<><FlowActionIcon src={viewMode === 'list' ? listSelIcon : listNorIcon} /><span>列表</span></>},
-  {value:'card',label:<><FlowActionIcon src={viewMode === 'card' ? cardSelIcon : cardNorIcon} /><span>卡片</span></>}
+          <HomeSegmented value={viewMode} onChange={setViewMode} ariaLabel={t('flow.viewMode')} className="flow-segmented flow-segmented--dim storyboard-view-toggle" options={[
+  {value:'list',label:<><FlowActionIcon src={viewMode === 'list' ? listSelIcon : listNorIcon} /><span>{t('flow.listView')}</span></>},
+  {value:'card',label:<><FlowActionIcon src={viewMode === 'card' ? cardSelIcon : cardNorIcon} /><span>{t('flow.cardView')}</span></>}
 ]} />
           <div className="storyboard-progress">
-            <span>视频完成进度：{progressText}</span>
+            <span>{t('flow.videoProgress', { progress: progressText })}</span>
             {isGeneratingVideo || isSyncGeneratingStoryboard ? (
               <LoadingOutlined className="storyboard-progress-loading" spin />
             ) : null}
@@ -657,7 +659,7 @@ export function StoryboardVideo({
             onClick={() => void panelOps.addPanel()}
             icon={<PlusOutlined />}
           >
-            添加分镜视频
+            {t('flow.addVideo')}
           </Button>
           <Tooltip title={batchVideoDisabledTooltip}>
             <span className="storyboard-tooltip-wrap">
@@ -679,7 +681,7 @@ export function StoryboardVideo({
                   onClick={() => void batchActions.stopVideoGeneration()}
                   icon={<StopOutlined />}
                 >
-                  停止生成
+                  {t('flow.stopGeneration')}
                 </Button>
               )}
             </span>
@@ -700,7 +702,7 @@ export function StoryboardVideo({
             aria-busy="true"
           >
             <LoadingOutlined spin className="storyboard-list-bootstrap-mask__icon flow-generation-spinner" />
-            <p className="storyboard-list-bootstrap-mask__text">正在同步分镜视频列表…</p>
+            <p className="storyboard-list-bootstrap-mask__text">{t('flow.syncVideo')}</p>
           </div>
         ) : null}
         {showScriptSyncGeneratingView ? (
@@ -708,10 +710,10 @@ export function StoryboardVideo({
             <div className="storyboard-generating-center" role="status">
               <img src={generatingCenterIcon} alt="" className="storyboard-generating-center-icon" />
               <div className="storyboard-generating-center-title">
-                正在把剧本进行一格一格分镜拆解...
+                {t('flow.splitScript')}
               </div>
               <div className="storyboard-generating-center-progress">
-                提取中（{syncGenerationPercent}%）
+                {t('flow.extractionProgress', { percent: syncGenerationPercent })}
               </div>
             </div>
           </div>
@@ -721,13 +723,13 @@ export function StoryboardVideo({
               <div className="storyboard-empty-icon-wrap">
                 <img src={emptyFjIcon} alt="" />
               </div>
-              <p className="storyboard-empty-title">暂无分镜视频</p>
+              <p className="storyboard-empty-title">{t('flow.noVideo')}</p>
               <Button
                 className="storyboard-empty-add-btn"
                 size="small"
                 onClick={() => void panelOps.addPanel()}
               >
-                <div className="text-gradient">添加分镜视频</div>
+                <div className="text-gradient">{t('flow.addVideo')}</div>
               </Button>
             </div>
           </div>
@@ -785,7 +787,7 @@ export function StoryboardVideo({
           open={batchDeleteModalOpen}
           action="delete"
           mode="video"
-          title="批量删除分镜视频"
+          title={t('flow.batchDeleteVideos')}
           panels={scriptPanels}
           videoPanels={panels}
           onOpenChange={setBatchDeleteModalOpen}

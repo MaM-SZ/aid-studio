@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { FileImageOutlined, HistoryOutlined, PlusOutlined, VideoCameraOutlined } from '@ant-design/icons'
 import { Button, Empty } from 'antd'
 import Link from 'next/link'
@@ -39,11 +40,12 @@ function selectTaskHref(href: string) {
 export function HomeMediaTasksPage({ kind }: { kind: HomeMediaKind }) {
   const token = useUserStore(state => state.token)
   const theme = useHomeTheme()
-  const { label, path } = HOME_MEDIA[kind]
+  const { t } = useUiLanguage()
+  const { path } = HOME_MEDIA[kind]
   if (!token) return (
     <section className="home-media-page home-media-page--guest" data-home-theme={theme}>
-      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`登录后查看${label}任务`}>
-        <Button type="primary" onClick={() => openLoginModal({ redirect: path })}>登录</Button>
+      <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t(kind === 'image' ? 'media.signInForImageTasks' : 'media.signInForVideoTasks')}>
+        <Button type="primary" onClick={() => openLoginModal({ redirect: path })} autoInsertSpace={false}>{t('auth.signIn')}</Button>
       </Empty>
     </section>
   )

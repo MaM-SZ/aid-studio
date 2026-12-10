@@ -98,6 +98,8 @@ import { createStudioFlowNodeProjector } from '@/utils/studio/studioPrepareFlowN
 import { revokeObjectUrl } from '@/utils/objectUrl'
 import { beginStudioOperationRun, isStudioOperationRunCurrent } from '@/utils/studio/studioOperationRun'
 import { apiErrorMessage } from '@/utils/apiError'
+import { translateCurrentUi } from '@/i18n/UiLanguageProvider'
+import { localizeRequestError } from '@/i18n/locale'
 import { StudioCanvasLodLayer, type StudioCanvasLodLayerHandle } from './StudioCanvasLodLayer'
 import { StudioFreeDotGrid } from './StudioFreeDotGrid'
 import { cancelOverlayFrame, scheduleOverlayFrame } from '@/utils/studio/scheduleOverlayFrame'
@@ -1262,12 +1264,12 @@ function StudioCanvasInner({
     try {
       await onSave?.()
     } catch (error: unknown) {
-      const failed = useStudioUiStore.getState()
-      message.error(failed.saveError || apiErrorMessage(error, '画布保存失败，请稍后重试'))
+      message.error(localizeRequestError(error, translateCurrentUi, translateCurrentUi('studio.saveCanvasFailed')))
       return
     }
     const saved = useStudioUiStore.getState()
-    message.open({ type: saved.saveStatus === 'error' ? 'error' : 'success', content: saved.saveStatus === 'error' ? saved.saveError || '保存失败' : '已保存' })
+    if (saved.saveStatus === 'error') message.error(translateCurrentUi('studio.saveCanvasFailed'))
+    else message.success(translateCurrentUi('canvas.saved'))
   }, [onSave, readOnly])
 
   const handleOpenChatPanel = useCallback(() => {

@@ -6,9 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { UserModelListItem } from '@/types/business-api'
 import type { UserGenerationResponse } from '@/types/generation-api'
 import type { UserGenerationSessionMessage, UserStandaloneGenerationTask } from '@/utils/business/generation'
+import { UiLanguageProvider } from '@/i18n/UiLanguageProvider'
+import { LANGUAGE_STORAGE_KEY } from '@/i18n/locale'
 import { HomeMediaTasksPage } from './HomeMediaTasksPage'
 
-const { useModels, push, listTasks, readTask, readMessages, submitTask, saveWork, readVideoDownload, refreshTask, quoteTask, generateImage, generateVideo } = vi.hoisted(() => ({
+const { readToken, useModels, push, listTasks, readTask, readMessages, submitTask, saveWork, readVideoDownload, refreshTask, quoteTask, generateImage, generateVideo } = vi.hoisted(() => ({
+  readToken: vi.fn(() => 'test-token'),
   useModels: vi.fn<() => { data: UserModelListItem[] }>(() => ({ data: [] })),
   push: vi.fn((href: string) => window.history.pushState(null, '', href)),
   listTasks: vi.fn(async (_kind: string): Promise<{ items: UserStandaloneGenerationTask[]; nextCursor: string | null }> =>
@@ -40,8 +43,8 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search)
 }))
 vi.mock('@/stores/user', () => ({
-  useUserStore: Object.assign((select: (state: { token: string }) => unknown) => select({ token: 'test-token' }),
-    { getState: () => ({ token: 'test-token' }) })
+  useUserStore: Object.assign((select: (state: { token: string }) => unknown) => select({ token: readToken() }),
+    { getState: () => ({ token: readToken() }) })
 }))
 vi.mock('@/hooks/studio/useStudioCatalog', () => ({ useStudioModels: useModels }))
 vi.mock('@/utils/business/generation', () => ({ userStandaloneGenerationTasks: listTasks, userGenerationTaskStatus: readTask, userRefreshVideoTaskStatus: refreshTask, userGenerationSessionMessages: readMessages, userSaveMediaWork: saveWork, userGenerationVideoDownload: readVideoDownload, userGenerationQuote: quoteTask, userGenerationImage: generateImage, userGenerationVideo: generateVideo }))
@@ -59,6 +62,8 @@ afterEach(async () => {
   if (root) await act(async () => root?.unmount())
   container?.remove()
   window.history.replaceState(null, '', '/')
+  localStorage.removeItem(LANGUAGE_STORAGE_KEY)
+  document.documentElement.lang = 'zh-CN'
   vi.useRealTimers()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
@@ -524,4 +529,19 @@ describe('独立生成工作区', () => {
       expect(history?.querySelector('a[aria-current="true"]')?.textContent).toContain('刚提交的任务')
     }
   )
+})
+
+
+it.each([
+  ['image', 'en', 'Sign in to view your image tasks', 'Sign in'],
+  ['video', 'zh-HK', '登入後可查看影片任務', '登入'],
+] as const)('localizes the guest entry to %s tasks in %s', async (kind, language, description, action) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  readToken.mockReturnValue('')
+  localStorage.setItem(LANGUAGE_STORAGE_KEY, language)
+  container = document.body.appendChild(document.createElement('div'))
+  root = createRoot(container)
+  await act(async () => root?.render(<UiLanguageProvider><HomeMediaTasksPage kind={kind} /></UiLanguageProvider>))
+  expect(container.textContent).toContain(description)
+  expect(container.querySelector('button')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(action)
 })

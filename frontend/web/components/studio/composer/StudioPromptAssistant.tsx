@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Modal, message } from 'antd'
 import { BulbOutlined, CheckOutlined, CopyOutlined, LoadingOutlined } from '@ant-design/icons'
@@ -32,10 +33,11 @@ export function StudioPromptAssistant(props: Props) {
 }
 
 function PromptAssistantEntry(props: Props) {
+  const { t } = useUiLanguage()
   const [open, setOpen] = useState(false)
   return <>
-    <StudioCanvasTooltip title="提示词优化助手">
-      <button type="button" className="studio-composer__assistant" aria-label="提示词助手" onClick={props.onOpenRequest ?? (() => setOpen(true))}>
+    <StudioCanvasTooltip title={t('media.optimizeAssistant')}>
+      <button type="button" className="studio-composer__assistant" aria-label={t('media.assistant')} onClick={props.onOpenRequest ?? (() => setOpen(true))}>
         <StudioChromeIcon name="idea" fallback={<BulbOutlined />} />
       </button>
     </StudioCanvasTooltip>
@@ -45,6 +47,7 @@ function PromptAssistantEntry(props: Props) {
 
 /** Unmounting on close discards drafts, prices and results immediately. */
 function PromptAssistantDialog({ prompt, mediaKind = 'image', onApply, onClose }: Props & { onClose: () => void }) {
+  const { t } = useUiLanguage()
   const [input, setInput] = useState(prompt)
   const [submitted, setSubmitted] = useState('')
   const [modelCode, setModelCode] = useState('')
@@ -109,7 +112,7 @@ function PromptAssistantDialog({ prompt, mediaKind = 'image', onApply, onClose }
     catch { message.error('浏览器未允许访问剪贴板') }
   }
 
-  return <Modal open title={<span className="studio-prompt-assistant__title"><StudioChromeIcon name="idea" fallback={<BulbOutlined />} /> 提示词优化助手</span>}
+  return <Modal open title={<span className="studio-prompt-assistant__title"><StudioChromeIcon name="idea" fallback={<BulbOutlined />} />  {t('media.optimizeAssistant')}</span>}
     footer={null} width="min(820px, calc(100vw - 32px))" centered onCancel={close}
     className="studio-prompt-assistant-modal studio-prompt-assistant-modal--canvas">
     <div className="studio-prompt-assistant">

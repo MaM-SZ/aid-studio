@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { LoadingOutlined } from '@ant-design/icons'
 import { LoginAgreementHint } from './LoginAgreementHint'
 import { LoginModalField } from './LoginModalField'
@@ -41,6 +42,7 @@ export function LoginPasswordPanel({
   onUnlockAutofill,
   mobileOnly = false
 }: LoginPasswordPanelProps) {
+  const { t } = useUiLanguage()
   return (
     <form
       className={LOGIN_MODAL_STACK_CLASS}
@@ -53,7 +55,7 @@ export function LoginPasswordPanel({
         <LoginModalField
           name="login-account"
           value={account}
-          placeholder="请输入手机号或邮箱"
+          placeholder={t('auth.enterAccount')}
           onChange={onAccountChange}
           onUnlockAutofill={onUnlockAutofill}
         />
@@ -61,7 +63,7 @@ export function LoginPasswordPanel({
           type="password"
           name="login-password"
           value={password}
-          placeholder="请输入密码"
+          placeholder={t('auth.enterPassword')}
           onChange={onPasswordChange}
           onUnlockAutofill={onUnlockAutofill}
         />
@@ -70,13 +72,13 @@ export function LoginPasswordPanel({
         {showRegister && (
           <>
             <button type="button" className="cursor-pointer hover:opacity-80" onClick={onRegister}>
-              免费注册
+              {t('auth.register')}
             </button>
             <span className="px-[0.2em]">｜</span>
           </>
         )}
         <button type="button" className="cursor-pointer hover:opacity-80" onClick={onForgotPassword}>
-          忘记密码？
+          {t('auth.forgot')}
         </button>
       </div>}
       <button
@@ -88,10 +90,10 @@ export function LoginPasswordPanel({
         {loading ? (
           <span className="inline-flex items-center gap-2" role="status">
             <LoadingOutlined spin />
-            登录中...
+            {t('auth.signingIn')}
           </span>
         ) : (
-          '登录'
+          t('auth.signIn')
         )}
       </button>
       <LoginAgreementHint termsOfServiceUrl={termsOfServiceUrl} privacyPolicyUrl={privacyPolicyUrl} />

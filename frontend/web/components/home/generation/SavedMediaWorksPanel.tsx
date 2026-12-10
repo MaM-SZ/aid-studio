@@ -1,12 +1,13 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { Button, Empty, Image, Spin } from 'antd'
 import { useRef, useState } from 'react'
 import WorksLibraryAddCard from '@/components/home/WorksLibraryAddCard'
 import { HomeLibraryCardSkeletons } from '@/components/home/HomeLoadingParts'
 import { openLoginModal } from '@/stores/loginModal'
 import { useUserStore } from '@/stores/user'
-import { apiErrorMessage } from '@/utils/apiError'
+import { localizeRequestError } from '@/i18n/locale'
 import { ossRemoteUploadSingle } from '@/utils/business/asset'
 import { checkFileAgainstUploadLimits } from '@/utils/uploadLimitCheck'
 import { loadPublicConfig } from '~/composables/useAuthPublicConfig'
@@ -18,14 +19,14 @@ export function SavedMediaWorksPanel({ kind, query, onUploaded }: {
   query: string
   onUploaded?: () => void
 }) {
+  const { t } = useUiLanguage()
   const token = useUserStore(state => state.token)
   const mediaType = kind === 'image' ? 'IMAGE' : 'VIDEO'
   const works = useSavedMediaWorks(token || '', mediaType, query.trim())
-  const typeLabel = kind === 'image' ? '图片' : '视频'
   const fileInput = useRef<HTMLInputElement>(null)
   const uploadPending = useRef(false)
   const [uploading, setUploading] = useState(false)
-  const [uploadError, setUploadError] = useState('')
+  const [uploadFailure, setUploadFailure] = useState<{ error: unknown } | null>(null)
 
   function openFilePicker() {
     if (!token) {
@@ -39,7 +40,7 @@ export function SavedMediaWorksPanel({ kind, query, onUploaded }: {
     if (!file || !token || works.loading || works.error || uploadPending.current) return
     uploadPending.current = true
     setUploading(true)
-    setUploadError('')
+    setUploadFailure(null)
     const sameAccount = () => useUserStore.getState().token === token
     try {
       const config = await loadPublicConfig()
@@ -54,14 +55,14 @@ export function SavedMediaWorksPanel({ kind, query, onUploaded }: {
       if (fileInput.current) onUploaded?.()
       announceSavedMediaWork(mediaType)
     } catch (error) {
-      if (sameAccount() && fileInput.current) setUploadError(apiErrorMessage(error, `${typeLabel}上传失败`))
+      if (sameAccount() && fileInput.current) setUploadFailure({ error })
     } finally {
       uploadPending.current = false
       if (fileInput.current) setUploading(false)
     }
   }
 
-  return <section aria-label={`已保存的${typeLabel}`} aria-busy={works.loading || uploading}>
+  return <section aria-label={t(kind === 'image' ? 'works.savedImages' : 'works.savedVideos')} aria-busy={works.loading || uploading}>
     <input ref={fileInput} type="file" accept={`${kind}/*`} hidden onChange={event => {
       const file = event.currentTarget.files?.[0]
       event.currentTarget.value = ''
@@ -69,9 +70,9 @@ export function SavedMediaWorksPanel({ kind, query, onUploaded }: {
     }} />
     <Image.PreviewGroup>
       <div className="works-lib-grid works-lib-grid--media">
-        <WorksLibraryAddCard label={uploading ? '上传中…' : `新建${typeLabel}`} hint="上传本地素材"
+        <WorksLibraryAddCard label={uploading ? t('works.uploading') : t(kind === 'image' ? 'works.newImage' : 'works.newVideo')} hint={t('works.localUpload')}
           disabled={uploading || works.loading || Boolean(works.error)} onClick={openFilePicker} />
-        {works.loading && !works.items.length && <HomeLibraryCardSkeletons label="正在加载作品" />}
+        {works.loading && !works.items.length && <HomeLibraryCardSkeletons label={t('works.mediaLoading')} />}
         {works.items.map(work => <article className="works-lib-card" key={work.id}>
           <div className="works-lib-card__cover">
             {kind === 'image' ? <Image src={work.url} alt={work.title} />
@@ -81,11 +82,11 @@ export function SavedMediaWorksPanel({ kind, query, onUploaded }: {
         </article>)}
       </div>
     </Image.PreviewGroup>
-    {works.loading && works.items.length > 0 && <Spin aria-label="正在加载更多作品" />}
-    {!works.loading && works.error && <p role="alert">{works.error} <Button type="link" onClick={works.retry}>重试</Button></p>}
-    {uploadError && <p role="alert">{uploadError}</p>}
-    {!works.loading && !works.error && works.hasMore && <Button onClick={works.loadMore}>加载更多</Button>}
+    {works.loading && works.items.length > 0 && <Spin aria-label={t('works.loadingMore')} />}
+    {!works.loading && works.error && <p role="alert">{works.error} <Button type="link" onClick={works.retry}>{t('common.retryAction')}</Button></p>}
+    {uploadFailure && <p role="alert">{localizeRequestError(uploadFailure.error, t, t('works.uploadFailed'))}</p>}
+    {!works.loading && !works.error && works.hasMore && <Button onClick={works.loadMore}>{t('common.loadMore')}</Button>}
     {!works.loading && !works.error && !works.items.length && query.trim() && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-      description="没有找到匹配的作品" />}
+      description={t('works.noMatch')} />}
   </section>
 }

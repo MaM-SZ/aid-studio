@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { HomeSegmented } from '~/components/home/theme/HomeSegmented'
 import { FlowActionIcon } from '~/components/common/FlowActionIcon'
 
@@ -79,6 +80,7 @@ export function Dubbing({
   onStoryboardVideoPanelsChange,
   onGenerating
 }: DubbingProps) {
+  const { t } = useUiLanguage()
   useEffect(() => preloadStoryboardDubbingEditorWhenIdle(), [])
   const route = useRouteLike()
   const createFlowShell = useContext(createFlowShellContext)
@@ -198,7 +200,7 @@ export function Dubbing({
 
   const [batchRegenerateModalOpen, setBatchRegenerateModalOpen] = useState(false)
   const [batchDeleteModalOpen, setBatchDeleteModalOpen] = useState(false)
-  const [batchRegenerateModalTitle, setBatchRegenerateModalTitle] = useState('批量生成分镜配音')
+  const [regeneratingDubbing, setRegeneratingDubbing] = useState(false)
   const [batchRegeneratePreselectAll, setBatchRegeneratePreselectAll] = useState(false)
   const [isDubbingDragging, setIsDubbingDragging] = useState(false)
   /** 转为数组供编辑弹窗使用，用于弹窗内头部 tab 与右侧列表的 loading（按作品存在 Pinia） */
@@ -267,7 +269,7 @@ export function Dubbing({
     if (script) return stripDialogueHtmlForDisplay(script)
     const d = panels[index]?.dialogue?.trim()
     if (d) return stripDialogueHtmlForDisplay(d)
-    return '将在完善分镜设计或「批量生成分镜配音」后展示台词。'
+    return t('flow.noDialogue')
   }
 
   const progressText = (() => {
@@ -281,7 +283,7 @@ export function Dubbing({
   ).length
 
   const dubbingBatchGenerateLabel =
-    dubbingCompletedCount > 0 ? '重新批量生成分镜配音' : '批量生成分镜配音'
+    dubbingCompletedCount > 0 ? t('flow.regenerateDubbing') : t('flow.batchDubbing')
 
   const dubbingToolbarOpsItems: StoryboardOpsMenuItem[] = [
     {
@@ -291,11 +293,11 @@ export function Dubbing({
       onboardingAnchor: 'dub-batch-dubbing',
       disabled: panels.length === 0 || batchGeneratingIndicesArray.length > 0,
       disabledTooltip:
-        panels.length === 0 ? '暂无分镜，请先在「分镜设计」中生成分镜' : undefined
+        panels.length === 0 ? t('flow.storyboardRequired') : undefined
     },
     {
       key: 'batch-delete',
-      label: '批量删除分镜配音',
+      label: t('flow.batchDeleteDubbing'),
       icon: DeleteOutlined,
       danger: true,
       disabled: panels.length === 0 || panelOps.batchDeleteSubmitting
@@ -314,10 +316,10 @@ export function Dubbing({
 
   function openBatchDubbingModal() {
     if (panels.length === 0) {
-      message.warning('暂无分镜，请先在「分镜设计」中生成分镜')
+      message.warning(t('flow.storyboardRequired'))
       return
     }
-    setBatchRegenerateModalTitle(dubbingBatchGenerateLabel)
+    setRegeneratingDubbing(dubbingCompletedCount > 0)
     batchRegenerateOverwriteRef.current = dubbingCompletedCount > 0
     setBatchRegeneratePreselectAll(false)
     confirmDubbingGeneration(() => setBatchRegenerateModalOpen(true))
@@ -327,7 +329,7 @@ export function Dubbing({
   function getVideoForIndex(index: number): { url?: string | null; title?: string } | null {
     const dub = panels[index]
     if (dub?.dubbingLipSyncVideoUrl) {
-      return { url: dub.dubbingLipSyncVideoUrl, title: '音画同步' }
+      return { url: dub.dubbingLipSyncVideoUrl, title: t('flow.dubbing') }
     }
     const panel = videoPanels[index]
     const mainVideo = getPanelStoryboardVideo(panel)
@@ -353,17 +355,17 @@ export function Dubbing({
     const v = getVideoForIndex(index)
     const url = v?.url
     if (!url) {
-      message.warning('暂无视频可预览')
+      message.warning(t('flow.noVideoPreview'))
       return
     }
-    const title = v?.title || panels[index]?.title || `音画同步 ${index + 1}`
+    const title = v?.title || panels[index]?.title || t('flow.dubbingItem', { index: index + 1 })
     openVideoPreviewModal({ url, title })
   }
 
   /** 编辑分镜配音：无分镜视频时先提示 */
   function handleEditDubbing(index: number) {
     if (!hasVideoForIndex(index)) {
-      message.warning('请先生成该分镜的视频片段，再进行音画同步。请先到「视频生成」步骤添加视频。')
+      message.warning(t('flow.generateVideoFirst'))
       onGoStep(4)
       return
     }
@@ -446,12 +448,12 @@ export function Dubbing({
     <div className="dubbing-step create-step-dubbing storyboard-step" data-onboarding="dubbing-track">
       <div className="storyboard-toolbar">
         <div className="storyboard-toolbar-left">
-          <HomeSegmented value={viewMode} onChange={setViewMode} ariaLabel="展示方式" className="flow-segmented flow-segmented--dim storyboard-view-toggle" options={[
-  {value:'list',label:<><FlowActionIcon src={viewMode === 'list' ? listSelIcon : listNorIcon} /><span>列表</span></>},
-  {value:'card',label:<><FlowActionIcon src={viewMode === 'card' ? cardSelIcon : cardNorIcon} /><span>卡片</span></>}
+          <HomeSegmented value={viewMode} onChange={setViewMode} ariaLabel={t('flow.viewMode')} className="flow-segmented flow-segmented--dim storyboard-view-toggle" options={[
+  {value:'list',label:<><FlowActionIcon src={viewMode === 'list' ? listSelIcon : listNorIcon} /><span>{t('flow.listView')}</span></>},
+  {value:'card',label:<><FlowActionIcon src={viewMode === 'card' ? cardSelIcon : cardNorIcon} /><span>{t('flow.cardView')}</span></>}
 ]} />
           <div className="storyboard-progress">
-            <span>配音完成进度：{progressText}</span>
+            <span>{t('flow.dubbingProgress', { progress: progressText })}</span>
             {isSyncGeneratingStoryboard || batchGeneratingIndicesArray.length > 0 ? (
               <LoadingOutlined
                 className="storyboard-progress-icon storyboard-progress-loading flow-generation-spinner"
@@ -487,7 +489,7 @@ export function Dubbing({
             aria-busy="true"
           >
             <LoadingOutlined spin className="storyboard-list-bootstrap-mask__icon flow-generation-spinner" />
-            <p className="storyboard-list-bootstrap-mask__text">正在同步音画同步列表…</p>
+            <p className="storyboard-list-bootstrap-mask__text">{t('flow.syncDubbing')}</p>
           </div>
         ) : null}
         {showScriptSyncGeneratingView ? (
@@ -495,10 +497,10 @@ export function Dubbing({
             <div className="storyboard-generating-center" role="status">
               <img src={generatingCenterIcon} alt="" className="storyboard-generating-center-icon" />
               <div className="storyboard-generating-center-title">
-                正在把剧本进行一格一格分镜拆解...
+                {t('flow.splitScript')}
               </div>
               <div className="storyboard-generating-center-progress">
-                提取中（{syncGenerationPercent}%）
+                {t('flow.extractionProgress', { percent: syncGenerationPercent })}
               </div>
             </div>
           </div>
@@ -508,9 +510,9 @@ export function Dubbing({
               <div className="storyboard-empty-icon-wrap">
                 <img src={emptyFjIcon} alt="" />
               </div>
-              <p className="storyboard-empty-title">暂无音画同步</p>
+              <p className="storyboard-empty-title">{t('flow.emptyDubbing')}</p>
               <p className="dubbing-empty-desc">
-                请先在「分镜设计」中生成分镜，音画同步列表将自动生成。
+                {t('flow.dubbingListHint')}
               </p>
             </div>
           </div>
@@ -558,7 +560,7 @@ export function Dubbing({
         <BatchRegenerateDubbingModal
           open={batchRegenerateModalOpen}
           onOpenChange={setBatchRegenerateModalOpen}
-          title={batchRegenerateModalTitle}
+          title={t(regeneratingDubbing ? 'flow.regenerateDubbing' : 'flow.batchDubbing')}
           preselectAll={batchRegeneratePreselectAll}
           overwrite={batchRegenerateOverwriteRef.current}
           panels={panels}
@@ -573,7 +575,7 @@ export function Dubbing({
           open={batchDeleteModalOpen}
           action="delete"
           mode="video"
-          title="批量删除分镜配音"
+          title={t('flow.batchDeleteDubbing')}
           panels={scriptPanels}
           videoPanels={videoPanels}
           onOpenChange={setBatchDeleteModalOpen}

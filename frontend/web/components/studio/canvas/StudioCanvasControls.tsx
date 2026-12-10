@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { memo, useCallback, useState } from 'react'
 import { Button } from 'antd'
@@ -27,10 +28,11 @@ import { useStudioFreeTheme } from '../theme/StudioFreeThemeProvider'
 const ZOOM_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2] as const
 
 function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolean }) {
+  const { language, t } = useUiLanguage()
   const { theme, isAutomatic, siteSynced, toggleTheme } = useStudioFreeTheme()
-  const themeModeLabel = isAutomatic ? '自动' : theme === 'opal' ? '月白' : '柔雾'
-  const nextThemeModeLabel = siteSynced ? theme === 'opal' ? '柔雾' : '月白'
-    : isAutomatic ? '月白' : theme === 'opal' ? '柔雾' : '自动'
+  const themeModeLabel = isAutomatic ? t('canvas.autoTheme') : theme === 'opal' ? t('account.lightTheme') : t('account.darkTheme')
+  const nextThemeModeLabel = siteSynced ? theme === 'opal' ? t('account.darkTheme') : t('account.lightTheme')
+    : isAutomatic ? t('account.lightTheme') : theme === 'opal' ? t('account.darkTheme') : t('canvas.autoTheme')
   const studioMode = useStudioUiStore((state) => state.studioMode)
   const leftCollapsed = useStudioUiStore((state) => state.leftCollapsed)
   const setLeftCollapsed = useStudioUiStore((state) => state.setLeftCollapsed)
@@ -87,7 +89,7 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
   }, [fitNodes, tidyCanvas])
 
   const zoomPanel = (
-    <div className="studio-canvas-controls__zoom-panel" role="menu" aria-label="缩放选项">
+    <div className="studio-canvas-controls__zoom-panel" role="menu" aria-label={t('canvas.zoomOptions')}>
       <button
         type="button"
         className="studio-canvas-controls__zoom-action"
@@ -95,7 +97,7 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
         onClick={() => { void zoomIn({ duration: 160 }); if (studioMode !== 'free') setZoomOpen(false) }}
       >
         <ZoomInOutlined aria-hidden />
-        <span>放大</span>
+        <span>{t('canvas.zoomIn')}</span>
       </button>
       <button
         type="button"
@@ -104,7 +106,7 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
         onClick={() => { void zoomOut({ duration: 160 }); if (studioMode !== 'free') setZoomOpen(false) }}
       >
         <ZoomOutOutlined aria-hidden />
-        <span>缩小</span>
+        <span>{t('canvas.zoomOut')}</span>
       </button>
       <button
         type="button"
@@ -113,7 +115,7 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
         onClick={() => { fitAll(); setZoomOpen(false) }}
       >
         <CompressOutlined aria-hidden />
-        <span>适应画布</span>
+        <span>{t('canvas.fit')}</span>
       </button>
       <span className="studio-canvas-controls__zoom-divider" />
       {ZOOM_PRESETS.map((preset) => {
@@ -139,57 +141,57 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
   )
 
   return (
-    <div className="studio-canvas-controls" aria-label="画布视图控件">
+    <div className="studio-canvas-controls" aria-label={t('canvas.viewControls')}>
       <div className="studio-canvas-controls__bar">
         {studioMode === 'free' && !readOnly ? (
           <>
-            <StudioCanvasTooltip title="画布面板">
+            <StudioCanvasTooltip title={t('canvas.panel')}>
               <Button
                 className={`studio-canvas-tool${!leftCollapsed ? ' is-active' : ''}`}
                 type="text"
                 icon={<ApartmentOutlined />}
-                aria-label="打开画布面板"
+                aria-label={t('canvas.openPanel')}
                 aria-pressed={!leftCollapsed}
                 data-studio-guide="planning"
                 onClick={() => setLeftCollapsed(!leftCollapsed)}
               />
             </StudioCanvasTooltip>
-            <StudioCanvasTooltip title={hideEdges ? '显示节点连线' : '隐藏节点连线'}>
+            <StudioCanvasTooltip title={hideEdges ? t('canvas.showEdges') : t('canvas.hideEdges')}>
               <Button
                 className={`studio-canvas-tool${hideEdges ? ' is-active' : ''}`}
                 type="text"
                 icon={<NodeIndexOutlined />}
-                aria-label={hideEdges ? '显示节点连线' : '隐藏节点连线'}
+                aria-label={hideEdges ? t('canvas.showEdges') : t('canvas.hideEdges')}
                 aria-pressed={hideEdges}
                 onClick={() => setHideEdges(!hideEdges)}
               />
             </StudioCanvasTooltip>
-            <StudioCanvasTooltip title={gridSnapEnabled ? '关闭网格吸附' : '开启网格吸附'}>
+            <StudioCanvasTooltip title={gridSnapEnabled ? t('canvas.disableSnap') : t('canvas.enableSnap')}>
               <Button
                 className={`studio-canvas-tool${gridSnapEnabled ? ' is-active' : ''}`}
                 type="text"
                 icon={<AppstoreOutlined />}
-                aria-label={gridSnapEnabled ? '关闭网格吸附' : '开启网格吸附'}
+                aria-label={gridSnapEnabled ? t('canvas.disableSnap') : t('canvas.enableSnap')}
                 aria-pressed={gridSnapEnabled}
                 onClick={() => setGridSnapEnabled(!gridSnapEnabled)}
               />
             </StudioCanvasTooltip>
-            <StudioCanvasTooltip title="按连线方向整理画布">
+            <StudioCanvasTooltip title={t('canvas.arrangeConnected')}>
               <Button
                 className="studio-canvas-tool"
                 type="text"
                 icon={<LayoutOutlined />}
-                aria-label="整理画布"
+                aria-label={t('canvas.arrange')}
                 disabled={!tidyTargetCount}
                 onClick={tidyCanvasAndFit}
               />
             </StudioCanvasTooltip>
-            <StudioCanvasTooltip title={miniMapDisabled ? '节点过多，已停用小地图' : miniMapOpen ? '关闭小地图' : '打开小地图'}>
+            <StudioCanvasTooltip title={miniMapDisabled ? t('canvas.minimapLimit') : miniMapOpen ? t('canvas.closeMinimap') : t('canvas.openMinimap')}>
               <Button
                 className={`studio-canvas-tool${miniMapOpen ? ' is-active' : ''}`}
                 type="text"
                 icon={<AimOutlined />}
-                aria-label={miniMapDisabled ? '小地图已停用' : miniMapOpen ? '关闭小地图' : '打开小地图'}
+                aria-label={miniMapDisabled ? t('canvas.minimapOff') : miniMapOpen ? t('canvas.closeMinimap') : t('canvas.openMinimap')}
                 aria-pressed={miniMapOpen}
                 disabled={miniMapDisabled}
                 onClick={() => setMiniMapOpen(!miniMapOpen)}
@@ -197,7 +199,7 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
             </StudioCanvasTooltip>
             <span className="studio-canvas-controls__divider" />
             <StudioCanvasTooltip
-              title={`当前${themeModeLabel}${isAutomatic ? `（${theme === 'opal' ? '月白' : '柔雾'}，按时间）` : ''}，点击切换${nextThemeModeLabel}`}
+              title={t('canvas.switchTheme', { current: themeModeLabel, next: nextThemeModeLabel })}
             >
               <Button
                 className="studio-canvas-tool studio-canvas-theme-toggle"
@@ -212,7 +214,7 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
                     ) : null}
                   </span>
                 )}
-                aria-label={`主题模式：${themeModeLabel}${isAutomatic ? `，当前显示${theme === 'opal' ? '月白' : '柔雾'}` : ''}；切换到${nextThemeModeLabel}`}
+                aria-label={t('canvas.switchTheme', { current: themeModeLabel, next: nextThemeModeLabel })}
                 onClick={toggleTheme}
               />
             </StudioCanvasTooltip>
@@ -228,11 +230,11 @@ function StudioCanvasControlsComponent({ readOnly = false }: { readOnly?: boolea
           classNames={{ root: 'studio-canvas-controls__zoom-popover' }}
           content={zoomPanel}
         >
-          <StudioCanvasTooltip title="缩放选项" open={zoomOpen ? false : undefined}>
+          <StudioCanvasTooltip title={t('canvas.zoomOptions')} open={zoomOpen ? false : undefined}>
             <button
               type="button"
               className={`studio-canvas-controls__zoom${zoomOpen ? ' is-active' : ''}`}
-              aria-label={`当前缩放 ${Math.round(zoom * 100)}%，打开缩放选项`}
+              aria-label={t('canvas.currentZoom', { zoom: zoom.toLocaleString(language, { style: 'percent' }) })}
               aria-expanded={zoomOpen}
             >
               <MinusOutlined className="studio-canvas-controls__zoom-glyph" aria-hidden />

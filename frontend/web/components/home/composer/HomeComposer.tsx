@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { useCallback, useEffect, useRef, useState, useTransition, type CSSProperties } from 'react'
 import dynamic from 'next/dynamic'
@@ -36,7 +37,7 @@ import type { AspectRatioOption } from '~/utils/aspectRatioPicker'
 import { CREATE_FIRST_STEP_DEFAULTS } from '~/utils/createFirstStepDefaults'
 import { canvasAssistantAttachmentKind, canvasAssistantLibraryAttachment, type CanvasAssistantAttachment } from '@/utils/canvas/canvasAssistantAttachment'
 import type { CanvasHomeAssistantChoices } from '@/utils/canvas/canvasHomeAssistantDraft'
-import { apiErrorMessage } from '@/utils/apiError'
+import { localizeRequestError } from '@/i18n/locale'
 import { useCanvasGatewayIdentity } from '@/hooks/studio/useCanvasGatewayIdentity'
 import {
   HOME_COMPOSER_ACTION_CARDS,
@@ -65,11 +66,11 @@ const ACTION_CARD_IMAGE_URLS: Record<HomeComposerActionCardDef['imageFile'], Act
   'study.png': [assetUrl(tutorialPosterRaw), null]
 }
 
-const ACTION_CARD_DESCRIPTIONS = {
-  movie: '电影 / 短片',
-  series: '多集剧本，角色一致',
-  studio: '图 · 视频 · 音频自由编排',
-  tutorial: '三分钟上手'
+const ACTION_CARD_COPY = {
+  movie: ['composer.makeFilm', 'composer.cardFilmDescription'],
+  series: ['composer.makeSeries', 'composer.cardSeriesDescription'],
+  studio: ['composer.cardCanvas', 'composer.cardCanvasDescription'],
+  tutorial: ['composer.cardHelp', 'composer.cardHelpDescription'],
 } as const
 
 const RATIO_OPTIONS: AspectRatioOption<HomeComposerRatio>[] = [
@@ -121,8 +122,9 @@ export interface HomeComposerProps {
 }
 
 export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeComposerProps) {
+  const { language, t } = useUiLanguage()
   const { name } = useSiteBrand()
-  const homeTitle = `和 ${name} 一起`
+  const homeTitle = t('composer.title', { name })
   const homeCreateModal = useHomeShellCreateModal()
   const homeTheme = useHomeTheme()
   const composerRef = useRef<HTMLDivElement | null>(null)
@@ -257,11 +259,11 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
   async function onUploadScript(file: File) {
     if (importingScript.current || homeCreateModal.createConfirmLoading) return
     if (!isLoggedIn) {
-      onRequireLogin('导入剧本')
+      onRequireLogin(t('composer.importScript'))
       return
     }
     if (!scriptLimits) {
-      message.warning('尚未取得剧本字数限制，请稍候重试')
+      message.warning(t('composer.waitForLimit'))
       return
     }
     importingScript.current = true
@@ -270,7 +272,7 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
       const input = await readHomeScreenplayFile(file, scriptLimits)
       await homeCreateModal.createFromComposer({ input, globalSetting: setting })
     } catch (error) {
-      message.warning(error instanceof Error ? error.message : '无法读取该文件')
+      message.warning(localizeRequestError(error, t, t('composer.readFileFailed')))
     } finally {
       importingScript.current = false
       setReadingScript(false)
@@ -280,16 +282,16 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
   function onSend() {
     if (importingScript.current) return
     if (!isLoggedIn) {
-      onRequireLogin('发送创作需求')
+      onRequireLogin(t('composer.send'))
       return
     }
     if (mode === 'canvas') {
       if (!canvasPrompt.trim()) {
-        message.warning('请描述你的画布创作想法')
+        message.warning(t('composer.describeCanvas'))
         return
       }
       if (canvasPrompt.trim().length > MAX_COMPOSER_PROMPT_CHARS) {
-        message.warning(`创作内容不能超过 ${MAX_COMPOSER_PROMPT_CHARS.toLocaleString('zh-CN')} 字`)
+        message.warning(t('composer.tooLong', { limit: MAX_COMPOSER_PROMPT_CHARS.toLocaleString(language) }))
         return
       }
       const submittedPrompt = canvasPrompt
@@ -306,20 +308,20 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
       return
     }
     if (prompt.trim().length > MAX_COMPOSER_PROMPT_CHARS) {
-      message.warning(`创作内容不能超过 ${MAX_COMPOSER_PROMPT_CHARS.toLocaleString('zh-CN')} 字`)
+      message.warning(t('composer.tooLong', { limit: MAX_COMPOSER_PROMPT_CHARS.toLocaleString(language) }))
       return
     }
     try {
       const input = resolveHomeScreenplayText(prompt, scriptLimits)
       void homeCreateModal.createFromComposer({ input, globalSetting: setting })
     } catch (error) {
-      message.warning(error instanceof Error ? error.message : '无法读取创作内容')
+      message.warning(localizeRequestError(error, t, t('composer.readPromptFailed')))
     }
   }
 
   function onCreateMovie() {
     if (!isLoggedIn) {
-      onRequireLogin('制作大片')
+      onRequireLogin(t('composer.makeFilm'))
       return
     }
     homeCreateModal.openCreateModal({ worksTab: 'film', hideProjectType: true })
@@ -327,7 +329,7 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
 
   function onCreateSeries() {
     if (!isLoggedIn) {
-      onRequireLogin('制作连续剧')
+      onRequireLogin(t('composer.makeSeries'))
       return
     }
     homeCreateModal.openCreateModal({ worksTab: 'series', hideProjectType: true })
@@ -335,7 +337,7 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
 
   function onOpenStudio() {
     if (!isLoggedIn) {
-      onRequireLogin('使用无限画布')
+      onRequireLogin(t('composer.useCanvas'))
       return
     }
     void createCanvasAndEnter()
@@ -376,7 +378,7 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
       onAdd: (items: CanvasAssistantAttachment[]) => {
         if (creatingCanvas || !isLoggedIn) return false
         if (canvasAttachments.length + items.length > 100) {
-          void message.warning('一次最多携带 100 项素材')
+          void message.warning(t('composer.tooManyAssets'))
           return false
         }
         try {
@@ -388,7 +390,7 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
           updateCanvasOptions(current => ({ ...current, attachments: [...current.attachments, ...accepted] }))
           return true
         } catch (cause) {
-          void message.warning(apiErrorMessage(cause, '无法添加素材'))
+          void message.warning(localizeRequestError(cause, t, t('composer.addAssetsFailed')))
           return false
         }
       },
@@ -405,7 +407,7 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
     <>
       <section
         className="home-composer-hero"
-        aria-label="AI 创作"
+        aria-label={t('composer.ai')}
       >
         <HomeUpdates />
         <HomeHeroField />
@@ -442,8 +444,8 @@ export function HomeComposer({ onTutorial, onRequireLogin, isLoggedIn }: HomeCom
                 return (
                   <ActionCard
                     key={card.kind}
-                    title={card.title}
-                    description={ACTION_CARD_DESCRIPTIONS[card.kind]}
+                    title={t(ACTION_CARD_COPY[card.kind][0])}
+                    description={t(ACTION_CARD_COPY[card.kind][1])}
                     imageUrls={ACTION_CARD_IMAGE_URLS[card.imageFile]}
                     comingSoonLabel={card.comingSoon ? card.comingSoonLabel : undefined}
                     onClick={clickTarget ? actionClicks[clickTarget] : undefined}
@@ -531,6 +533,7 @@ function ActionCard({
   onboardingId?: string
   busy?: boolean
 }) {
+  const { t } = useUiLanguage()
   const comingSoon = Boolean(comingSoonLabel)
   return (
     <button
@@ -543,7 +546,7 @@ function ActionCard({
       aria-label={comingSoon && comingSoonLabel ? `${title}，${comingSoonLabel}` : busy ? `${title}，正在创建` : title}
     >
       <span className="home-composer-action-card__label">
-        <strong>{comingSoon ? comingSoonLabel : busy ? '正在创建…' : title}</strong>
+        <strong>{comingSoon ? comingSoonLabel : busy ? t('canvas.creating') : title}</strong>
         <small>{description}</small>
       </span>
       <span className="home-composer-action-card__deck" aria-hidden="true">

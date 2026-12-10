@@ -2,6 +2,7 @@
 
 /** 时间轴五条轨道（视频/音量/配音/字幕/音乐）的 JSX 拆分；随主组件每次渲染同步刷新 */
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { EditOutlined } from '@ant-design/icons'
 import {
   clipStyle,
@@ -42,6 +43,7 @@ import {
 } from './types'
 
 export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCtx; emptyImageIconUrl: string }) {
+  const { t } = useUiLanguage()
   const S = ctx.state
   const videoClips = S.videoClips.value
   const voiceItems = S.voiceItems.value
@@ -74,7 +76,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
     const emptyItem: TimelineAudioItem = {
       id: 'music-empty',
       kind: 'music',
-      name: '无音乐',
+      name: t('preview.noMusic'),
       url: '',
       start: 0,
       duration: total,
@@ -100,7 +102,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
   return (
     <>
       <div className="track-row track-row-video">
-        <div className="track-label">视频</div>
+        <div className="track-label">{t('preview.videoTrack')}</div>
         <div className="track-strip track-strip-video" data-track="video">
           {videoClips.map((clip) => (
             <div
@@ -151,7 +153,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                   }}
                 >
                   <EditOutlined />
-                  编辑视频
+                  {t('preview.editVideo')}
                 </button>
               </div>
               <span
@@ -174,7 +176,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
       </div>
 
       <div className="track-row track-row-volume">
-        <div className="track-label">音量</div>
+        <div className="track-label">{t('preview.volume')}</div>
         <div className="track-strip track-strip-volume">
           {videoClips.map((clip, clipIndex) => (
             <div
@@ -206,7 +208,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
       </div>
 
       <div className="track-row track-row-aux track-row-dubbing">
-        <div className="track-label">配音</div>
+        <div className="track-label">{t('preview.voiceTrack')}</div>
         <div
           className="track-strip track-strip-aux track-strip-dubbing track-strip-clickable"
           data-track="voice"
@@ -241,7 +243,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
               }}
             >
               <div className="dubbing-wave-layer" aria-hidden="true" />
-              <span className="clip-text">{item.name || '有配音'}</span>
+              <span className="clip-text">{item.name || t('preview.hasVoice')}</span>
               <div className="clip-hover-mask clip-hover-mask-dubbing">
                 <button
                   type="button"
@@ -252,7 +254,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                   }}
                 >
                   <EditOutlined />
-                  编辑配音
+                  {t('preview.editDubbing')}
                 </button>
               </div>
               <span
@@ -282,7 +284,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                 onMissingVoiceClick(ctx, clip.id)
               }}
             >
-              <span className="clip-text">无配音</span>
+              <span className="clip-text">{t('preview.noVoice')}</span>
               <div className="clip-hover-mask clip-hover-mask-dubbing">
                 <button
                   type="button"
@@ -293,7 +295,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                   }}
                 >
                   <EditOutlined />
-                  编辑配音
+                  {t('preview.editDubbing')}
                 </button>
               </div>
             </div>
@@ -302,7 +304,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
       </div>
 
       <div className="track-row track-row-aux track-row-subtitle">
-        <div className="track-label">字幕</div>
+        <div className="track-label">{t('preview.subtitleTrack')}</div>
         <div
           ref={ctx.dom.subtitleStripRef}
           className="track-strip track-strip-aux track-strip-subtitle track-strip-clickable"
@@ -333,7 +335,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                 onClipPointerDown(ctx, e, 'subtitle', item.id)
               }}
             >
-              <span className="clip-text">{item.text || '有字幕'}</span>
+              <span className="clip-text">{item.text || t('preview.hasSubtitles')}</span>
               <div className="clip-hover-mask clip-hover-mask-subtitle">
                 <button
                   type="button"
@@ -344,7 +346,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                   }}
                 >
                   <EditOutlined />
-                  编辑字幕
+                  {t('preview.editSubtitles')}
                 </button>
               </div>
               <span
@@ -374,7 +376,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                 onMissingSubtitleClick(ctx, clip.id)
               }}
             >
-              <span className="clip-text">无字幕</span>
+              <span className="clip-text">{t('preview.noSubtitles')}</span>
               <div className="clip-hover-mask clip-hover-mask-subtitle">
                 <button
                   type="button"
@@ -385,7 +387,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                   }}
                 >
                   <EditOutlined />
-                  编辑字幕
+                  {t('preview.editSubtitles')}
                 </button>
               </div>
             </div>
@@ -397,7 +399,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
       </div>
 
       <div className="track-row track-row-aux track-row-music">
-        <div className="track-label">音乐</div>
+        <div className="track-label">{t('preview.musicTrack')}</div>
         <div className="track-strip track-strip-aux track-strip-music" data-track="music">
           {musicDisplayBars.map((bar) => (
             <div
@@ -432,7 +434,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                     aria-hidden="true"
                   />
                 )}
-              <span className="clip-text">{bar.empty ? '无音乐' : bar.item.name}</span>
+              <span className="clip-text">{bar.empty ? t('preview.noMusic') : bar.item.name}</span>
               <div className="clip-hover-mask clip-hover-mask-music">
                 <button
                   type="button"
@@ -443,7 +445,7 @@ export function TimelineTracks({ ctx, emptyImageIconUrl }: { ctx: VideoPreviewCt
                   }}
                 >
                   <EditOutlined />
-                  编辑音乐
+                  {t('preview.editMusic')}
                 </button>
               </div>
             </div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import '@xyflow/react/dist/style.css'
 import { retiredFlowCanvasHref } from '~/utils/retiredFlowCanvas'
@@ -51,6 +52,7 @@ function StudioPageContent() {
 }
 
 function StudioWorkspaceEntry() {
+  const { t } = useUiLanguage()
   const { name, hasPublicConfig } = useSiteBrand()
   const router = useRouter()
   const query = useSearchParams()
@@ -159,8 +161,8 @@ function StudioWorkspaceEntry() {
   }
   if (!publication && studioMode === 'free' && !authReady) {
     return (
-      <div className="studio-loading-screen" role="status" aria-label="正在恢复画布会话">
-        <div className="studio-loading-screen__brand">{hasPublicConfig ? name : '正在加载画布…'}</div>
+      <div className="studio-loading-screen" role="status" aria-label={t('studio.sessionLoading')}>
+        <div className="studio-loading-screen__brand">{hasPublicConfig ? name : t('studio.canvasLoading')}</div>
       </div>
     )
   }

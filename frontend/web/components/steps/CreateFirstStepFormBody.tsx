@@ -1,5 +1,7 @@
 'use client'
 
+import { creationModeLabels, modelStrategyLabels, scriptTypeLabels } from '@/i18n/workflowLabels'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'antd'
 import GlobalSetting from '~/components/steps/GlobalSetting'
@@ -40,6 +42,8 @@ type ProjectTypeValue = 'movie' | 'series'
 type ScriptTypeValue = GlobalSettingScriptType
 type StrategyValue = GlobalSettingModelStrategy
 type CreationModeValue = GlobalSettingCreationMode
+
+
 
 export interface CreateFirstStepFormBodyProps {
   open: boolean
@@ -144,6 +148,7 @@ export function CreateFirstStepFormBody({
   onCreationModeChange,
   onModelValueChange
 }: CreateFirstStepFormBodyProps) {
+  const { language, t } = useUiLanguage()
   // 事件回调 / async 流程读最新 props（等价于 Vue props 响应式引用）
   const propsRef = useRef({ open, projectType, flowEditMode, pageLayout, syncProjectTypeFromParent })
   propsRef.current = { open, projectType, flowEditMode, pageLayout, syncProjectTypeFromParent }
@@ -460,7 +465,7 @@ export function CreateFirstStepFormBody({
       <div className="left-panel">
         <div className="head_box">
           <img src={unionLeftIcon} alt="" />
-          <h4 className="block-title">基本信息</h4>
+          <h4 className="block-title">{t('flow.basic')}</h4>
         </div>
         <div className="content_box">
           {contentConfigLocked && (
@@ -472,7 +477,7 @@ export function CreateFirstStepFormBody({
           )}
           {hideProjectType ? null : (
           <div className="field-group inline-options" data-onboarding="create-modal-type">
-            <label className="field-label">作品类型</label>
+            <label className="field-label">{t('flow.projectType')}</label>
             <div className="chip-group">
               {projectTypeOptions.map((opt) => (
                 <button
@@ -482,7 +487,7 @@ export function CreateFirstStepFormBody({
                   aria-disabled={projectTypeLocked}
                   onClick={() => !projectTypeLocked && pickProjectType(opt.value)}
                 >
-                  {opt.label}
+                  {t(opt.value === 'series' ? 'flow.series' : 'flow.movie')}
                 </button>
               ))}
             </div>
@@ -490,14 +495,14 @@ export function CreateFirstStepFormBody({
           )}
 
           <div className="field-group" data-onboarding="create-modal-title">
-            <label className="field-label">作品名称</label>
+            <label className="field-label">{t('studio.workName')}</label>
             <div className="name-input-wrap">
               <input
                 value={title}
                 type="text"
                 maxLength={25}
                 className="name-input"
-                placeholder="请输入作品名称"
+                placeholder={t('flow.namePlaceholder')}
                 onChange={(e) => emitRef.current.onTitleChange(e.target.value)}
               />
               <span className="count-text">{title.length}/25</span>
@@ -505,7 +510,7 @@ export function CreateFirstStepFormBody({
           </div>
 
           <div className="field-group">
-            <label className="field-label">视频比例</label>
+            <label className="field-label">{t('flow.aspectRatio')}</label>
             <div className="ratio-grid">
               {ratioOptions.map((ratio) => (
                 <button
@@ -525,11 +530,11 @@ export function CreateFirstStepFormBody({
           </div>
 
           <div className="field-group inline-options">
-            <label className="field-label">剧本类型</label>
+            <label className="field-label">{t('flow.scriptType')}</label>
             {!enumOptionsLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !scriptTypeOptions.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : (
               <div className="chip-group">
                 {scriptTypeOptions.map((opt) =>
@@ -539,7 +544,7 @@ export function CreateFirstStepFormBody({
                       title={
                         contentConfigLocked
                           ? SERIES_PROJECT_CONFIG_STORYBOARD_LOCKED_HINT
-                          : '暂不支持'
+                          : t('flow.notSupported')
                       }
                     >
                       <span className="chip-tooltip-wrap">
@@ -548,7 +553,7 @@ export function CreateFirstStepFormBody({
                           className={`chip is-disabled${displayScriptType === opt.value ? ' active' : ''}`}
                           disabled
                         >
-                          {opt.label}
+                          {language === 'zh-CN' ? opt.label : t(scriptTypeLabels[opt.value])}
                         </button>
                       </span>
                     </Tooltip>
@@ -559,7 +564,7 @@ export function CreateFirstStepFormBody({
                       className={`chip${displayScriptType === opt.value ? ' active' : ''}`}
                       onClick={() => pickScriptType(opt.value)}
                     >
-                      {opt.label}
+                      {language === 'zh-CN' ? opt.label : t(scriptTypeLabels[opt.value])}
                     </button>
                   )
                 )}
@@ -568,11 +573,11 @@ export function CreateFirstStepFormBody({
           </div>
 
           <div className="field-group inline-options">
-            <label className="field-label">模型策略</label>
+            <label className="field-label">{t('flow.modelStrategy')}</label>
             {!enumOptionsLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !modelStrategyOptions.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : (
               <div className="chip-group">
                 {modelStrategyOptions.map((opt) => (
@@ -583,7 +588,7 @@ export function CreateFirstStepFormBody({
                     disabled={contentConfigLocked}
                     onClick={() => !contentConfigLocked && pickModelStrategy(opt.value)}
                   >
-                    {opt.label}
+                    {language === 'zh-CN' ? opt.label : t(modelStrategyLabels[opt.value])}
                   </button>
                 ))}
               </div>
@@ -591,11 +596,11 @@ export function CreateFirstStepFormBody({
           </div>
 
           <div className="field-group inline-options">
-            <label className="field-label">创作模式</label>
+            <label className="field-label">{t('flow.creationMode')}</label>
             {!enumOptionsLoaded ? (
-              <p className="dict-placeholder">加载中…</p>
+              <p className="dict-placeholder">{t('common.loading')}</p>
             ) : !creationModeOptions.length ? (
-              <p className="dict-placeholder">暂无数据</p>
+              <p className="dict-placeholder">{t('common.empty')}</p>
             ) : (
               <div className="chip-group">
                 {creationModeOptions.map((opt) =>
@@ -605,7 +610,7 @@ export function CreateFirstStepFormBody({
                       title={
                         contentConfigLocked
                           ? SERIES_PROJECT_CONFIG_STORYBOARD_LOCKED_HINT
-                          : '解说漫暂不支持该创作模式'
+                          : t('flow.unsupportedMode')
                       }
                     >
                       <span className="chip-tooltip-wrap">
@@ -614,7 +619,7 @@ export function CreateFirstStepFormBody({
                           className={`chip is-disabled${displayCreationMode === opt.value ? ' active' : ''}`}
                           disabled
                         >
-                          {opt.label}
+                          {language === 'zh-CN' ? opt.label : t(creationModeLabels[opt.value])}
                         </button>
                       </span>
                     </Tooltip>
@@ -626,7 +631,7 @@ export function CreateFirstStepFormBody({
                           className={`chip${displayCreationMode === opt.value ? ' active' : ''}`}
                           onClick={() => pickCreationMode(opt.value)}
                         >
-                          {opt.label}
+                          {language === 'zh-CN' ? opt.label : t(creationModeLabels[opt.value])}
                         </button>
                       </span>
                     </Tooltip>
@@ -637,7 +642,7 @@ export function CreateFirstStepFormBody({
                       className={`chip${displayCreationMode === opt.value ? ' active' : ''}`}
                       onClick={() => pickCreationMode(opt.value)}
                     >
-                      {opt.label}
+                      {language === 'zh-CN' ? opt.label : t(creationModeLabels[opt.value])}
                     </button>
                   )
                 )}
@@ -650,7 +655,7 @@ export function CreateFirstStepFormBody({
       <div className="right-panel">
         <div className="head_box">
           <img src={unionRightIcon} alt="" />
-          <h4 className="block-title">我的风格库</h4>
+          <h4 className="block-title">{t('flow.styleLibrary')}</h4>
         </div>
         {contentReady && (
           <GlobalSetting
@@ -660,7 +665,7 @@ export function CreateFirstStepFormBody({
             styleLockHint={
               contentConfigLockReason === 'assets'
                 ? PROJECT_CONFIG_ASSETS_STYLE_LOCK_HINT
-                : '已有剧集生成分镜脚本，画面风格仅可查看。'
+                : t('flow.styleReadOnly')
             }
             styleThumbSizePx={107}
             description=""

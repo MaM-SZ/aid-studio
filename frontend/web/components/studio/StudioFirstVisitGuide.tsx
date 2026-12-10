@@ -1,24 +1,26 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
+import type { MessageKey } from '@/i18n/messages'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
 import type { StudioMode } from '@/types/studio'
 import { useAccountOnboardingOnce } from '@/hooks/useAccountOnboardingOnce'
 
-const FREE_STEPS = [
-  { target: '[data-studio-guide="planning"]', title: '从左下角打开开始面板', text: '点击画布左下角的导航图标，可让 Agent 搭结构，也能直接添加十类节点。' },
-  { target: '[data-studio-guide="canvas"]', title: '选中节点就近编辑', text: '单选显示 360px 编辑浮层；多选显示批量工具条。' },
-  { target: '[data-studio-guide="liquid-orb"]', title: '从动效球体打开 AI 助手', text: '空画布居中显示；创建节点后停靠右侧，也可拖到任意位置。任务统一放在左侧面板。' }
+const FREE_STEPS: GuideStep[] = [
+  { target: '[data-studio-guide="planning"]', title: 'guide.openStart', text: 'guide.openStartHint' },
+  { target: '[data-studio-guide="canvas"]', title: 'guide.editNode', text: 'guide.editNodeHint' },
+  { target: '[data-studio-guide="liquid-orb"]', title: 'guide.openAssistant', text: 'guide.openAssistantHint' }
 ]
 
-const FLOW_STEPS = [
-  { target: '[data-studio-guide="planning"]', title: '从左下角打开流程导航', text: '点击画布左下角的导航图标，按七步打开原流程编辑器；业务实体由服务端数据生成。' },
-  { target: '[data-studio-guide="canvas"]', title: '选中流程节点就近操作', text: '节点展示真实业务状态，具体参数和生成记录仍在原流程编辑器中操作。' },
-  { target: '[data-studio-guide="conversation"]', title: '从顶栏打开 AI 创作', text: '右侧按作品和剧集隔离对话，并投影真实任务状态。' }
+const FLOW_STEPS: GuideStep[] = [
+  { target: '[data-studio-guide="planning"]', title: 'guide.openWorkflow', text: 'guide.openWorkflowHint' },
+  { target: '[data-studio-guide="canvas"]', title: 'guide.editWorkflow', text: 'guide.editWorkflowHint' },
+  { target: '[data-studio-guide="conversation"]', title: 'guide.openAi', text: 'guide.openAiHint' }
 ]
 
 type GuideRect = { top: number; right: number; bottom: number; left: number; width: number; height: number }
-type GuideStep = (typeof FREE_STEPS)[number]
+type GuideStep = { target: string; title: MessageKey; text: MessageKey }
 
 function stepsFor(studioMode: StudioMode): readonly GuideStep[] {
   return studioMode === 'flow' ? FLOW_STEPS : FREE_STEPS
@@ -39,6 +41,7 @@ function visibleTargetRect(selector: string): GuideRect | null {
 }
 
 export function StudioFirstVisitGuide({ scopeKey, studioMode = 'free' }: { scopeKey: string; studioMode?: StudioMode }) {
+  const { language, t } = useUiLanguage()
   const steps = stepsFor(studioMode)
   const storageKey = `aid-studio-guide:v1:${scopeKey}`
   const [step, setStep] = useState(-1)
@@ -122,13 +125,13 @@ export function StudioFirstVisitGuide({ scopeKey, studioMode = 'free' }: { scope
           }} />
         </>
       ) : null}
-      <aside ref={cardRef} style={cardStyle} className="studio-first-guide" role="dialog" aria-label="Studio 首次使用引导">
-        <span>{step + 1} / {steps.length}</span>
-        <strong>{item.title}</strong>
-        <p>{item.text}</p>
+      <aside ref={cardRef} style={cardStyle} className="studio-first-guide" role="dialog" aria-label={t('guide.title')}>
+        <span>{(step + 1).toLocaleString(language)} / {steps.length.toLocaleString(language)}</span>
+        <strong>{t(item.title)}</strong>
+        <p>{t(item.text)}</p>
         <div>
-          <Button size="small" type="text" onClick={() => close('skipped')}>跳过</Button>
-          <Button size="small" type="primary" onClick={() => step === steps.length - 1 ? close('completed') : setStep(step + 1)}>{step === steps.length - 1 ? '完成' : '下一步'}</Button>
+          <Button size="small" type="text" onClick={() => close('skipped')}>{t('guide.skip')}</Button>
+          <Button size="small" type="primary" onClick={() => step === steps.length - 1 ? close('completed') : setStep(step + 1)}>{t(step === steps.length - 1 ? 'guide.done' : 'flow.next')}</Button>
         </div>
       </aside>
     </div>

@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from 'antd'
 import { useStore } from 'zustand'
@@ -17,12 +18,12 @@ import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
 import { createStudioComposerDraft } from '@/stores/studioUi'
 import { useUserStore } from '@/stores/user'
 import type { UserGenerationBaseRequest, UserGenerationResponse, UserImageGenerationRequest, UserVideoGenerationRequest } from '@/types/generation-api'
-import { apiErrorMessage } from '@/utils/apiError'
+import { localizeRequestError } from '@/i18n/locale'
 import { ossRemoteUploadSingle } from '@/utils/business/asset'
 import { userGenerationImage, userGenerationQuote, userGenerationVideo } from '@/utils/business/generation'
 import { canvasThemeFromSite } from '@/utils/studio/studioSiteTheme'
 import { useV10Theme } from '@/utils/v10ThemePreference'
-import { buildHomeMediaRequest, homeMediaCapability, HOME_MEDIA, type HomeMediaKind, type SavedWorkReference } from './homeMediaGeneration'
+import { buildHomeMediaRequest, homeMediaCapability, type HomeMediaKind, type SavedWorkReference } from './homeMediaGeneration'
 import type { StudioComposerRef, StudioNodeData } from '@/types/studio'
 import { HomeGuestModelPicker } from './HomeGuestModelPicker'
 import { useSavedMediaWorks } from './useSavedMediaWorks'
@@ -42,7 +43,8 @@ type Props = {
 }
 
 export function HomeMediaComposer({ kind, token, onRequireLogin, session, blockedReason, initialDraft, beginSubmission, endSubmission, onAccepted }: Props) {
-  const { label } = HOME_MEDIA[kind]
+  const { t } = useUiLanguage()
+  const label = t(kind === 'image' ? 'nav.images' : 'nav.videos')
   const theme = useV10Theme()
   const [store] = useState(() => {
     const draft = createStudioComposerDraft(kind)
@@ -88,9 +90,9 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
   const quoteRequest = requestFor(promptDraft.trim() || (kind === 'image' ? '图片报价' : '生成'))
   const quote = useCanvasQuote(`home-${kind}`, quoteRequest, (payload, signal) => userGenerationQuote(kind, payload, signal))
   const disabledReason = blockedReason || (token ? (
-    (conflictingReferences ? '每次生成请选择一份参考素材' : null)
-    || (uploading ? '正在上传参考图' : models.loading ? '正在读取模型'
-      : models.error || (!model ? '请选择生成模型' : null))
+    (conflictingReferences ? t('media.referenceChoice') : null)
+    || (uploading ? t('media.uploading') : models.loading ? t('media.loadingModels')
+      : (models.error ? t('media.modelsFailed') : null) || (!model ? t('media.modelRequired') : null))
   ) : null)
 
   useEffect(() => {
@@ -134,7 +136,7 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
           ? { ...ref, assetId: referenceUploadId, previewUrl: url } : ref)
       ] })
     } catch (reason) {
-      if (currentAccount()) setError(apiErrorMessage(reason, '参考图上传失败'))
+      if (currentAccount()) setError(localizeRequestError(reason, t, t('media.uploadFailed')))
     } finally {
       uploadingRef.current = false
       if (currentAccount()) setUploading(false)
@@ -170,7 +172,7 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
       if (!response?.task?.taskId) throw new Error('未收到任务编号，请重试')
       onAccepted(response, mounted.current)
     } catch (reason) {
-      if (currentAccount()) setError(apiErrorMessage(reason, '提交生成任务失败，请重试'))
+      if (currentAccount()) setError(localizeRequestError(reason, t, t('media.submitFailed')))
     } finally {
       endSubmission()
       sendingRef.current = false
@@ -178,16 +180,16 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
     }
   }
 
-  const promptHint = kind === 'image' ? '描述想生成的图片' : '描述想生成的视频画面、动作或镜头'
+  const promptHint = kind === 'image' ? t('media.imagePrompt') : t('media.videoPrompt')
 
   return (
-    <section ref={composerRef} className="home-media-input" aria-label={`${label}输入面板`} data-home-theme={theme}>
+    <section ref={composerRef} className="home-media-input" aria-label={t('media.inputPanel', { label })} data-home-theme={theme}>
       <StudioFreeThemeScope themeOverride={canvasThemeFromSite(theme)}>
         <div className="studio-workspace studio-workspace--free home-media-composer">
           <StudioComposerDraftContext.Provider value={store}>
             <StudioComposerFrame
               node={node}
-              placeholder={token ? `${promptHint}，@引用素材` : promptHint}
+              placeholder={token ? t('media.mentionPrompt', { prompt: promptHint }) : promptHint}
               cameraLibrary
               showCredits={Boolean(token)}
               pricingModel={model}
@@ -211,7 +213,7 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
                 onOpenRequest={token ? undefined : onRequireLogin}
                 onApply={prompt => { updateNode({ prompt }); setPromptDraft(prompt) }} />}
               attachmentControl={<>
-                <StudioComposerAttachmentButton progress={uploading ? 0 : null} disabledReason={sending ? '正在发送任务' : undefined} onClick={openFilePicker} />
+                <StudioComposerAttachmentButton progress={uploading ? 0 : null} disabledReason={sending ? t('media.sending') : undefined} onClick={openFilePicker} />
                 <input ref={referenceInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => {
                   const file = event.target.files?.[0]
                   event.target.value = ''
@@ -232,7 +234,7 @@ export function HomeMediaComposer({ kind, token, onRequireLogin, session, blocke
         </div>
       </StudioFreeThemeScope>
       {quote.error && <div className="home-media-form-error" role="alert">
-        {quote.error} <Button type="link" size="small" onClick={quote.refresh}>重新报价</Button>
+        {t('media.quoteFailed')} <Button type="link" size="small" onClick={quote.refresh}>{t('media.quoteAgain')}</Button>
       </div>}
       {error && <p className="home-media-form-error" role="alert">{error}</p>}
     </section>

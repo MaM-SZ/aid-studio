@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { LinkOutlined } from '@ant-design/icons'
 import { StudioChromeIcon } from '../theme/StudioChromeIcon'
 import { useStudioModels } from '@/hooks/studio/useStudioCatalog'
@@ -24,6 +25,7 @@ import { useCanvasComposerModel } from '@/hooks/studio/useCanvasComposerModel'
 import { studioExplicitModelSelection } from '@/utils/studio/studioExplicitModelSelection'
 
 export function StudioImageComposer({ node: original }: { node: StudioCanvasNode }) {
+  const { t } = useUiLanguage()
   const referencePicker = useStudioUiStore((state) => state.referencePicker)
   const beginReferencePick = useStudioUiStore((state) => state.beginReferencePick)
   const cancelReferencePick = useStudioUiStore((state) => state.cancelReferencePick)
@@ -45,13 +47,13 @@ export function StudioImageComposer({ node: original }: { node: StudioCanvasNode
   const options = node.data.generationOptions ?? {}
   const sceneCode = resolveStudioComposerGenSceneCode(node.data)
   const submitDisabledReason = canvasRuntime && canvasModels.loading
-    ? '正在读取图片模型'
+    ? t('media.loadingModels')
     : canvasRuntime && canvasModels.error
-    ? canvasModels.error
+    ? t('media.modelsFailed')
     : canvasRuntime && !composerModels.some(item => item.modelCode === node.data.model)
-    ? '请选择生成模型'
+    ? t('media.modelRequired')
     : hasComposition
-    ? (hasSource ? actions.reasonFor('edit') : '请保留参考图后再生成')
+    ? (hasSource ? actions.reasonFor('edit') : t('composer.retainReference'))
     : node.data.mediaUrl
       ? actions.reasonFor('edit')
       : actions.reasonFor('storyboard')
@@ -80,7 +82,7 @@ export function StudioImageComposer({ node: original }: { node: StudioCanvasNode
       }}
       topLeft={
         <>
-          <StudioComposerChip icon={<StudioChromeIcon name="link" fallback={<LinkOutlined />} />} label={pickingRef ? '点选参考节点' : '参考'} active={pickingRef} onClick={togglePicking} />
+          <StudioComposerChip icon={<StudioChromeIcon name="link" fallback={<LinkOutlined />} />} label={pickingRef ? t('composer.pickReference') : t('composer.reference')} active={pickingRef} onClick={togglePicking} />
           <StudioStylePicker node={node} />
           {canvasRuntime ? <StudioCameraMovePanel imageOnly /> : null}
         </>
@@ -96,7 +98,7 @@ export function StudioImageComposer({ node: original }: { node: StudioCanvasNode
             optionsLoading={Boolean(canvasRuntime && canvasModels.loading)}
             optionsError={canvasRuntime ? canvasModels.error : undefined}
             optionsReload={canvasRuntime ? canvasModels.reload : undefined}
-            ariaLabel="选择生成模型"
+            ariaLabel={t('media.pickGenerationModel')}
             selectedModelMeta={{ modelName: node.data.modelName, isFree: node.data.modelIsFree, costCredits: node.data.modelCostCredits }}
             syncDefaults={!canvasRuntime}
             preserveInvalidSelection={Boolean(canvasRuntime)}

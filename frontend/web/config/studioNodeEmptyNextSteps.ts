@@ -1,3 +1,4 @@
+import type { MessageKey } from '@/i18n/messages'
 import type { StudioNodeKind } from '@/types/studio'
 
 export type StudioEmptyPresetId =
@@ -21,33 +22,33 @@ export type StudioNodeEmptyNextStepAction =
 
 export interface StudioNodeEmptyNextStep {
   id: string
-  label: string
+  label: MessageKey
   action: StudioNodeEmptyNextStepAction
 }
 
 const NEXT_STEPS: Partial<Record<StudioNodeKind, readonly StudioNodeEmptyNextStep[]>> = {
   text: [
-    { id: 'write', label: '自己编写', action: { type: 'enter-text-rich-edit' } },
-    { id: 'text-video', label: '文生视频', action: { type: 'apply-preset', presetId: 'text-to-video' } },
-    { id: 'image-prompt', label: '图片反推提示词', action: { type: 'apply-preset', presetId: 'image-to-prompt' } },
-    { id: 'text-audio', label: '文字生音乐', action: { type: 'apply-preset', presetId: 'text-to-audio' } }
+    { id: 'write', label: 'node.write', action: { type: 'enter-text-rich-edit' } },
+    { id: 'text-video', label: 'node.textVideo', action: { type: 'apply-preset', presetId: 'text-to-video' } },
+    { id: 'image-prompt', label: 'node.imagePrompt', action: { type: 'apply-preset', presetId: 'image-to-prompt' } },
+    { id: 'text-audio', label: 'node.textAudio', action: { type: 'apply-preset', presetId: 'text-to-audio' } }
   ],
   image: [
-    { id: 'image-image', label: '图生图', action: { type: 'upload-then-link-img2img' } },
-    { id: 'image-hd', label: '图片高清', action: { type: 'apply-preset', presetId: 'image-hd' } }
+    { id: 'image-image', label: 'node.imageImage', action: { type: 'upload-then-link-img2img' } },
+    { id: 'image-hd', label: 'node.imageHd', action: { type: 'apply-preset', presetId: 'image-hd' } }
   ],
   video: [
-    { id: 'image-video', label: '图生视频', action: { type: 'apply-preset', presetId: 'image-to-video' } },
-    { id: 'first-video', label: '首帧生视频', action: { type: 'apply-preset', presetId: 'first-frame-to-video' } },
-    { id: 'first-last-video', label: '首尾帧生视频', action: { type: 'apply-preset', presetId: 'first-last-frame-to-video' } }
+    { id: 'image-video', label: 'node.imageVideo', action: { type: 'apply-preset', presetId: 'image-to-video' } },
+    { id: 'first-video', label: 'node.firstVideo', action: { type: 'apply-preset', presetId: 'first-frame-to-video' } },
+    { id: 'first-last-video', label: 'node.firstLastVideo', action: { type: 'apply-preset', presetId: 'first-last-frame-to-video' } }
   ],
   voice: [
-    { id: 'audio-video', label: '音频生视频', action: { type: 'apply-preset', presetId: 'audio-image-to-video' } }
+    { id: 'audio-video', label: 'node.audioVideo', action: { type: 'apply-preset', presetId: 'audio-image-to-video' } }
   ],
   storyboard_script: [
-    { id: 'write-storyboard', label: '自己编写分镜脚本', action: { type: 'open-storyboard-workflow' } },
-    { id: 'script-storyboard', label: '剧本生成分镜脚本', action: { type: 'apply-preset', presetId: 'script-to-storyboard' } },
-    { id: 'characters-storyboard', label: '角色生成分镜脚本', action: { type: 'apply-preset', presetId: 'characters-to-storyboard' } }
+    { id: 'write-storyboard', label: 'node.writeStoryboard', action: { type: 'open-storyboard-workflow' } },
+    { id: 'script-storyboard', label: 'node.scriptStoryboard', action: { type: 'apply-preset', presetId: 'script-to-storyboard' } },
+    { id: 'characters-storyboard', label: 'node.charactersStoryboard', action: { type: 'apply-preset', presetId: 'characters-to-storyboard' } }
   ]
 }
 

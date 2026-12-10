@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { CloseOutlined,LoadingOutlined } from '@ant-design/icons'
 import { Modal } from 'antd'
 import ModalTitleWatermark from '~/components/ModalTitleWatermark'
@@ -66,9 +67,10 @@ export function CreateFirstStepModal({
   onModelValueChange,
   onConfirm
 }: CreateFirstStepModalProps) {
-  const confirmButtonLabel = flowEditMode ? '保存' : '创建作品'
-  const confirmLoadingLabel = flowEditMode ? '保存中…' : '创建中…'
-  const modalTitleText = flowEditMode ? '项目配置' : '新建项目'
+  const { t } = useUiLanguage()
+  const confirmButtonLabel = flowEditMode ? t('common.save') : t('flow.createWork')
+  const confirmLoadingLabel = flowEditMode ? t('flow.saving') : t('flow.createdLoading')
+  const modalTitleText = flowEditMode ? t('flow.settings') : t('flow.new')
 
   function onConfirmClick() {
     if (confirmLoading) return
@@ -90,7 +92,7 @@ export function CreateFirstStepModal({
         <button
           className={`close-btn${confirmLoading ? ' is-disabled' : ''}`}
           type="button"
-          aria-label={`关闭${modalTitleText}`}
+          aria-label={t('common.close')}
           disabled={confirmLoading}
           onClick={() => !confirmLoading && onOpenChange(false)}
         >
@@ -132,7 +134,7 @@ export function CreateFirstStepModal({
             className={`btn btn-secondary${confirmLoading ? ' is-disabled' : ''}`}
             onClick={() => !confirmLoading && onOpenChange(false)}
           >
-            <div className="text-gradient">取消</div>
+            <div className="text-gradient">{t('common.cancel')}</div>
           </button>
           <button
             type="button"

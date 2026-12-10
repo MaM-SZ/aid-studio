@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useSiteBrand } from '@/hooks/useAuthPublicConfig'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
@@ -84,6 +85,7 @@ function useRouteReadySignal(onReady: () => void) {
 }
 
 export function AppShellOverlay() {
+  const { t } = useUiLanguage()
   usePublicSiteHead()
 
   const pathname = usePathname()
@@ -287,9 +289,9 @@ export function AppShellOverlay() {
           className="global-page-loading aid-loading-screen"
           role="status"
           aria-live="polite"
-          aria-label="页面加载中"
+          aria-label={t('common.pageLoading')}
         >
-          <AppLoadingIndicator label="页面加载中…" brand={brandDisplayName} />
+          <AppLoadingIndicator label={t('common.pageLoading')} brand={brandDisplayName} />
         </div>
       )}
 
@@ -298,7 +300,7 @@ export function AppShellOverlay() {
       {/* OnboardingProvider 已由 app/layout.tsx 挂载（原 app.vue 在此处挂载），不重复挂载 */}
 
       {routeOverlayVisible && (
-        <RouteLoadingScreen label="正在进入创作流程…" brand={brandDisplayName} />
+        <RouteLoadingScreen label={t('flow.entering')} brand={brandDisplayName} />
       )}
     </>
   )

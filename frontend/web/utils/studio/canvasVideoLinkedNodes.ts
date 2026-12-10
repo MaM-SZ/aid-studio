@@ -1,3 +1,4 @@
+import type { Translate } from '@/i18n/messages'
 import type { StudioCanvasNode, StudioComposerRef, StudioNodeData } from '@/types/studio'
 import { studioNodeToComposerRef } from '@/utils/studio/studioReferencePicker'
 
@@ -174,17 +175,21 @@ function linkRule(choice: LinkChoice): ((links: CanvasVideoNodeLinks) => boolean
   return null
 }
 
-function disabledHint(choice: LinkChoice, links: CanvasVideoNodeLinks): string | undefined {
+function disabledHint(choice: LinkChoice, links: CanvasVideoNodeLinks, t?: Translate): string | undefined {
   const text = `${choice.code} ${choice.label ?? ''}`
   if (/全能参考|参考生视频|reference_to_video|omni_reference|multimodal_reference/.test(text)) {
     if (links.audioCount && choice.referenceAudioRequiresVisualInput) {
-      return '当前模型引用音频时需要同时添加图片或视频'
+      return t?.('composer.linkAudioWithVisual') ?? '当前模型引用音频时需要同时添加图片或视频'
     }
-    return choice.maxReferenceImages === undefined ? REFERENCE_HINT : `需要连接参考素材（最多 ${choice.maxReferenceImages} 张图片）`
+    return choice.maxReferenceImages === undefined
+      ? (t?.('composer.linkReference') ?? REFERENCE_HINT)
+      : (t?.('composer.linkReferenceWithLimit', { max: choice.maxReferenceImages }) ?? `需要连接参考素材（最多 ${choice.maxReferenceImages} 张图片）`)
   }
-  if (/首尾帧|收尾帧|start_end_to_video|first_last|edge_to_video/.test(text)) return START_END_HINT
+  if (/首尾帧|收尾帧|start_end_to_video|first_last|edge_to_video/.test(text)) return t?.('composer.linkFramePair') ?? START_END_HINT
   if (choice.code === 'image_to_video' || /图生视频|image_to_video/.test(text)) {
-    return choice.maxReferenceImages === 1 ? '需要连接 1 个首帧图片节点' : IMAGE_TO_VIDEO_HINT
+    return choice.maxReferenceImages === 1
+      ? (t?.('composer.linkFirstFrame') ?? '需要连接 1 个首帧图片节点')
+      : (t?.('composer.linkImage') ?? IMAGE_TO_VIDEO_HINT)
   }
   return undefined
 }
@@ -192,8 +197,9 @@ function disabledHint(choice: LinkChoice, links: CanvasVideoNodeLinks): string |
 /** 文生视频始终可选。图生视频、首尾帧、全能参考按已连接节点数量判断。 */
 export function canvasVideoCapabilityAvailability(
   choice: LinkChoice,
-  links: CanvasVideoNodeLinks
+  links: CanvasVideoNodeLinks,
+  t?: Translate
 ): CanvasVideoCapabilityAvailability {
   const allowed = linkRule(choice)?.(links) ?? true
-  return allowed ? { allowed: true } : { allowed: false, disabledHint: disabledHint(choice, links) }
+  return allowed ? { allowed: true } : { allowed: false, disabledHint: disabledHint(choice, links, t) }
 }

@@ -18,6 +18,7 @@
  * defineExpose：无。
  */
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useContext, useEffect, useRef } from 'react'
 import { LoadingOutlined } from '@ant-design/icons'
 import { GENERATING_CENTER_ICON_URL } from '~/utils/generatingCenterIcon'
@@ -75,6 +76,7 @@ import './scene-character-prop/scene-character-prop-cards.css'
 import './scene-character-prop/scene-character-prop-forms.css'
 
 export function SceneCharacterProp(rawProps: SceneCharacterPropProps) {
+  const { t } = useUiLanguage()
   /** withDefaults：isExtracting=false、extractingStage='scene' */
   const props: ResolvedSceneCharacterPropProps = {
     ...rawProps,
@@ -458,7 +460,7 @@ export function SceneCharacterProp(rawProps: SceneCharacterPropProps) {
     }
     if (!ctx.step3AssetBootstrapReady.value || ctx.tabAssetLoading.value[activeTab]) return
     clearStudioFlowRpsAssetIntent(pid, currentEpisodeId)
-    message.warning('未找到对应的素材实体，请刷新素材列表后重试')
+    message.warning(t('flow.assetEntityMissing'))
   }, [
     activeTab,
     currentEpisodeId,
@@ -484,14 +486,14 @@ export function SceneCharacterProp(rawProps: SceneCharacterPropProps) {
       {!isExtracting && scriptChangeLightBannerVisible ? (
         <div className="scp-script-change-banner" role="status" aria-live="polite">
           <span className="scp-script-change-banner__text">
-            剧本有实质性更新，可继续提取或重新提取素材。
+            {t('flow.scriptUpdated')}
           </span>
           <div className="scp-script-change-banner__actions">
             <Button type="link" size="small" onClick={ctx.onScriptChangeGoExtract}>
-              去提取
+              {t('flow.extractAssets')}
             </Button>
             <Button type="text" size="small" onClick={ctx.onScriptChangeDismissBanner}>
-              关闭
+              {t('common.close')}
             </Button>
           </div>
         </div>
@@ -511,7 +513,7 @@ export function SceneCharacterProp(rawProps: SceneCharacterPropProps) {
             <div className="extracting-actions">
               <button type="button" className="scp-stop-extract-btn" onClick={ctx.emitStopExtract}>
                 <span className="scp-stop-extract-btn__icon" aria-hidden="true" />
-                停止生成
+                {t('flow.stopGeneration')}
               </button>
             </div>
           </div>

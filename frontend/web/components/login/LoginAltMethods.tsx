@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { Fragment } from 'react'
 import wechatIconMod from '~/assets/img/login/icon-wechat.svg'
 import passwordIconMod from '~/assets/img/login/icon-mima.svg'
@@ -51,15 +52,16 @@ export function LoginAltMethods({
   showCode = true,
   showPassword = true
 }: LoginAltMethodsProps) {
+  const { t } = useUiLanguage()
   const items: { tab: LoginModalTab; icon: string; label: string }[] = []
   if (showWechat && current !== 'wechat') {
-    items.push({ tab: 'wechat', icon: wechatIconUrl, label: '微信扫码登录' })
+    items.push({ tab: 'wechat', icon: wechatIconUrl, label: t('auth.wechat') })
   }
   if (showCode && current !== 'code') {
-    items.push({ tab: 'code', icon: codeIconUrl, label: '验证码登录' })
+    items.push({ tab: 'code', icon: codeIconUrl, label: t('auth.code') })
   }
   if (showPassword && current !== 'password') {
-    items.push({ tab: 'password', icon: passwordIconUrl, label: '密码登录' })
+    items.push({ tab: 'password', icon: passwordIconUrl, label: t('auth.password') })
   }
   if (items.length === 0) return null
 

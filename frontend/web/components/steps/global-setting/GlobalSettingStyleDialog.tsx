@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { ConfigProvider, Modal } from 'antd'
 import type { ReactNode } from 'react'
 
@@ -15,11 +16,14 @@ export function GlobalSettingStyleDialog({
   onOpenChange,
   children
 }: GlobalSettingStyleDialogProps) {
+  const { t } = useUiLanguage()
+  const closable = { disabled: false, 'aria-label': t('common.close') }
   return (
     <ConfigProvider theme={{ token: { zIndexPopupBase: 12000 } }}>
       <Modal
         open={open}
-        title="更多风格"
+        title={t('settings.moreStyles')}
+        closable={closable}
         width={840}
         footer={null}
         centered

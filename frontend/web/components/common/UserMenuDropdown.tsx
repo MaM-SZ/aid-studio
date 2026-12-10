@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import {
 BellOutlined,
 DollarCircleOutlined,
@@ -75,6 +76,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
     },
     ref
   ) {
+    const { t } = useUiLanguage()
     const user = useUserStore((s) => s.user)
     const unreadCount = useUnreadStudioNotifications()
     const globalDismissed = useOnboardingStore((s) => s.globalDismissed)
@@ -158,7 +160,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
 
     async function onDismissGuidance() {
       await onboardingEngine.setGlobalDismissed(true)
-      message.success('已关闭新手引导')
+      message.success(t('account.tourDisabled'))
     }
 
     const avatar = user?.avatar?.trim()
@@ -170,7 +172,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
       if (name) return name
       if (user?.email?.trim()) return user.email.trim()
       if (user?.id) return `ID${user.id}`
-      return '用户'
+      return t('common.user')
     })()
 
     const menuCardUserSub = (() => {
@@ -197,7 +199,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
         className={transitionClass ? `user-menu-dropdown app-account-menu ${transitionClass}` : 'user-menu-dropdown app-account-menu'}
         style={floatingStyle as CSSProperties}
         role="menu"
-        aria-label="用户菜单"
+        aria-label={t('account.userMenu')}
       >
         <div className="user-menu-dropdown__header">
           <div className="user-menu-dropdown__avatar" aria-hidden="true">
@@ -214,7 +216,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
         </div>
         {showWechatNotifyRow ? (
           <div className="user-menu-dropdown__wechat-notify">
-            <Tooltip title={wechatNotifySwitchDisabled ? '请先绑定微信' : ''} placement="top">
+            <Tooltip title={wechatNotifySwitchDisabled ? t('account.bindWechat') : ''} placement="top">
               <div
                 className={
                   wechatNotifySwitchDisabled
@@ -222,7 +224,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
                     : 'user-menu-dropdown__wechat-notify-row'
                 }
               >
-                <span className="user-menu-dropdown__wechat-notify-label">开启微信推送</span>
+                <span className="user-menu-dropdown__wechat-notify-label">{t('account.wechatPush')}</span>
                 <Switch
                   checked={wechatNotifyChecked}
                   disabled={wechatNotifySwitchDisabled || notifyToggling}
@@ -244,7 +246,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
             onClick={() => onMySubmissions?.()}
           >
             <img src={submitIconUrl} alt="" width={16} height={16} className="user-menu-dropdown__item-icon" />
-            <span>我的投稿</span>
+            <span>{t('works.submissions')}</span>
           </button>
           <button
             type="button"
@@ -253,7 +255,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
             onClick={() => onAccountSettings?.()}
           >
             <SettingOutlined aria-hidden />
-            <span>账号设置</span>
+            <span>{t('account.settingsAlias')}</span>
           </button>
           <button
             type="button"
@@ -262,7 +264,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
             onClick={() => onRecharge?.()}
           >
             <WalletOutlined />
-            <span>积分充值</span>
+            <span>{t('nav.topUp')}</span>
           </button>
           <button
             type="button"
@@ -271,7 +273,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
             onClick={() => onFaq?.()}
           >
             <QuestionCircleOutlined />
-            <span>常见问题</span>
+            <span>{t('nav.faq')}</span>
           </button>
           <button
             type="button"
@@ -280,7 +282,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
             onClick={() => onBilling?.()}
           >
             <DollarCircleOutlined />
-            <span>计费说明</span>
+            <span>{t('nav.billing')}</span>
           </button>
           <button
             type="button"
@@ -289,11 +291,11 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
             onClick={onCreditConsume}
           >
             <HistoryOutlined />
-            <span>消耗明细</span>
+            <span>{t('account.usage')}</span>
           </button>
           {onNotifications && <button type="button" className="user-menu-dropdown__item" role="menuitem" onClick={onNotifications}>
             <BellOutlined />
-            <span>消息通知</span>
+            <span>{t('account.notificationsMenu')}</span>
             <NotificationBadge count={unreadCount} />
           </button>}
           {/* 暂时隐藏：关闭引导提示入口 */}
@@ -305,7 +307,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
               onClick={onDismissGuidance}
             >
               <BellOutlined />
-              <span>不再提示引导</span>
+              <span>{t('account.disableTour')}</span>
             </button>
           ) : null}
           <button
@@ -315,7 +317,7 @@ const UserMenuDropdown = forwardRef<FloatingPanelHandle, UserMenuDropdownProps>(
             onClick={() => onLogout?.()}
           >
             <LogoutOutlined />
-            <span>退出登录</span>
+            <span>{t('common.signOut')}</span>
           </button>
         </div>
       </div>,

@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { Tooltip } from 'antd'
 import type { ReactNode } from 'react'
 import {
@@ -55,15 +56,16 @@ export function ComposerSendButton({
   emptyTooltip = COMPOSER_SEND_EMPTY_TOOLTIP,
   className = '',
   leadingContent,
-  pauseTooltip = '暂停生成',
-  pauseBusyTooltip = '正在暂停…',
-  pauseAriaLabel = '暂停生成',
-  resumeTooltip = '继续接收生成内容',
-  resumeAriaLabel = '继续生成',
+  pauseTooltip,
+  pauseBusyTooltip,
+  pauseAriaLabel,
+  resumeTooltip,
+  resumeAriaLabel,
   onSend,
   onPause,
   onResume
 }: ComposerSendButtonProps) {
+  const { t } = useUiLanguage()
   const visualState = resolveComposerSendVisualState({
     mode,
     hasContent,
@@ -77,18 +79,11 @@ export function ComposerSendButton({
     pauseDisabled
   })
 
-  const ariaLabel =
-    visualState === 'loading'
-      ? mode === 'generation' ? '正在生成' : '正在创建项目'
-      : visualState === 'pause'
-        ? pauseDisabled
-          ? '正在暂停生成'
-          : pauseAriaLabel
-        : visualState === 'resume'
-          ? resumeAriaLabel
-          : visualState === 'empty'
-            ? '发送'
-            : '发送'
+  const ariaLabel = visualState === 'loading'
+    ? t(mode === 'generation' ? 'media.generating' : 'media.creatingProject')
+    : visualState === 'pause'
+      ? pauseDisabled ? t('media.pausing') : pauseAriaLabel ?? t('media.pause')
+      : visualState === 'resume' ? resumeAriaLabel ?? t('media.resume') : t('media.send')
 
   const buttonClassName = [
     'composer-send-button',
@@ -161,10 +156,10 @@ export function ComposerSendButton({
     )
   }
   if (visualState === 'pause') {
-    return <Tooltip title={pauseDisabled ? pauseBusyTooltip : pauseTooltip}>{button}</Tooltip>
+    return <Tooltip title={pauseDisabled ? pauseBusyTooltip ?? t('media.pausing') : pauseTooltip ?? t('media.pause')}>{button}</Tooltip>
   }
   if (visualState === 'resume') {
-    return <Tooltip title={resumeTooltip}>{button}</Tooltip>
+    return <Tooltip title={resumeTooltip ?? t('media.resumeReceiving')}>{button}</Tooltip>
   }
   return button
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { casePlazaCardKey, type CasePlazaCardItem } from '~/types/case-plaza'
 import type { CasePlazaFeedStatus } from '~/utils/casePlazaFeedState'
@@ -25,12 +26,13 @@ export interface CasePlazaMasonryProps<T extends CasePlazaCardItem> {
 const HOME_CASE_GUTTER = 8
 
 function CasePlazaPending() {
+  const { t } = useUiLanguage()
   const [visible, setVisible] = useState(false)
   useEffect(() => {
     const timer = window.setTimeout(() => setVisible(true), 200)
     return () => window.clearTimeout(timer)
   }, [])
-  return <div className="case-plaza-pending" role="status" aria-label="正在加载案例">
+  return <div className="case-plaza-pending" role="status" aria-label={t('home.loadingShowcase')}>
     {visible ? <span className="case-plaza-pending__bar" aria-hidden="true" /> : null}
   </div>
 }
@@ -45,6 +47,7 @@ export default function CasePlazaMasonry<T extends CasePlazaCardItem>({
   onOpen,
   appearance = 'default'
 }: CasePlazaMasonryProps<T>) {
+  const { t } = useUiLanguage()
   const containerRef = useRef<HTMLDivElement | null>(null)
   const sentinelRef = useRef<HTMLDivElement | null>(null)
   const [columnCount, setColumnCount] = useState(4)
@@ -155,25 +158,25 @@ export default function CasePlazaMasonry<T extends CasePlazaCardItem>({
       {loadingMore ? (
         <div className="case-plaza-feed__footer" role="status">
           <span className="case-plaza-feed__pulse" aria-hidden="true" />
-          正在加载更多
+          {t('home.loadingMore')}
         </div>
       ) : null}
 
       {status === 'errorMore' ? (
         <div className="case-plaza-feed__footer" role="alert">
-          <span>{error || '加载更多失败'}</span>
+          <span>{t('home.moreFailed')}</span>
           <button
             type="button"
             className="case-plaza-feed__retry"
             onClick={onLoadMore}
           >
-            重试
+            {t('home.reload')}
           </button>
         </div>
       ) : null}
 
       {!hasMore && status === 'ready' ? (
-        <p className="case-plaza-feed__footer">已经到底了</p>
+        <p className="case-plaza-feed__footer">{t('home.end')}</p>
       ) : null}
       </>}
     </div>
@@ -181,15 +184,16 @@ export default function CasePlazaMasonry<T extends CasePlazaCardItem>({
 }
 
 function CasePlazaFeedback({ error, onRetry }: { error?: string; onRetry?: () => void }) {
+  const { t } = useUiLanguage()
   return <div className="case-plaza-feedback" role={error ? 'alert' : 'status'}>
     <svg width="64" height="56" viewBox="0 0 64 56" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
       <rect x="6" y="9" width="34" height="34" rx="7" transform="rotate(-9 6 9)" opacity=".3" />
       <rect x="23" y="8" width="34" height="42" rx="7" /><path d="m33 21 13 8-13 8z" strokeLinejoin="round" />
     </svg>
-    <strong>{error ? '作品暂时无法加载' : '暂无符合条件的案例'}</strong>
-    <p>{error || '试试其他分类，或换个关键词探索更多作品'}</p>
+    <strong>{error ? t('home.galleryFailed') : t('home.galleryEmpty')}</strong>
+    <p>{t(error ? 'home.galleryTryAgain' : 'home.galleryEmptyHint')}</p>
     {error && onRetry ? <button type="button" className="case-plaza-feed__retry" onClick={onRetry}>
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5" /></svg>重新加载
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5" /></svg>{t('common.retry')}
     </button> : null}
   </div>
 }

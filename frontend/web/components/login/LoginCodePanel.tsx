@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { LoadingOutlined } from '@ant-design/icons'
 import { LoginAgreementHint } from './LoginAgreementHint'
 import { LoginModalField } from './LoginModalField'
@@ -47,6 +48,7 @@ export function LoginCodePanel({
   onUnlockAutofill,
   mobileOnly = false
 }: LoginCodePanelProps) {
+  const { t } = useUiLanguage()
   return (
     <form
       className={LOGIN_MODAL_STACK_CLASS}
@@ -68,7 +70,7 @@ export function LoginCodePanel({
           inputMode="numeric"
           maxLength={codeMaxLength}
           value={code}
-          placeholder="请输入验证码"
+          placeholder={t('auth.enterCode')}
           onChange={onCodeChange}
           onUnlockAutofill={onUnlockAutofill}
           suffix={
@@ -78,7 +80,7 @@ export function LoginCodePanel({
               className="cursor-pointer text-sm text-[var(--login-modal-muted)] transition-colors hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
               onClick={onSendCode}
             >
-              {sendCodeCountdown > 0 ? `${sendCodeCountdown}s` : '获取验证码'}
+              {sendCodeCountdown > 0 ? `${sendCodeCountdown}s` : t('auth.sendCode')}
             </button>
           }
         />
@@ -93,10 +95,10 @@ export function LoginCodePanel({
         {loading ? (
           <span className="inline-flex items-center gap-2" role="status">
             <LoadingOutlined spin />
-            登录中...
+            {t('auth.signingIn')}
           </span>
         ) : (
-          '登录'
+          t('auth.signIn')
         )}
       </button>
       <LoginAgreementHint

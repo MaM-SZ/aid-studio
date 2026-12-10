@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { message } from 'antd'
 import { useStudioUiStore } from '@/stores/studioUi'
@@ -36,6 +37,7 @@ export function StudioTextNodeEditor({
   selected: boolean
   onExpand: () => void
 }) {
+  const { t } = useUiLanguage()
   const editorRef = useRef<HTMLDivElement>(null)
   const draftRef = useRef(text)
   const timerRef = useRef<number | null>(null)
@@ -96,8 +98,8 @@ export function StudioTextNodeEditor({
       if (!editor) return
       if (detail.command.type === 'copy') {
         void navigator.clipboard.writeText(draftRef.current).then(
-          () => message.success('文本已复制'),
-          () => message.error('复制失败，请检查浏览器剪贴板权限')
+          () => message.success(t('canvas.textCopied')),
+          () => message.error(t('canvas.clipboardError'))
         )
         return
       }
@@ -129,7 +131,7 @@ export function StudioTextNodeEditor({
       window.removeEventListener(STUDIO_TEXT_EDITOR_FOCUS_EVENT, focusEditor)
       window.removeEventListener(STUDIO_TEXT_EDITOR_COMMAND_EVENT, runCommand)
     }
-  }, [enterEditing, nodeId, onExpand, persist])
+  }, [enterEditing, nodeId, onExpand, persist, t])
 
   useEffect(() => {
     if (selected) return
@@ -153,11 +155,12 @@ export function StudioTextNodeEditor({
       <div
         ref={editorRef}
         role="textbox"
-        aria-label="文本正文"
+        aria-label={t('canvas.textBody')}
+        data-placeholder={t('canvas.textPlaceholder')}
         aria-multiline="true"
         contentEditable={editing}
         suppressContentEditableWarning
-        className={`studio-text-node-editor__content h-full min-h-0 w-full overflow-y-auto whitespace-pre-wrap break-words rounded-md text-sm leading-6 text-[var(--studio-ui-text)] outline-none empty:before:pointer-events-none empty:before:text-[var(--studio-ui-muted)] empty:before:content-['输入正文…'] [&_h1]:my-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:my-1 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:my-1 [&_h3]:text-base [&_h3]:font-semibold [&_hr]:my-2 [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-[var(--studio-ui-border)] [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5${editing ? ' nodrag nowheel is-editing' : ''}`}
+        className={`studio-text-node-editor__content h-full min-h-0 w-full overflow-y-auto whitespace-pre-wrap break-words rounded-md text-sm leading-6 text-[var(--studio-ui-text)] outline-none empty:before:pointer-events-none empty:before:text-[var(--studio-ui-muted)] empty:before:content-[attr(data-placeholder)] [&_h1]:my-1 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:my-1 [&_h2]:text-lg [&_h2]:font-semibold [&_h3]:my-1 [&_h3]:text-base [&_h3]:font-semibold [&_hr]:my-2 [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-[var(--studio-ui-border)] [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5${editing ? ' nodrag nowheel is-editing' : ''}`}
         onFocus={() => {
           if (transactionOpenRef.current) return
           useStudioUiStore.getState().beginGraphTransaction()

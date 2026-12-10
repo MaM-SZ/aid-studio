@@ -1,5 +1,10 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
+import type { UiLanguage } from '@/i18n/locale'
+import type { Translate } from '@/i18n/messages'
+import { LanguageSelect } from '@/i18n/LanguageSelect'
+
 /* eslint-disable @next/next/no-img-element -- 用户头像来自运行时账户资料。 */
 
 import {
@@ -30,15 +35,16 @@ import { useStudioNotifications, useUnreadStudioNotifications } from '@/hooks/st
 import { NotificationBadge } from '@/components/common/NotificationBadge'
 import { StudioCanvasTooltip } from '@/components/studio/canvas/StudioCanvasTooltip'
 
-function userDisplayName(user: ReturnType<typeof useUserStore.getState>['user']) {
-  return user?.nickName?.trim() || user?.username?.trim() || user?.email?.trim() || (user?.id ? `用户 ${user.id}` : '用户')
+function userDisplayName(user: ReturnType<typeof useUserStore.getState>['user'], t: Translate) {
+  return user?.nickName?.trim() || user?.username?.trim() || user?.email?.trim() || (user?.id ? t('account.userId', { id: user.id }) : t('common.user'))
 }
 
-function expiryText(value?: string | null) {
-  if (!value) return '当前账户权益'
+function expiryText(t: Translate, language: UiLanguage, value?: string | null) {
+  if (!value) return t('account.currentBenefits')
   const date = new Date(value.replace(/-/g, '/'))
-  if (Number.isNaN(date.getTime())) return `有效期至 ${value}`
-  return `有效期至 ${date.toLocaleDateString('zh-CN')}`
+  return t('account.validUntil', {
+    date: Number.isNaN(date.getTime()) ? value : date.toLocaleDateString(language),
+  })
 }
 
 export function StudioUserMenu({
@@ -50,6 +56,7 @@ export function StudioUserMenu({
   triggerRef: RefObject<HTMLButtonElement | null>
   onOpenCollaboration: () => void
 }) {
+  const { language, t } = useUiLanguage()
   const router = useRouter()
   const user = useUserStore((state) => state.user)
   const { theme, isAutomatic, toggleTheme } = useStudioFreeTheme()
@@ -58,9 +65,10 @@ export function StudioUserMenu({
   const notifications = useStudioNotifications()
   const unreadCount = useUnreadStudioNotifications()
   const avatarUrl = user?.avatar?.trim() || assetUrl(defaultAvatarRaw)
-  const name = userDisplayName(user)
-  const accountLabel = user?.email?.trim() || user?.username?.trim() || (user?.id ? `ID ${user.id}` : '已登录')
-  const themeName = isAutomatic ? `自动 · ${theme === 'opal' ? '月白' : '柔雾'}` : theme === 'opal' ? '月白' : '柔雾'
+  const name = userDisplayName(user, t)
+  const accountLabel = user?.email?.trim() || user?.username?.trim() || (user?.id ? `ID ${user.id}` : t('account.signedIn'))
+  const currentThemeName = t(theme === 'opal' ? 'account.lightTheme' : 'account.darkTheme')
+  const themeName = isAutomatic ? t('account.automaticTheme', { theme: currentThemeName }) : currentThemeName
   const onlineCount = canvasRuntime?.collaboration?.onlineUsers?.length || 0
 
   const closeThen = (action: () => void) => {
@@ -72,10 +80,10 @@ export function StudioUserMenu({
     setOpen(false)
     Modal.confirm({
       className: 'create-flow-modal',
-      title: '确认退出登录',
-      content: '退出后需要重新登录，是否继续？',
-      okText: '退出登录',
-      cancelText: '取消',
+      title: t('common.confirmSignOut'),
+      content: t('common.signOutDescription'),
+      okText: t('common.signOut'),
+      cancelText: t('common.cancel'),
       centered: true,
       onOk: () => {
         useUserStore.getState().logout()
@@ -85,7 +93,7 @@ export function StudioUserMenu({
   }
 
   const panel = (
-    <section className="studio-user-menu" aria-label="账户菜单">
+    <section className="studio-user-menu" aria-label={t('account.menu')}>
       <header className="studio-user-menu__profile">
         <span className="studio-user-menu__avatar studio-user-menu__avatar--large" aria-hidden="true">
           <img src={avatarUrl} alt="" />
@@ -99,58 +107,59 @@ export function StudioUserMenu({
           className="studio-user-menu__account-shortcut"
           onClick={() => closeThen(() => openAccountSettings())}
         >
-          账户设置
+          {t('account.settings')}
         </button>
       </header>
 
       <div className="studio-user-menu__benefits">
         <span>
-          <small>账户权益</small>
-          <strong>{user?.memberLevelName?.trim() || '免费用户'}</strong>
-          <em>{expiryText(user?.memberExpireTime)}</em>
+          <small>{t('account.benefits')}</small>
+          <strong>{user?.memberLevelName?.trim() || t('account.free')}</strong>
+          <em>{expiryText(t, language, user?.memberExpireTime)}</em>
         </span>
         <span>
-          <small>积分余额</small>
-          <strong>{Number(user?.balance ?? 0).toLocaleString('zh-CN')}</strong>
-          <button type="button" onClick={() => closeThen(() => window.dispatchEvent(new Event('open-recharge-modal')))}>充值</button>
+          <small>{t('account.balance')}</small>
+          <strong>{Number(user?.balance ?? 0).toLocaleString(language)}</strong>
+          <button type="button" onClick={() => closeThen(() => window.dispatchEvent(new Event('open-recharge-modal')))}>{t('account.recharge')}</button>
         </span>
       </div>
 
-      <nav className="studio-user-menu__list" aria-label="账户功能">
-        <StudioCanvasTooltip title={!notifications.connected ? '连接画布服务后查看通知' : '查看官方通知与服务公告'}>
+      <LanguageSelect />
+      <nav className="studio-user-menu__list" aria-label={t('account.functions')}>
+        <StudioCanvasTooltip title={!notifications.connected ? t('account.notificationUnavailable') : t('account.notificationTooltip')}>
           <button type="button" disabled={!notifications.connected} onClick={() => closeThen(notifications.client.open)}>
-            <span className="studio-user-menu__item-icon" aria-hidden><BellOutlined /></span><span className="studio-user-menu__item-copy"><strong>通知</strong><small>官方消息与服务公告</small></span>
+            <span className="studio-user-menu__item-icon" aria-hidden><BellOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('account.notifications')}</strong><small>{t('account.notificationDetail')}</small></span>
             <NotificationBadge count={unreadCount} />
           </button>
         </StudioCanvasTooltip>
-        {skills ? <button type="button" onClick={() => closeThen(skills.openManager)}><span className="studio-user-menu__item-icon" aria-hidden><StudioIconGlyph name="skill" /></span><span className="studio-user-menu__item-copy"><strong>我的 Skill</strong><small>文件、版本、封面与公开设置</small></span></button> : null}
+        {skills ? <button type="button" onClick={() => closeThen(skills.openManager)}><span className="studio-user-menu__item-icon" aria-hidden><StudioIconGlyph name="skill" /></span><span className="studio-user-menu__item-copy"><strong>{t('account.skills')}</strong><small>{t('account.skillsDetail')}</small></span></button> : null}
         {canvasRuntime?.project ? (
           <button type="button" onClick={() => closeThen(onOpenCollaboration)}>
-            <span className="studio-user-menu__item-icon" aria-hidden><TeamOutlined /></span><span className="studio-user-menu__item-copy"><strong>协作管理</strong><small>成员、邀请、分享与权限</small></span>
+            <span className="studio-user-menu__item-icon" aria-hidden><TeamOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('account.collaboration')}</strong><small>{t('account.collaborationDetail')}</small></span>
             {onlineCount ? <em>{onlineCount}</em> : null}
           </button>
         ) : null}
         <button type="button" onClick={() => closeThen(() => openAccountSettings())}>
-          <span className="studio-user-menu__item-icon" aria-hidden><UserOutlined /></span><span className="studio-user-menu__item-copy"><strong>个人中心</strong><small>账号与安全设置</small></span>
+          <span className="studio-user-menu__item-icon" aria-hidden><UserOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('account.profile')}</strong><small>{t('account.security')}</small></span>
         </button>
         <button type="button" onClick={() => closeThen(() => router.push('/works?tab=canvas&from=studio'))}>
-          <span className="studio-user-menu__item-icon" aria-hidden><FolderOpenOutlined /></span><span className="studio-user-menu__item-copy"><strong>我的作品</strong><small>查看画布与创作项目</small></span>
+          <span className="studio-user-menu__item-icon" aria-hidden><FolderOpenOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('nav.works')}</strong><small>{t('account.projectsDetail')}</small></span>
         </button>
         <button type="button" onClick={() => closeThen(() => router.push('/billing'))}>
-          <span className="studio-user-menu__item-icon" aria-hidden><CreditCardOutlined /></span><span className="studio-user-menu__item-copy"><strong>计费说明</strong><small>查看积分与计费规则</small></span>
+          <span className="studio-user-menu__item-icon" aria-hidden><CreditCardOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('nav.billing')}</strong><small>{t('account.billingDetail')}</small></span>
         </button>
         <button type="button" onClick={toggleTheme}>
-          <span className="studio-user-menu__item-icon" aria-hidden><BgColorsOutlined /></span><span className="studio-user-menu__item-copy"><strong>界面风格</strong><small>{themeName}</small></span>
-          <i aria-hidden>{theme === 'opal' ? '明' : '暗'}</i>
+          <span className="studio-user-menu__item-icon" aria-hidden><BgColorsOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('account.theme')}</strong><small>{themeName}</small></span>
+          <i aria-hidden>{theme === 'opal' ? t('account.light') : t('account.dark')}</i>
         </button>
         <button type="button" onClick={() => closeThen(() => openAccountSettings('sessions'))}>
-          <span className="studio-user-menu__item-icon" aria-hidden><SafetyCertificateOutlined /></span><span className="studio-user-menu__item-copy"><strong>登录设备</strong><small>管理登录会话</small></span>
+          <span className="studio-user-menu__item-icon" aria-hidden><SafetyCertificateOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('account.devices')}</strong><small>{t('account.sessions')}</small></span>
         </button>
         <button type="button" onClick={() => closeThen(() => window.dispatchEvent(new Event('open-recharge-modal')))}>
-          <span className="studio-user-menu__item-icon" aria-hidden><WalletOutlined /></span><span className="studio-user-menu__item-copy"><strong>积分充值</strong><small>补充创作积分</small></span>
+          <span className="studio-user-menu__item-icon" aria-hidden><WalletOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('nav.topUp')}</strong><small>{t('account.topUpDetail')}</small></span>
         </button>
         <button type="button" className="studio-user-menu__logout" onClick={logout}>
-          <span className="studio-user-menu__item-icon" aria-hidden><LogoutOutlined /></span><span className="studio-user-menu__item-copy"><strong>退出登录</strong></span>
+          <span className="studio-user-menu__item-icon" aria-hidden><LogoutOutlined /></span><span className="studio-user-menu__item-copy"><strong>{t('common.signOut')}</strong></span>
         </button>
       </nav>
     </section>
@@ -170,8 +179,8 @@ export function StudioUserMenu({
         ref={triggerRef}
         type="button"
         className="studio-topbar__avatar-trigger"
-        aria-label="打开账户菜单"
-        aria-description={unreadCount > 0 ? `${unreadCount} 条未读通知` : undefined}
+        aria-label={t('account.openMenu')}
+        aria-description={unreadCount > 0 ? t('common.unread', { count: unreadCount }) : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
       >

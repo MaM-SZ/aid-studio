@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { memo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useStudioChromeTarget } from '../shell/StudioChromeSlot'
@@ -62,6 +63,7 @@ const STUDIO_TOOLBAR_MENU_THEME = {
 } as const
 
 function StudioCanvasToolbarComponent() {
+  const { t } = useUiLanguage()
   const canvasRuntime = useCanvasProjectRuntime()
   const chromeTarget = useStudioChromeTarget()
   const addNode = useStudioUiStore((state) => state.addNode)
@@ -95,21 +97,21 @@ function StudioCanvasToolbarComponent() {
 
   // Project operations use server-owned undo receipts and leases; local graph history cannot undo shared writes.
   const undoReason = canvasRuntime
-    ? !canvasRuntime.canMutate ? '当前画布不可编辑'
-      : historyBusy ? '正在撤销'
-      : dirtyRevision > 0 ? '请等待当前修改保存后撤销'
-      : !canvasRuntime.undoAvailable ? '本页暂无可撤销的已保存操作'
+    ? !canvasRuntime.canMutate ? t('canvas.readOnly')
+      : historyBusy ? t('canvas.undoing')
+      : dirtyRevision > 0 ? t('canvas.undoAfterSave')
+      : !canvasRuntime.undoAvailable ? t('canvas.noSavedUndo')
       : ''
-    : !historyPast.length ? '暂无可撤销的操作' : ''
-  const redoReason = canvasRuntime ? '共享画布暂不支持重做已提交操作'
-    : !historyFuture.length ? '暂无可重做的操作' : ''
+    : !historyPast.length ? t('canvas.noUndo') : ''
+  const redoReason = canvasRuntime ? t('canvas.noSharedRedo')
+    : !historyFuture.length ? t('canvas.noRedo') : ''
   const undoFromToolbar = async () => {
     if (undoReason || historyInFlight.current) return
     if (!canvasRuntime) { undo(); return }
     historyInFlight.current = true
     setHistoryBusy(true)
     try { await canvasRuntime.undoLast() }
-    catch (error) { message.error(apiErrorMessage(error, '撤销失败')) }
+    catch (error) { message.error(apiErrorMessage(error, t('canvas.undoFailed'))) }
     finally { historyInFlight.current = false; setHistoryBusy(false) }
   }
 
@@ -175,7 +177,7 @@ function StudioCanvasToolbarComponent() {
   const placeLibraryPick = (pick: StudioMaterialPick) => {
     if (pick.kind === 'node') {
       if (!canvasRuntime) { addAtZone(pick.nodeKind, pick.data); return }
-      if (!canvasRuntime.canMutate) { message.warning('当前画布不可编辑'); return }
+      if (!canvasRuntime.canMutate) { message.warning(t('canvas.readOnly')); return }
       const { scopeKey } = useStudioUiStore.getState()
       const nodeId = addAtZone(pick.nodeKind, { ...pick.data, status: 'queued', canvasTransient: true })
       if (!nodeId) return
@@ -194,7 +196,7 @@ function StudioCanvasToolbarComponent() {
           if (!isCurrent()) return
           useStudioUiStore.getState().updateNodeData(nodeId, {
             status: 'failed',
-            errorMessage: apiErrorMessage(error, '素材登记失败，请重新选择')
+            errorMessage: apiErrorMessage(error, t('canvas.registerAssetFailed'))
           })
         })
       return
@@ -231,16 +233,16 @@ function StudioCanvasToolbarComponent() {
       {
         key: 'project-config',
         icon: <DeploymentUnitOutlined />,
-        label: '项目配置',
+        label: t('flow.settings'),
         onClick: () => requestStudioFlowEditor('global-setting')
       },
       ...([
-        ['story-script', '新建 / 编辑剧本'],
-        ['scene-character', '新增 / 编辑素材'],
-        ['storyboard-script', '新增 / 编辑分镜'],
-        ['storyboard-video', '生成 / 编辑视频'],
-        ['dubbing', '生成 / 编辑配音'],
-        ['preview', '预览 / 导出成片']
+        ['story-script', t('canvas.editScript')],
+        ['scene-character', t('canvas.editAssets')],
+        ['storyboard-script', t('canvas.editStoryboard')],
+        ['storyboard-video', t('canvas.editVideo')],
+        ['dubbing', t('canvas.editDubbing')],
+        ['preview', t('canvas.previewExport')]
       ] as const).map(([step, label]) => ({
         key: step,
         icon: <DeploymentUnitOutlined />,
@@ -258,12 +260,12 @@ function StudioCanvasToolbarComponent() {
       {
         key: 'edge',
         icon: <DeploymentUnitOutlined />,
-        label: '连线类型',
+        label: t('canvas.edgeType'),
         popupClassName: STUDIO_CANVAS_SUBMENU_CLASS,
         children: ([
-          ['edge:flow', '流程连接（1）', edgeKind === 'flow'],
-          ['edge:reference', '引用关系（2）', edgeKind === 'reference'],
-          ['edge:sequence', '镜头顺序（3）', edgeKind === 'sequence']
+          ['edge:flow', t('canvas.edgeFlow'), edgeKind === 'flow'],
+          ['edge:reference', t('canvas.edgeReference'), edgeKind === 'reference'],
+          ['edge:sequence', t('canvas.edgeSequence'), edgeKind === 'sequence']
         ] as const).map(([key, label, checked]) => ({
           key,
           label: (
@@ -277,11 +279,11 @@ function StudioCanvasToolbarComponent() {
       {
         key: 'filter',
         icon: <FilterOutlined />,
-        label: '节点筛选',
+        label: t('canvas.nodeFilter'),
         popupClassName: STUDIO_CANVAS_SUBMENU_CLASS,
         children: ([
-          ['filter:all', '显示全部节点', nodeFilter === 'all'],
-          ['filter:rerun', '只看待处理节点', nodeFilter === 'rerun']
+          ['filter:all', t('canvas.allNodes'), nodeFilter === 'all'],
+          ['filter:rerun', t('canvas.problemNodes'), nodeFilter === 'rerun']
         ] as const).map(([key, label, checked]) => ({
           key,
           label: (
@@ -293,8 +295,8 @@ function StudioCanvasToolbarComponent() {
         }))
       },
       { type: 'divider' },
-      ...(studioMode === 'flow' ? [{ key: 'zones', icon: <ApartmentOutlined />, label: '流程分区已开启', disabled: true } as const] : []),
-      { key: 'diagnostics', icon: <SafetyCertificateOutlined />, label: '画布体检' }
+      ...(studioMode === 'flow' ? [{ key: 'zones', icon: <ApartmentOutlined />, label: t('canvas.zonesEnabled'), disabled: true } as const] : []),
+      { key: 'diagnostics', icon: <SafetyCertificateOutlined />, label: t('canvas.diagnostics') }
     ],
     onClick: ({ key }) => {
       if (key.startsWith('edge:')) setEdgeKind(key.slice(5) as StudioEdgeKind)
@@ -304,7 +306,7 @@ function StudioCanvasToolbarComponent() {
         const relatedNodeIds = [...new Set(result.map((item) => item.nodeId).filter(Boolean))] as string[]
         if (relatedNodeIds.length) selectNodes(relatedNodeIds)
         if (!result.length) {
-          message.success('画布体检通过，暂无可改进项')
+          message.success(t('canvas.diagnosticsPassed'))
           return
         }
         message.warning(`画布体检：发现 ${result.length} 项可改进内容`)
@@ -327,40 +329,40 @@ function StudioCanvasToolbarComponent() {
   const dropdownClassNames = { root: 'studio-canvas-menu-overlay studio-canvas-menu-overlay--canvas' }
 
   const addControl = (
-    <StudioCanvasTooltip title={studioMode === 'flow' ? '打开流程步骤编辑器' : '添加节点'} key="add">
-      <span className="studio-canvas-tool-trigger"><Dropdown menu={studioMode === 'flow' ? flowAddMenu : addMenu} trigger={['click']} placement="bottomLeft" classNames={dropdownClassNames}><Button className="studio-canvas-tool studio-canvas-tool--primary" type="text" icon={<StudioChromeIcon name="addNode" fallback={<AppstoreAddOutlined />} />} aria-label={studioMode === 'flow' ? '流程步骤' : '添加节点'} /></Dropdown></span>
+    <StudioCanvasTooltip title={studioMode === 'flow' ? t('canvas.editor') : t('canvas.addNode')} key="add">
+      <span className="studio-canvas-tool-trigger"><Dropdown menu={studioMode === 'flow' ? flowAddMenu : addMenu} trigger={['click']} placement="bottomLeft" classNames={dropdownClassNames}><Button className="studio-canvas-tool studio-canvas-tool--primary" type="text" icon={<StudioChromeIcon name="addNode" fallback={<AppstoreAddOutlined />} />} aria-label={studioMode === 'flow' ? t('canvas.steps') : t('canvas.addNode')} /></Dropdown></span>
     </StudioCanvasTooltip>
   )
   const addFirst = studioToolbarControlOrder(studioMode)[0] === 'add'
 
   const toolbar = (
     <ConfigProvider theme={studioMode === 'free' ? undefined : STUDIO_TOOLBAR_MENU_THEME}>
-      <div className="studio-canvas-toolbar" aria-label="画布工具栏">
+      <div className="studio-canvas-toolbar" aria-label={t('canvas.toolbar')}>
         {addFirst ? addControl : null}
         {addFirst ? <span className="studio-canvas-toolbar__divider" /> : null}
-        <StudioCanvasTooltip title="选择：空白拖拽框选">
-          <Button className={`studio-canvas-tool${canvasTool === 'select' ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="select" fallback={<BorderOutlined />} />} aria-label="选择工具" onClick={() => setCanvasTool('select')} />
+        <StudioCanvasTooltip title={t('canvas.selectionHint')}>
+          <Button className={`studio-canvas-tool${canvasTool === 'select' ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="select" fallback={<BorderOutlined />} />} aria-label={t('canvas.selectionTool')} onClick={() => setCanvasTool('select')} />
         </StudioCanvasTooltip>
-        <StudioCanvasTooltip title="抓手：拖动画布（Space 临时启用）">
-          <Button className={`studio-canvas-tool${canvasTool === 'pan' ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="hand" fallback={<DragOutlined />} />} aria-label="抓手工具" onClick={() => setCanvasTool('pan')} />
+        <StudioCanvasTooltip title={t('canvas.panHint')}>
+          <Button className={`studio-canvas-tool${canvasTool === 'pan' ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="hand" fallback={<DragOutlined />} />} aria-label={t('canvas.pan')} onClick={() => setCanvasTool('pan')} />
         </StudioCanvasTooltip>
         <span className="studio-canvas-toolbar__divider" />
-        <StudioCanvasTooltip title="素材库">
-          <Button className={`studio-canvas-tool${libraryOpen ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="library" fallback={<DatabaseOutlined />} />} aria-label="素材库" aria-expanded={libraryOpen} onClick={openLibrary} />
+        <StudioCanvasTooltip title={t('canvas.library')}>
+          <Button className={`studio-canvas-tool${libraryOpen ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="library" fallback={<DatabaseOutlined />} />} aria-label={t('canvas.library')} aria-expanded={libraryOpen} onClick={openLibrary} />
         </StudioCanvasTooltip>
-        <StudioCanvasTooltip title={undoReason || '撤销 (Ctrl/⌘ Z)'}><Button className="studio-canvas-tool" type="text" icon={<StudioChromeIcon name="undo" fallback={<UndoOutlined />} />} aria-label="撤销" disabled={Boolean(undoReason)} onClick={() => void undoFromToolbar()} /></StudioCanvasTooltip>
-        <StudioCanvasTooltip title={redoReason || '重做 (Ctrl/⌘ Shift Z)'}><Button className="studio-canvas-tool" type="text" icon={<StudioChromeIcon name="redo" fallback={<RedoOutlined />} />} aria-label="重做" disabled={Boolean(redoReason)} onClick={redo} /></StudioCanvasTooltip>
-        <StudioCanvasTooltip title="适应全部内容"><Button className="studio-canvas-tool" type="text" icon={<StudioChromeIcon name="expand" fallback={<CompressOutlined />} />} aria-label="适应全部内容" onClick={fitAll} /></StudioCanvasTooltip>
+        <StudioCanvasTooltip title={undoReason || t('canvas.undoShortcut')}><Button className="studio-canvas-tool" type="text" icon={<StudioChromeIcon name="undo" fallback={<UndoOutlined />} />} aria-label={t('canvas.undo')} disabled={Boolean(undoReason)} onClick={() => void undoFromToolbar()} /></StudioCanvasTooltip>
+        <StudioCanvasTooltip title={redoReason || t('canvas.redoShortcut')}><Button className="studio-canvas-tool" type="text" icon={<StudioChromeIcon name="redo" fallback={<RedoOutlined />} />} aria-label={t('canvas.redo')} disabled={Boolean(redoReason)} onClick={redo} /></StudioCanvasTooltip>
+        <StudioCanvasTooltip title={t('canvas.fitAll')}><Button className="studio-canvas-tool" type="text" icon={<StudioChromeIcon name="expand" fallback={<CompressOutlined />} />} aria-label={t('canvas.fitAll')} onClick={fitAll} /></StudioCanvasTooltip>
         <span className="studio-canvas-toolbar__divider" />
         {!addFirst ? addControl : null}
         <StudioCanvasPopover content={<StudioCanvasShortcutSheet onClose={() => setShortcutsOpen(false)} />} open={shortcutsOpen} onOpenChange={setShortcutsOpen} trigger="click" placement="bottom" classNames={{ root: 'studio-canvas-shortcuts-popover' }}>
           <span className="studio-canvas-tool-trigger">
-            <StudioCanvasTooltip title="快捷键">
-              <Button className={`studio-canvas-tool${shortcutsOpen ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="shortcuts" fallback={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M3 6h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm2 3h2m2 0h2m2 0h2m2 0h2M6 12h2m2 0h2m2 0h2m2 0h2M8 15h8" /></svg>} />} aria-label="快捷键" aria-expanded={shortcutsOpen} />
+            <StudioCanvasTooltip title={t('canvas.shortcuts')}>
+              <Button className={`studio-canvas-tool${shortcutsOpen ? ' is-active' : ''}`} type="text" icon={<StudioChromeIcon name="shortcuts" fallback={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M3 6h18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm2 3h2m2 0h2m2 0h2m2 0h2M6 12h2m2 0h2m2 0h2m2 0h2M8 15h8" /></svg>} />} aria-label={t('canvas.shortcuts')} aria-expanded={shortcutsOpen} />
             </StudioCanvasTooltip>
           </span>
         </StudioCanvasPopover>
-        <StudioCanvasTooltip title="更多"><span className="studio-canvas-tool-trigger"><Dropdown menu={moreMenu} trigger={['click']} placement="bottomLeft" classNames={dropdownClassNames}><Button className="studio-canvas-tool" type="text" icon={<MoreOutlined />} aria-label="更多画布设置" /></Dropdown></span></StudioCanvasTooltip>
+        <StudioCanvasTooltip title={t('canvas.more')}><span className="studio-canvas-tool-trigger"><Dropdown menu={moreMenu} trigger={['click']} placement="bottomLeft" classNames={dropdownClassNames}><Button className="studio-canvas-tool" type="text" icon={<MoreOutlined />} aria-label={t('canvas.moreSettings')} /></Dropdown></span></StudioCanvasTooltip>
       </div>
     </ConfigProvider>
   )

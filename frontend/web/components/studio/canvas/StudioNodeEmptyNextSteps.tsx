@@ -11,6 +11,8 @@ import {
   type ChangeEvent,
   type PointerEvent as ReactPointerEvent
 } from 'react'
+import { translateCurrentUi, useUiLanguage } from '@/i18n/UiLanguageProvider'
+import { localizeRequestError } from '@/i18n/locale'
 import { LoadingOutlined } from '@ant-design/icons'
 import { message } from 'antd'
 import { studioNodeEmptyNextSteps } from '@/config/studioNodeEmptyNextSteps'
@@ -36,6 +38,7 @@ export const StudioNodeEmptyNextSteps = memo(forwardRef<StudioNodeEmptyNextSteps
   onPointerEnter?: (event: ReactPointerEvent<HTMLDivElement>) => void
   onPointerLeave?: (event: ReactPointerEvent<HTMLDivElement>) => void
 }>(function StudioNodeEmptyNextSteps({ nodeId, kind, onPointerEnter, onPointerLeave }, ref) {
+  const { t } = useUiLanguage()
   const canvasRuntime = useCanvasProjectRuntime()
   const elementRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -99,12 +102,11 @@ export const StudioNodeEmptyNextSteps = memo(forwardRef<StudioNodeEmptyNextSteps
         }
       })
       if (!targetId) {
-        message.warning('当前节点状态已变化，请重新选择空图片节点')
+        message.warning(translateCurrentUi('node.changed'))
         return
       }
     } catch (error: unknown) {
-      const detail = error as { msg?: string; message?: string }
-      message.error(detail.msg || detail.message || '图片上传失败')
+      message.error(localizeRequestError(error, translateCurrentUi, translateCurrentUi('works.uploadFailed')))
     } finally {
       setUploading(false)
     }
@@ -114,13 +116,13 @@ export const StudioNodeEmptyNextSteps = memo(forwardRef<StudioNodeEmptyNextSteps
     <div
       ref={elementRef}
       className="studio-node-empty-next-steps"
-      aria-label="下一步"
+      aria-label={t('flow.next')}
       style={{ left: -9999, top: 0 }}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <span className="sr-only">下一步</span>
+      <span className="sr-only">{t('flow.next')}</span>
       <div className="studio-node-empty-next-steps__rail studio-canvas-glass-toolbar nodrag nowheel">
         {steps.map((step, index) => (
           <Fragment key={step.id}>
@@ -134,7 +136,7 @@ export const StudioNodeEmptyNextSteps = memo(forwardRef<StudioNodeEmptyNextSteps
                   ? <LoadingOutlined className="studio-node-empty-next-steps__spin" />
                   : undefined
               }
-              label={step.label}
+              label={t(step.label)}
               onClick={(event) => {
                 event.stopPropagation()
                 runStudioNodeEmptyNextStep({

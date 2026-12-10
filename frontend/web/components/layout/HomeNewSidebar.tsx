@@ -1,5 +1,8 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
+import { LanguageSelect } from '@/i18n/LanguageSelect'
+
 import { useUnreadStudioNotifications } from '@/hooks/studio/useStudioNotifications'
 import { NotificationBadge } from '@/components/common/NotificationBadge'
 
@@ -34,17 +37,12 @@ import { useUserStore } from '~/stores/user'
 import { useAuthPublicConfig } from '~/composables/useAuthPublicConfig'
 import { useHomeHeroContentReady } from '~/composables/useHomeHeroContentReady'
 import { useOnboardingEngine } from '~/hooks/useOnboardingEngine'
-import { formatCreditAmount } from '~/components/common/recharge/rechargeFormat'
 import { useV10Theme } from '~/utils/v10ThemePreference'
 import '~/components/home/theme/home-theme.css'
 import './HomeNewSidebar.css'
 
 /** 首页首屏就绪后再稍等片刻，避免与 Hero 同时抢注意力 */
 const INVITE_PROMO_SHOW_DELAY_MS = 800
-const compactCreditAmount = new Intl.NumberFormat('zh-CN', {
-  notation: 'compact',
-  maximumFractionDigits: 0
-})
 
 export interface HomeNewSidebarHandle {
   userMenuTriggerRef: HTMLElement | null
@@ -106,6 +104,7 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
     },
     ref
   ) {
+    const { language, t } = useUiLanguage()
     const theme = useV10Theme()
     const token = useUserStore((s) => s.token)
     const user = useUserStore((s) => s.user)
@@ -124,8 +123,8 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
     const userAvatarUrl =
       (isLoggedIn ? user?.avatar?.trim() : '') || assetUrl(groupAvtorUrl)
     const balance = Number(user?.balance ?? 0)
-    const displayPoints = formatCreditAmount(balance)
-    const railPoints = Math.abs(balance) >= 1000 ? compactCreditAmount.format(balance) : displayPoints
+    const displayPoints = balance.toLocaleString(language, { maximumFractionDigits: 4 })
+    const railPoints = Math.abs(balance) >= 1000 ? balance.toLocaleString(language, { notation: 'compact', maximumFractionDigits: 0 }) : displayPoints
     void _onTutorial
 
     const showOpenSourceNav = !skeleton && (!!openSourceGiteeUrl || !!openSourceGitUrl)
@@ -335,7 +334,7 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
       <aside
         className={skeleton ? 'home-new-sidebar create-sidebar--skeleton' : 'home-new-sidebar'}
         data-home-theme={theme}
-        aria-label={skeleton ? undefined : '主导航'}
+        aria-label={skeleton ? undefined : t('nav.main')}
         aria-hidden={skeleton ? true : undefined}
       >
         {skeleton ? (
@@ -348,38 +347,38 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
         ) : (
           <>
             {useRouterLinks ? (
-              <Link href="/" prefetch={false} className="home-new-brand" aria-label={`${name} 首页`} onClick={onBrandClick}>
+              <Link href="/" prefetch={false} className="home-new-brand" aria-label={t('nav.home', { name })} onClick={onBrandClick}>
                 {brandChildren}
               </Link>
             ) : (
               <button
                 type="button"
                 className="home-new-brand"
-                aria-label={`${name} 首页`}
+                aria-label={t('nav.home', { name })}
                 onClick={onBrandClick}
               >
                 {brandChildren}
               </button>
             )}
 
-            <nav className="home-new-nav" aria-label="主要导航">
+            <nav className="home-new-nav" aria-label={t('nav.primary')}>
               <button
                 type="button"
                 className={galleryActive ? 'home-new-nav-item is-active' : 'home-new-nav-item'}
                 onClick={() => onGallery?.()}
               >
                 <SidebarNavHoverIcon type="gallery" className="home-new-nav-ico" />
-                <span>案例广场</span>
+                <span>{t('nav.gallery')}</span>
               </button>
               {onImage && <button type="button" className={`home-new-nav-item${imageActive ? ' is-active' : ''}`}
                 aria-current={imageActive ? 'page' : undefined} onClick={onImage}>
                 <FileImageOutlined className="home-new-nav-ico" aria-hidden="true" />
-                <span>图片</span>
+                <span>{t('nav.images')}</span>
               </button>}
               {onVideo && <button type="button" className={`home-new-nav-item${videoActive ? ' is-active' : ''}`}
                 aria-current={videoActive ? 'page' : undefined} onClick={onVideo}>
                 <VideoCameraOutlined className="home-new-nav-ico" aria-hidden="true" />
-                <span>视频</span>
+                <span>{t('nav.videos')}</span>
               </button>}
               <button
                 type="button"
@@ -388,7 +387,7 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
                 onClick={() => onWorks?.()}
               >
                 <SidebarNavHoverIcon type="works" className="home-new-nav-ico" />
-                <span>我的作品</span>
+                <span>{t('nav.works')}</span>
               </button>
               <button
                 type="button"
@@ -396,13 +395,13 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
                 onClick={() => onAssets?.()}
               >
                 <SidebarNavHoverIcon type="assets" className="home-new-nav-ico" />
-                <span>资产库</span>
+                <span>{t('nav.assets')}</span>
               </button>
             </nav>
 
             <div className="home-new-nav-divider" aria-hidden="true" />
 
-            <nav className="home-new-nav home-new-nav--secondary" aria-label="帮助与资源">
+            <nav className="home-new-nav home-new-nav--secondary" aria-label={t('nav.resources')}>
               {showOpenSourceNav ? (
                 <button
                   ref={openSourceTriggerRef}
@@ -416,7 +415,7 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
                   onClick={toggleOpenSourcePanel}
                 >
                   <SidebarNavHoverIcon type="open-source" className="home-new-nav-ico" />
-                  <span>开源</span>
+                  <span>{t('nav.openSource')}</span>
                 </button>
               ) : null}
               {showDiscussionGroupNav ? (
@@ -432,7 +431,7 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
                   onClick={toggleDiscussionGroupPanel}
                 >
                   <SidebarNavHoverIcon type="discussion" className="home-new-nav-ico" />
-                  <span>交流群</span>
+                  <span>{t('nav.community')}</span>
                 </button>
               ) : null}
             </nav>
@@ -453,27 +452,28 @@ const HomeNewSidebar = forwardRef<HomeNewSidebarHandle, HomeNewSidebarProps>(
                   aria-current={inviteActive ? 'page' : undefined}
                   onClick={onInvitePromoInvite}
                 >
-                  <img src={assetUrl(inviteIconUrl)} alt="邀请有礼" width={60} height={46} />
+                  <img src={assetUrl(inviteIconUrl)} alt={t('nav.invite')} width={60} height={46} />
                 </button>
               ) : null}
+              <LanguageSelect />
               <div className={isLoggedIn ? 'home-new-user' : 'home-new-user home-new-user--guest'}>
                 {isLoggedIn ? (
-                  <div className="home-new-credit-card" role="group" aria-label="积分与充值">
+                  <div className="home-new-credit-card" role="group" aria-label={t('nav.credits')}>
                     <span className="home-new-credit-card__balance">
                       <img src={assetUrl(starlightCoinUrl)} alt="" className="home-new-points-ico" width={10} height={10} />
                       <span className="home-new-points-num">{railPoints}</span>
                     </span>
                     <button type="button" className="home-new-credit-card__recharge" onClick={onRecharge}
-                      aria-label={`积分充值，当前余额 ${displayPoints}`}>积分充值</button>
+                      aria-label={t('nav.topUpBalance', { balance: displayPoints })}>{t('nav.topUp')}</button>
                   </div>
                 ) : null}
                 <button
                   ref={setUserMenuTriggerRef}
                   type="button"
                   className="home-new-user-btn"
-                  aria-label={isLoggedIn ? '打开用户菜单' : '登录'}
-                  aria-description={isLoggedIn && unreadCount > 0 ? `${unreadCount} 条未读通知` : undefined}
-                  title={isLoggedIn ? undefined : '点击登录'}
+                  aria-label={isLoggedIn ? t('common.openUserMenu') : t('auth.signIn')}
+                  aria-description={isLoggedIn && unreadCount > 0 ? t('common.unread', { count: unreadCount }) : undefined}
+                  title={isLoggedIn ? undefined : t('auth.open')}
                   onClick={() => (isLoggedIn ? onToggleUserMenu?.() : onLogin?.())}
                 >
                   <span className="home-new-avatar-frame app-notification-anchor">

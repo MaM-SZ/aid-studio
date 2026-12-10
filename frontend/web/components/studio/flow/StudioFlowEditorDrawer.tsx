@@ -1,5 +1,8 @@
 'use client'
 
+import { workflowLabels } from '@/i18n/workflowLabels'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
+
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Drawer, Skeleton } from 'antd'
@@ -33,16 +36,6 @@ const StoryboardVideoStep = dynamic(() => import('@/app/create/storyboard-video/
 const DubbingStep = dynamic(() => import('@/app/create/dubbing/page'), { ssr: false, loading: stepLoading })
 const PreviewStep = dynamic(() => import('@/app/create/preview/page'), { ssr: false, loading: stepLoading })
 
-const STEP_TITLES: Record<CreationStep, string> = {
-  'global-setting': '项目配置',
-  'story-script': '剧本创作',
-  'scene-character': '素材准备',
-  'storyboard-script': '分镜设计',
-  'storyboard-video': '视频生成',
-  dubbing: '音画同步',
-  preview: '成品预览'
-}
-
 export function StudioFlowEditorDrawer() {
   const runtime = useStudioFlowRuntime()
   const activeStep = runtime?.activeEditorStep ?? null
@@ -57,6 +50,7 @@ export function StudioFlowEditorDrawer() {
 
 /** 路由敏感的原流程 Shell hooks 必须在 embedded route Provider 内执行。 */
 function StudioFlowEditorDrawerHost() {
+  const { t } = useUiLanguage()
   const runtime = useStudioFlowRuntime()
   const activeStep = runtime?.activeEditorStep ?? null
   const currentProjectId = useCreationStore((state) => state.currentProjectId)
@@ -172,7 +166,7 @@ function StudioFlowEditorDrawerHost() {
       loading={globalSetting.globalSettingConfirmLoading}
       onClick={() => void globalSettingContext.save()}
     >
-      保存项目配置
+      {t('flow.saveConfig')}
     </Button>
   ) : activeStep === 'preview' && previewBridge ? (
     <Button
@@ -180,7 +174,7 @@ function StudioFlowEditorDrawerHost() {
       loading={previewBridge.exporting}
       onClick={() => void previewBridge.exportFullVideo()}
     >
-      导出完整视频
+      {t('export.full')}
     </Button>
   ) : null
 
@@ -188,7 +182,7 @@ function StudioFlowEditorDrawerHost() {
     <>
       <Drawer
         open={runtime.editorOpen}
-        title={activeStep ? STEP_TITLES[activeStep] : ''}
+        title={activeStep ? t(workflowLabels[activeStep][0]) : ''}
         placement="right"
         width="min(1480px, calc(100vw - 72px))"
         className="studio-flow-editor-drawer"

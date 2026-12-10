@@ -2,6 +2,8 @@
 
 /* eslint-disable @next/next/no-img-element -- 动态媒体 URL 与本地 SVG 需兼容当前静态导出配置。 */
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
+import type { MessageKey } from '@/i18n/messages'
 import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent
@@ -18,6 +20,13 @@ import { resolveCasePlazaDetailPath } from '~/utils/casePlazaNavigation'
 import { acquireMediaLoadSlot } from '~/utils/mediaLoadGate'
 
 const groupAvatarUrl = assetUrl(groupAvatarRaw)
+const categoryLabels = new Map<string, MessageKey>([
+  ['图片', 'showcase.image'],
+  ['视频', 'showcase.video'],
+  ['连续剧', 'showcase.series'],
+  ['电影/短片', 'home.film'],
+  ['画布', 'home.canvas'],
+])
 
 export interface CasePlazaCardProps<T extends CasePlazaCardItem> {
   item: T
@@ -28,6 +37,7 @@ export interface CasePlazaCardProps<T extends CasePlazaCardItem> {
 }
 
 export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpen, onMeasure, appearance = 'default' }: CasePlazaCardProps<T>) {
+  const { language, t } = useUiLanguage()
   const cardRef = useRef<HTMLAnchorElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const releaseLoadSlotRef = useRef<(() => void) | null>(null)
@@ -134,6 +144,10 @@ export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpe
   }
 
   const href = resolveCasePlazaDetailPath(item)
+  const categoryKey = categoryLabels.get(item.categoryLabel)
+  const category = categoryKey ? t(categoryKey) : item.categoryLabel
+  const count = item.viewCount > 0 ? new Intl.NumberFormat(language).format(item.viewCount) : ''
+  const cardLabel = t('showcase.viewProject', { title: item.title })
   const openCard = (event: ReactMouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     release()
@@ -147,7 +161,7 @@ export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpe
         ref={cardRef}
         href={href}
         className="home-case"
-        aria-label={`查看作品：${item.title}`}
+        aria-label={cardLabel}
         data-gallery-work-id={item.id}
         onClick={openCard}
         onPointerEnter={handlePointerEnter}
@@ -178,8 +192,8 @@ export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpe
               onError={handleVideoError}
             />
           ) : null}
-          {shouldMountVideo && readyPreview !== item.previewVideoUrl ? <CaseMediaLoading compact label="预览加载中" /> : null}
-          {item.categoryLabel ? <span className={`home-case__tag${hot ? ' is-hot' : ''}`}>{item.categoryLabel}</span> : null}
+          {shouldMountVideo && readyPreview !== item.previewVideoUrl ? <CaseMediaLoading compact label={t('showcase.loadingPreview')} /> : null}
+          {item.categoryLabel ? <span className={`home-case__tag${hot ? ' is-hot' : ''}`}>{category}</span> : null}
           <CardNavigationStatus />
         </div>
         <div className="home-case__meta">
@@ -187,7 +201,7 @@ export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpe
             <img src={item.authorAvatar || groupAvatarUrl} alt="" width={20} height={20} />
           </span>
           <b title={item.title}>{item.title}</b>
-          {item.viewCount > 0 ? <span className="home-case__stat">{item.viewCount}</span> : null}
+          {count ? <span className="home-case__stat">{count}</span> : null}
         </div>
       </Link>
     )
@@ -200,7 +214,7 @@ export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpe
       style={{ color: 'inherit', textDecoration: 'none' }}
       data-gallery-work-id={item.id}
       className="group block w-full cursor-pointer overflow-hidden rounded-[4px] border border-white/[0.06] bg-[rgba(22,26,36,0.95)] shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-cyan-300/30 hover:shadow-[0_12px_32px_rgba(0,0,0,0.35)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 motion-reduce:transform-none motion-reduce:transition-none"
-      aria-label={`查看作品：${item.title}`}
+      aria-label={cardLabel}
       data-ratio-label={resolvedRatio.label}
       data-ratio-source={resolvedRatio.source}
       onClick={openCard}
@@ -260,8 +274,8 @@ export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpe
               <span className="truncate text-xs text-white/75">{item.authorName}</span>
             </div>
             <div className="flex shrink-0 items-center gap-1.5 text-[11px] text-white/70">
-              {item.viewCount > 0 ? <span>{item.viewCount}集</span> : null}
-              <span>{item.categoryLabel}</span>
+              {count ? <span>{t('showcase.episodeCount', { count })}</span> : null}
+              <span>{category}</span>
             </div>
           </div>
         </div>
@@ -271,6 +285,7 @@ export default function CasePlazaCard<T extends CasePlazaCardItem>({ item, onOpe
 }
 
 function CardNavigationStatus() {
+  const { t } = useUiLanguage()
   const { pending } = useLinkStatus()
-  return pending ? <span className="home-case__opening" role="status">正在打开…</span> : null
+  return pending ? <span className="home-case__opening" role="status">{t('showcase.opening')}</span> : null
 }

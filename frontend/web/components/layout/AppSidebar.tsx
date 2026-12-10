@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { Modal, message } from 'antd'
 import dynamic from 'next/dynamic'
 import { usePathname, useRouter } from 'next/navigation'
@@ -23,6 +24,7 @@ export function AppSidebar({ flow = false, navigate }: {
   flow?: boolean
   navigate?: (href: string) => void
 }) {
+  const { t } = useUiLanguage()
   const pathname = usePathname() ?? '/'
   const router = useRouter()
   const token = useUserStore((state) => state.token)
@@ -131,10 +133,10 @@ export function AppSidebar({ flow = false, navigate }: {
     Modal.confirm({
       className: 'home-confirm-modal',
       wrapClassName: 'create-flow-modal home-confirm-wrap',
-      title: '确认退出登录',
-      content: '退出后需要重新登录，是否继续？',
-      okText: '确定',
-      cancelText: '取消',
+      title: t('common.confirmSignOut'),
+      content: t('common.signOutDescription'),
+      okText: t('common.confirm'),
+      cancelText: t('common.cancel'),
       centered: true,
       onOk: () => {
         useUserStore.getState().logout()
@@ -166,7 +168,7 @@ export function AppSidebar({ flow = false, navigate }: {
       />
       {rechargeReady ? <RechargeModal open={recharge} onOpenChange={setRecharge} onPaid={() => {
         void useUserStore.getState().fetchProfile()
-        message.success('充值已到账')
+        message.success(t('nav.topUpReceived'))
       }} /> : null}
       <UserMenuDropdown
         ref={dropdown}

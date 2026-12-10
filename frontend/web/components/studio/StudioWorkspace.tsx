@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect } from 'react'
 import { readCanvasHomeAssistantDraft, readCanvasHomeAssistantLaunch } from '@/utils/canvas/canvasHomeAssistantDraft'
 import dynamic from 'next/dynamic'
@@ -65,6 +66,7 @@ function StudioWorkspaceContent({
   episodeId: number | null
   readOnly?: boolean
 }) {
+  const { t } = useUiLanguage()
   const { name, hasPublicConfig } = useSiteBrand()
   const loading = useStudioUiStore((state) => state.loading)
   const hydrated = useStudioUiStore((state) => state.hydrated)
@@ -115,7 +117,7 @@ function StudioWorkspaceContent({
   if (loading || publicationLoading || hydratedScope !== scopeKey) {
     return (
       <div className="studio-loading-screen">
-        <div className="studio-loading-screen__brand">{hasPublicConfig ? name : '正在加载画布…'}</div>
+        <div className="studio-loading-screen__brand">{hasPublicConfig ? name : t('studio.canvasLoading')}</div>
         <Skeleton active paragraph={{ rows: 5 }} title={{ width: 260 }} />
       </div>
     )
@@ -126,9 +128,9 @@ function StudioWorkspaceContent({
       <div className="studio-loading-screen">
         <Result
           status="error"
-          title="Studio 工作区加载失败"
+          title={t('studio.loadFailed')}
           subTitle={loadError}
-          extra={<Button type="primary" onClick={() => window.location.reload()}>重新加载</Button>}
+          extra={<Button type="primary" onClick={() => window.location.reload()}>{t('common.retry')}</Button>}
         />
       </div>
     )

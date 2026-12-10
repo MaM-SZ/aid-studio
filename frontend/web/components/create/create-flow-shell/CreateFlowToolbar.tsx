@@ -5,6 +5,8 @@
  * 剧集上传 / 剧集分集列表 / 常规流程三种形态 + 预览步导出下拉。
  */
 
+import { WorkspaceLanguageMenu } from '@/i18n/LanguageSelect'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { lazy, Suspense, type CSSProperties, type RefObject, type ReactNode } from 'react'
 import { Button, Dropdown, Input, Tooltip } from 'antd'
 import { ArrowRightOutlined, LeftOutlined, SaveOutlined, SettingOutlined } from '@ant-design/icons'
@@ -72,6 +74,7 @@ function WorkTitleInput(props: {
   syncTitleInputWidth: () => void
   onSeriesWorkTitleBlur: () => void
 }) {
+  const { t } = useUiLanguage()
   const workTitle = useCreationStore((s) => s.workTitle)
   return (
     <div className="toolbar-title-block">
@@ -86,7 +89,7 @@ function WorkTitleInput(props: {
         <Input
           value={workTitle}
           readOnly={props.readOnly}
-          placeholder="作品名称"
+          placeholder={t('studio.workName')}
           className="title-input"
           size="large"
           variant="borderless"
@@ -104,6 +107,7 @@ function WorkTitleInput(props: {
 }
 
 export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
+  const { t } = useUiLanguage()
   const titleInputProps = {
     readOnly: props.readOnly,
     titleMeasureRef: props.titleMeasureRef,
@@ -117,11 +121,12 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
     return (
       <div className="toolbar create-flow-toolbar toolbar--series-upload">
         <div className="toolbar-left">
-          <button type="button" className="back-btn" onClick={props.goBack}>
+          <button type="button" className="back-btn" aria-label={t('nav.backHome')} onClick={props.goBack}>
             <LeftOutlined />
           </button>
           <WorkTitleInput {...titleInputProps} />
         </div>
+        <WorkspaceLanguageMenu />
       </div>
     )
   }
@@ -130,11 +135,11 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
     return (
       <div className="toolbar create-flow-toolbar toolbar--series-upload toolbar--series-episode-list">
         <div className="toolbar-left toolbar-left--wrap">
-          <button type="button" className="back-btn" onClick={props.goBack}>
+          <button type="button" className="back-btn" aria-label={t('nav.backHome')} onClick={props.goBack}>
             <LeftOutlined />
           </button>
           <WorkTitleInput {...titleInputProps} />
-          <span className="toolbar-series-episode-count">共{props.seriesEpisodeCountLabel}集</span>
+          <span className="toolbar-series-episode-count">{t('flow.episodeCount', { count: props.seriesEpisodeCountLabel })}</span>
         </div>
         <div className="toolbar-right">
           {props.readOnly ? <PublicProjectReadonlyBadge /> : null}
@@ -145,8 +150,9 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
             disabled={props.readOnly || props.seriesProjectConfigChecking}
             onClick={props.onSeriesProjectConfigClick}
           >
-            <div className="text-gradient">项目配置</div>
+            <div className="text-gradient">{t('flow.settings')}</div>
           </Button>
+          <WorkspaceLanguageMenu />
         </div>
       </div>
     )
@@ -155,7 +161,7 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
   return (
     <div className="toolbar create-flow-toolbar">
       <div className="toolbar-left">
-        <button type="button" className="back-btn" onClick={props.goBack}>
+        <button type="button" className="back-btn" aria-label={t('nav.backHome')} onClick={props.goBack}>
           <LeftOutlined />
         </button>
         <WorkTitleInput {...titleInputProps} />
@@ -178,11 +184,11 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
             size="large"
             className="toolbar-btn-draft"
             icon={<SettingOutlined />}
-            aria-label="生成配置"
+            aria-label={t('flow.generation')}
             disabled={props.readOnly}
             onClick={props.openProjectGenConfig}
           >
-            <div className="text-gradient">生成配置</div>
+            <div className="text-gradient">{t('flow.generation')}</div>
           </Button>
         ) : null}
         {props.flowStepIndex === 0 ? (
@@ -190,12 +196,12 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
             size="large"
             className="toolbar-btn-draft"
             icon={<SaveOutlined />}
-            aria-label="保存"
+            aria-label={t('common.save')}
             loading={props.globalSettingConfirmLoading}
             disabled={props.readOnly}
             onClick={props.onGlobalSettingSave}
           >
-            <div className="text-gradient">保存</div>
+            <div className="text-gradient">{t('common.save')}</div>
           </Button>
         ) : null}
         {props.isPreviewStep ? (
@@ -207,8 +213,8 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
             classNames={{ root: 'preview-export-dropdown-overlay' }}
             onOpenChange={props.onExportMenuOpenChange}
             popupRender={() => (
-              <div className="preview-export-menu" role="menu" aria-label="选择导出为">
-                <div className="preview-export-menu__title">选择导出为</div>
+              <div className="preview-export-menu" role="menu" aria-label={t('export.choose')}>
+                <div className="preview-export-menu__title">{t('export.choose')}</div>
                 <button
                   type="button"
                   className="preview-export-menu__btn"
@@ -216,7 +222,7 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
                   disabled={props.previewExportBusy}
                   onClick={props.onExportFullVideo}
                 >
-                  <span className="text-gradient">导出完整视频</span>
+                  <span className="text-gradient">{t('export.full')}</span>
                 </button>
                 <button
                   type="button"
@@ -225,7 +231,7 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
                   disabled={props.previewExportBusy}
                   onClick={props.onExportSegments}
                 >
-                  <span className="preview-export-menu__btn-text">导出分段素材</span>
+                  <span className="preview-export-menu__btn-text">{t('export.segments')}</span>
                 </button>
                 {props.publishToCasePlazaDisabled ? (
                   <Tooltip
@@ -236,7 +242,7 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
                   >
                     <span className="preview-export-menu__btn-wrap">
                       <button type="button" className="preview-export-menu__btn" role="menuitem" disabled>
-                        <span className="preview-export-menu__btn-text">发布至案例广场</span>
+                        <span className="preview-export-menu__btn-text">{t('works.publish')}</span>
                       </button>
                     </span>
                   </Tooltip>
@@ -248,7 +254,7 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
                     disabled={props.previewExportBusy}
                     onClick={props.onPublishToCasePlaza}
                   >
-                    <span className="preview-export-menu__btn-text">发布至案例广场</span>
+                    <span className="preview-export-menu__btn-text">{t('works.publish')}</span>
                   </button>
                 )}
               </div>
@@ -258,13 +264,13 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
               type="primary"
               size="large"
               className={`toolbar-btn-export${props.publishGuideActive ? ' toolbar-btn-guide-breathing' : ''}`}
-              aria-label="导出/发布"
+              aria-label={t('export.action')}
               icon={<ArrowRightOutlined />}
               data-onboarding="btn-export-video"
               disabled={props.readOnly || props.previewExportBusy}
               loading={props.previewExportBusy}
             >
-              导出/发布
+              {t('export.action')}
             </Button>
           </Dropdown>
         ) : (
@@ -285,6 +291,7 @@ export function CreateFlowToolbar(props: CreateFlowToolbarProps) {
             </span>
           </Tooltip>
         )}
+        <WorkspaceLanguageMenu />
       </div>
     </div>
   )

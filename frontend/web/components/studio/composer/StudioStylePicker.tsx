@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { BgColorsOutlined } from '@ant-design/icons'
 import { StudioChromeIcon } from '../theme/StudioChromeIcon'
@@ -19,6 +20,7 @@ import '@/components/steps/global-setting/global-setting.css'
 type SelectedStyle = NonNullable<GlobalSettingData['selectedStyle']>
 
 export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
+  const { t } = useUiLanguage()
   const composerStore = useStudioComposerStore()
   const [open, setOpen] = useState(false)
   const { rendered } = useStudioPanelPresence(open)
@@ -32,7 +34,7 @@ export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
   const options = node.data.generationOptions ?? {}
   const selectedStyle: SelectedStyle | null = options.styleId ? {
     id: options.styleId,
-    name: options.styleName ?? '已选风格',
+    name: options.styleName ?? t('media.styleSelected'),
     thumbnail: options.stylePreviewUrl ?? '',
     promptText: options.stylePrompt
   } : null
@@ -42,7 +44,7 @@ export function StudioStylePicker({ node }: { node: StudioCanvasNode }) {
       <StudioComposerChip
         ref={triggerRef}
         icon={<StudioChromeIcon name="nodeStyle" fallback={<BgColorsOutlined />} />}
-        label={options.styleName ?? '风格'}
+        label={options.styleName ?? t('media.style')}
         active={Boolean(options.styleId)}
         onClick={() => {
           restoreFocus.current = true

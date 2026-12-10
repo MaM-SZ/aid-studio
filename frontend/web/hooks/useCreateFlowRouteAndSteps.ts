@@ -5,6 +5,7 @@
  * （原 composables/useCreateFlowRouteAndSteps.ts；执行侧拆分见 ./createFlowRouteSteps/）
  */
 
+import { translateCurrentUi, useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useCallback, useEffect, useReducer, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { message } from 'antd'
@@ -50,7 +51,6 @@ import {
   isStoryboardFlowSuccessorLocked,
   isStoryboardFlowSuccessorStep,
   isStoryboardScriptAdvanceBlocked,
-  STORYBOARD_SCRIPT_ADVANCE_BLOCKED_TOOLTIP
 } from '~/utils/storyboardFlowNavigationGate'
 
 function box<T>(value: T): Box<T> {
@@ -138,6 +138,7 @@ export function useCreateFlowRouteAndSteps(
   openExtractAgentModalIfNeeded: (context?: ExtractModalAutoOpenContext) => void,
   onStepNavigationStart?: (step: CreationStep) => void
 ) {
+  const { t } = useUiLanguage()
   const router = useRouter()
   const navigator = useRouteLikeNavigator()
   const route = useRouteLike()
@@ -275,11 +276,11 @@ export function useCreateFlowRouteAndSteps(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const toolbarPrimaryLabel = flowStepIndex >= steps.length - 1 ? '提交审核' : '下一步'
+  const toolbarPrimaryLabel = t(flowStepIndex >= steps.length - 1 ? 'flow.submitReview' : 'flow.next')
   const toolbarPrimaryDisabled =
     storyboardAdvanceBlocked || (flowStepIndex >= steps.length - 1 && !canSubmit)
   const toolbarPrimaryTooltip = storyboardAdvanceBlocked
-    ? STORYBOARD_SCRIPT_ADVANCE_BLOCKED_TOOLTIP
+    ? t('flow.waitStoryboard')
     : ''
 
   /**
@@ -385,7 +386,7 @@ export function useCreateFlowRouteAndSteps(
         panels: store.formData.storyboardScript.panels
       })
     ) {
-      message.warning(STORYBOARD_SCRIPT_ADVANCE_BLOCKED_TOOLTIP)
+      message.warning(translateCurrentUi('flow.waitStoryboard'))
       return
     }
     await runCreateFlowNextStep({
@@ -412,7 +413,7 @@ export function useCreateFlowRouteAndSteps(
           panels: store.formData.storyboardScript.panels
         })
       ) {
-        message.warning(STORYBOARD_SCRIPT_ADVANCE_BLOCKED_TOOLTIP)
+        message.warning(translateCurrentUi('flow.waitStoryboard'))
         return
       }
       await runCreateFlowStepClick({

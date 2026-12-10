@@ -2,6 +2,12 @@
 
 import { AID_ANTD_THEME } from '@/config/antdTheme'
 import { App, ConfigProvider } from 'antd'
+import enUS from 'antd/locale/en_US'
+import zhCN from 'antd/locale/zh_CN'
+import zhHK from 'antd/locale/zh_HK'
+import 'dayjs/locale/zh-cn'
+import 'dayjs/locale/zh-hk'
+import { useCurrentUiLanguage } from '@/i18n/UiLanguageProvider'
 import { LoadingOutlined } from '@ant-design/icons'
 import { type ReactNode, useLayoutEffect, useSyncExternalStore } from 'react'
 import { usePathname } from 'next/navigation'
@@ -13,6 +19,8 @@ import { getAntdPageTheme, getServerAntdPageTheme, subscribeAntdPageTheme } from
 import { getAidPortalRoot } from '~/utils/portalRoot'
 
 export const AID_ANTD_STATIC_HOLDER_CLASS = 'aid-antd-static-holder'
+
+const componentLocales = { 'zh-CN': zhCN, 'zh-HK': zhHK, en: enUS }
 
 const V10_SPIN_CONFIG = { indicator: <LoadingOutlined spin className="flow-generation-spinner" /> }
 
@@ -29,8 +37,10 @@ export function renderAidAntdStaticHolder(children: ReactNode) {
 
 function AidAntdStaticHolder({ children }: { children: ReactNode }) {
   const pageTheme = useSyncExternalStore(subscribeAntdPageTheme, getAntdPageTheme, getServerAntdPageTheme)
+  const language = useCurrentUiLanguage()
   return (
     <ConfigProvider
+      locale={componentLocales[language]}
       theme={pageTheme ?? AID_ANTD_THEME}
       spin={isV10AntdTheme(pageTheme) ? V10_SPIN_CONFIG : undefined}
       wave={{ disabled: true }}
@@ -71,8 +81,10 @@ export function AntdThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.v10Theme = getV10Theme()
     return registerAntdPageTheme(pageTheme)
   }, [surface, enabled, pageTheme])
+  const language = useCurrentUiLanguage()
   return (
     <ConfigProvider
+      locale={componentLocales[language]}
       theme={pageTheme}
       spin={isV10AntdTheme(pageTheme) ? V10_SPIN_CONFIG : undefined}
       wave={{ disabled: true }}

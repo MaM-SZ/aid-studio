@@ -1,3 +1,6 @@
+'use client'
+
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { AppLoadingIndicator } from '~/components/common/AppLoadingIndicator'
 
 interface CreateFlowStepLoadingProps {
@@ -5,16 +8,17 @@ interface CreateFlowStepLoadingProps {
 }
 
 export function CreateFlowStepLoading({
-  label = '正在准备流程页面…'
+  label
 }: CreateFlowStepLoadingProps) {
+  const { t } = useUiLanguage()
   return (
     <div
       className="create-step-swap-placeholder"
       role="status"
       aria-live="polite"
-      aria-label={label}
+      aria-label={label ?? t('flow.loadingPage')}
     >
-      <AppLoadingIndicator label={label} inline />
+      <AppLoadingIndicator label={label ?? t('flow.loadingPage')} inline />
     </div>
   )
 }

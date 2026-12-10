@@ -1,3 +1,4 @@
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { create } from 'zustand'
 import { DEFAULT_SITE_FAVICON_URL, DEFAULT_SITE_NAME } from '@/config/siteBrand'
 import type { AuthPublicConfigData } from '~/types/business-api'
@@ -62,9 +63,9 @@ const usePublicConfigStore = create<AuthPublicConfigState>(() => ({
   loaded: false
 }))
 
-function resolveSiteBrand(config: AuthPublicConfigData | null) {
+function resolveSiteBrand(config: AuthPublicConfigData | null, defaultName = DEFAULT_SITE_NAME) {
   return {
-    name: trimConfigText(config?.basic?.site_name) || DEFAULT_SITE_NAME,
+    name: trimConfigText(config?.basic?.site_name) || defaultName,
     logoUrl: trimConfigText(config?.brand?.platformLogoUrl),
     faviconUrl: trimConfigText(config?.brand?.faviconUrl) || DEFAULT_SITE_FAVICON_URL
   }
@@ -73,7 +74,8 @@ function resolveSiteBrand(config: AuthPublicConfigData | null) {
 /** AppBootstrap hydrates and refreshes the shared public config for all brand surfaces. */
 export function useSiteBrand() {
   const config = usePublicConfigStore((state) => state.config)
-  return { ...resolveSiteBrand(config), hasPublicConfig: config !== null }
+  const { t } = useUiLanguage()
+  return { ...resolveSiteBrand(config, t('composer.defaultSiteName')), hasPublicConfig: config !== null }
 }
 
 export function useModelPickerShowProviderName(): boolean {

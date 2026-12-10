@@ -4,13 +4,19 @@ import dynamic from 'next/dynamic'
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import type { UserGenerationResponse } from '@/types/generation-api'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { HOME_COMPOSER_MODES } from './HomeComposerBox'
 import type { HomeMediaKind } from '../generation/homeMediaGeneration'
 
 const HomeMediaComposer = dynamic(() => import('../generation/HomeMediaComposer').then(mod => mod.HomeMediaComposer), {
   ssr: false,
-  loading: () => <p className="home-inline-media-notice" role="status">正在加载生成面板…</p>
+  loading: HomeMediaLoading
 })
+
+function HomeMediaLoading() {
+  const { t } = useUiLanguage()
+  return <p className="home-inline-media-notice" role="status">{t('media.loadingComposer')}</p>
+}
 
 type Props = {
   kind: HomeMediaKind | null
@@ -24,6 +30,7 @@ type Props = {
 }
 
 export function HomeInlineMediaComposer({ kind, visited, target, token, onRequireLogin, beginSubmission, endSubmission, onAccepted }: Props) {
+  const { t } = useUiLanguage()
   // 首页与浮动面板共用同一个编辑器 DOM，保留提示词、素材预览和正在进行的请求。
   // Portal 容器在客户端创建，首页服务端渲染时延后挂载此组件。
   const [host] = useState(() => document.createElement('div'))
@@ -45,7 +52,7 @@ export function HomeInlineMediaComposer({ kind, visited, target, token, onRequir
       <HomeMediaComposer
         kind={mediaKind}
         token={token}
-        onRequireLogin={() => onRequireLogin(HOME_COMPOSER_MODES[mediaKind].label)}
+        onRequireLogin={() => onRequireLogin(t(HOME_COMPOSER_MODES[mediaKind].label))}
         beginSubmission={beginSubmission}
         endSubmission={endSubmission}
         onAccepted={(response, active) => { if (active) onAccepted(mediaKind, response) }}

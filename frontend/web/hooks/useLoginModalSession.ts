@@ -1,5 +1,7 @@
 'use client'
 
+import { localizeRequestError } from '@/i18n/locale'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { message } from 'antd'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -30,6 +32,7 @@ function markPendingWelcomeTour() {
 }
 
 export function useLoginModalSession({ smsOnly = false }: { smsOnly?: boolean } = {}) {
+  const { t } = useUiLanguage()
   const router = useRouter()
   const tab = useLoginModalStore((s) => s.tab)
   const inviteCode = useLoginModalStore((s) => s.inviteCode)
@@ -79,14 +82,14 @@ export function useLoginModalSession({ smsOnly = false }: { smsOnly?: boolean } 
       userStore.login(mapLoginDataToUser(data, account.trim()), data.token)
       void useUserStore.getState().fetchProfile()
       markPendingWelcomeTour()
-      message.success('登录成功', 2)
+      message.success(t('auth.signedIn'), 2)
       const next = redirect && redirect !== '/' ? redirect : ''
       closeLoginModal()
       if (next) {
         setTimeout(() => router.replace(next), 0)
       }
     },
-    [account, redirect, router]
+    [account, redirect, router, t]
   )
   useEffect(() => {
     completeLoginRef.current = completeLogin
@@ -95,12 +98,9 @@ export function useLoginModalSession({ smsOnly = false }: { smsOnly?: boolean } 
   const handleCodeLogin = useCallback(async (): Promise<{
     data: LoginData
     channel: AuthLoginChannel
-  }> => {
+  } | null> => {
     const loginType = activeCodeLoginChannel
-    if (!loginType) throw new Error('验证码登录未开启')
-    if (!isValidCodeLoginTarget(account.trim(), loginType)) {
-      throw new Error(loginType === 'sms' ? '手机号格式不正确' : '邮箱格式不正确')
-    }
+    if (!loginType) return null
     const data = await authLogin(
       withLoginInviteCode(
         {
@@ -130,12 +130,23 @@ export function useLoginModalSession({ smsOnly = false }: { smsOnly?: boolean } 
 
   const handleSubmit = useCallback(async () => {
     if (loadingRef.current || authSend.isCaptchaOpening()) return
+    if (tab === 'code') {
+      if (!activeCodeLoginChannel) {
+        message.error(t('auth.codeUnavailable'))
+        return
+      }
+      if (!isValidCodeLoginTarget(account.trim(), activeCodeLoginChannel)) {
+        message.error(t(activeCodeLoginChannel === 'sms' ? 'auth.badPhone' : 'auth.badEmail'))
+        return
+      }
+    }
     const startedAt = Date.now()
     loadingRef.current = true
     setLoading(true)
     try {
       if (tab === 'code') {
         const result = await handleCodeLogin()
+        if (!result) return
         await waitForLoginMinimumLoading(startedAt)
         completeLogin(result.data, result.channel)
       } else if (tab === 'password') {
@@ -146,13 +157,12 @@ export function useLoginModalSession({ smsOnly = false }: { smsOnly?: boolean } 
         }
       }
     } catch (e: unknown) {
-      const err = e as { msg?: string; message?: string }
-      message.error(err?.msg ?? err?.message ?? '登录失败')
+      message.error(localizeRequestError(e, t, t('auth.failed')))
     } finally {
       loadingRef.current = false
       setLoading(false)
     }
-  }, [authSend, completeLogin, handleCodeLogin, handlePasswordLogin, tab])
+  }, [account, activeCodeLoginChannel, authSend, completeLogin, handleCodeLogin, handlePasswordLogin, t, tab])
 
   useEffect(() => {
     void loadTacScriptFallback()

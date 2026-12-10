@@ -1,4 +1,7 @@
 import type { Metadata, Viewport } from 'next'
+import { UiLanguageProvider } from '@/i18n/UiLanguageProvider'
+import { DEFAULT_LANGUAGE } from '@/i18n/locale'
+import '@/i18n/language-select.css'
 import { AntdRegistry } from '@ant-design/nextjs-registry'
 import { AntdThemeProvider } from '@/components/app/AntdThemeProvider'
 import { StudioNotificationProvider } from '@/hooks/studio/useStudioNotifications'
@@ -88,27 +91,29 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning>
+    <html lang={DEFAULT_LANGUAGE} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: STUDIO_FREE_THEME_BOOTSTRAP_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: V10_THEME_BOOTSTRAP_SCRIPT }} />
       </head>
       <body>
         <AntdRegistry>
-          <AntdThemeProvider>
-            <AppBootstrap />
-            <ViewportScaleEffect />
-            {/* 新手引导全局提供者（原 plugins/onboarding.client.ts + 引导组件挂载） */}
-            <OnboardingProvider />
-            <StudioNotificationProvider>
-              <RouteGuard>{children}</RouteGuard>
-            </StudioNotificationProvider>
-            <LoginModalHost />
-            <AccountSettingsHost />
-            <CreditConsumeHost />
-            {/* 应用根壳遮罩（原 app.vue）：全局 loading + 跨壳层路由遮罩，仅覆盖不卸载页面子树 */}
-            <AppShellOverlay />
-          </AntdThemeProvider>
+          <UiLanguageProvider>
+            <AntdThemeProvider>
+              <AppBootstrap />
+              <ViewportScaleEffect />
+              {/* 新手引导全局提供者（原 plugins/onboarding.client.ts + 引导组件挂载） */}
+              <OnboardingProvider />
+              <StudioNotificationProvider>
+                <RouteGuard>{children}</RouteGuard>
+              </StudioNotificationProvider>
+              <LoginModalHost />
+              <AccountSettingsHost />
+              <CreditConsumeHost />
+              {/* 应用根壳遮罩（原 app.vue）：全局 loading + 跨壳层路由遮罩，仅覆盖不卸载页面子树 */}
+              <AppShellOverlay />
+            </AntdThemeProvider>
+          </UiLanguageProvider>
         </AntdRegistry>
         <div id="aid-portal-root" />
       </body>

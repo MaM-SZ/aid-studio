@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { StudioCanvasPopover } from '@/components/studio/canvas/StudioCanvasPopover'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Slider } from 'antd'
@@ -64,6 +65,8 @@ export function StudioParamsPopover({
   /** 通用画布视频请求支持音频；流程/派生工具保持各自契约。 */
   audioControls?: boolean
 }) {
+  const { language, t } = useUiLanguage()
+  const number = useMemo(() => new Intl.NumberFormat(language), [language])
   const [open, setOpen] = useState(false)
   const resolvedMediaKind = mediaKind ?? mode
   const catalog = useStudioModels(resolvedMediaKind, { enabled: modelOptions == null })
@@ -184,15 +187,18 @@ export function StudioParamsPopover({
   const activeQualityLabel = qualityOptions.find((item) => item.value === activeQuality)?.label
     ?? activeQuality
     ?? snapshot.defaultSize
+  const activeRatioLabel = ratioOptions.find((item) => item.value === activeRatio)?.label
+    ?? (ratioOptions.length ? activeRatio ?? snapshot.defaultAspectRatio : '')
+  const formatCount = (count: number) => t(mode === 'video' ? 'generationParams.videoQuantity' : 'generationParams.imageQuantity', { count: number.format(count) })
   const showCount = countOptions.length > 0 && !(mode === 'video' && singleResultVideo)
   const chipLabel = [
-    ratioOptions.find((item) => item.value === activeRatio)?.label ?? (ratioOptions.length ? activeRatio ?? snapshot.defaultAspectRatio : ''),
-    activeQualityLabel,
+    activeRatioLabel.toLowerCase() === 'auto' ? t('generationParams.auto') : activeRatioLabel,
+    activeQualityLabel ? formatQualityLabel(activeQualityLabel, t('generationParams.auto')) : '',
     mode === 'video' && supportsDuration
-      ? (value.duration ?? resolvedRecommendedDuration ?? snapshot.defaultDurationSeconds) === -1 ? '自动时长' : `${value.duration ?? resolvedRecommendedDuration ?? snapshot.defaultDurationSeconds}s`
+      ? (value.duration ?? resolvedRecommendedDuration ?? snapshot.defaultDurationSeconds) === -1 ? t('generationParams.autoDuration') : `${value.duration ?? resolvedRecommendedDuration ?? snapshot.defaultDurationSeconds}s`
       : '',
-    showCount ? `${value.count ?? 1}${mode === 'video' ? '个' : '张'}` : '',
-    audioOptions.length ? value.audioEnabled ? '含音频' : '无声' : ''
+    showCount ? formatCount(value.count ?? 1) : '',
+    audioOptions.length ? value.audioEnabled ? t('generationParams.withAudio') : t('generationParams.muted') : ''
   ].filter(Boolean).join(' · ')
 
   return (
@@ -205,9 +211,9 @@ export function StudioParamsPopover({
       getPopupContainer={getStudioComposerPopupContainer}
       classNames={{ root: 'studio-composer-popover studio-composer-popover--canvas' }}
       content={
-        <div className="studio-params-panel studio-params-panel--generation" role="dialog" aria-label={mode === 'image' ? '图片生成参数' : '视频生成参数'}>
+        <div className="studio-params-panel studio-params-panel--generation" role="dialog" aria-label={mode === 'image' ? t('generationParams.imageSettings') : t('generationParams.videoSettings')}>
           {ratioOptions.length ? (
-            <ParamGroup title="比例" variant="ratios">
+            <ParamGroup title={t('generationParams.aspectRatio')} variant="ratios">
               {ratioOptions.map(({ value: ratio, label }) => (
                 <button
                   key={ratio}
@@ -219,18 +225,18 @@ export function StudioParamsPopover({
                     onChange({ ...value, aspectRatio: ratio, ...(next ? { quality: next.quality } : {}) })
                   }}
                 >
-                  <AspectRatioShape value={ratio} /><span>{label}</span>
+                  <AspectRatioShape value={ratio} /><span>{ratio.toLowerCase() === 'auto' ? t('generationParams.auto') : label}</span>
                 </button>
               ))}
             </ParamGroup>
           ) : null}
           {supportsDuration ? (
-            <ParamGroup title={resolvedRecommendedDuration == null ? '秒数' : `秒数 · 推荐 ${resolvedRecommendedDuration}s`}>
+            <ParamGroup title={resolvedRecommendedDuration == null ? t('generationParams.duration') : t('generationParams.recommendedDuration', { seconds: number.format(resolvedRecommendedDuration) })}>
               {supportsAutomaticDuration && <button type="button" aria-pressed={value.duration === -1} className={value.duration === -1 ? 'is-active' : ''}
-                onClick={() => onChange({ ...value, duration: -1 })}>自动时长</button>}
+                onClick={() => onChange({ ...value, duration: -1 })}>{t('generationParams.autoDuration')}</button>}
               {supportsAutomaticDuration && durationValues.length > 0 && <button type="button"
                 aria-pressed={value.duration !== -1} className={value.duration !== -1 ? 'is-active' : ''}
-                onClick={() => { if (value.duration === -1) onChange({ ...value, duration: manualDuration }) }}>指定秒数</button>}
+                onClick={() => { if (value.duration === -1) onChange({ ...value, duration: manualDuration }) }}>{t('generationParams.manualDuration')}</button>}
               {manualDuration != null && <StudioVideoDurationSlider
                 key={JSON.stringify([modelCode, durationValues, value.duration === -1])}
                 values={durationValues}
@@ -242,19 +248,19 @@ export function StudioParamsPopover({
               />}
             </ParamGroup>
           ) : null}
-          {audioOptions.length ? <ParamGroup title="音频" variant="segmented">
+          {audioOptions.length ? <ParamGroup title={t('generationParams.audio')} variant="segmented">
             {audioOptions.map(option => <button key={option.value} type="button"
               aria-pressed={(value.audioEnabled === true) === (option.value === 'with_audio')}
               className={(value.audioEnabled === true) === (option.value === 'with_audio') ? 'is-active' : ''}
               onClick={() => onChange({ ...value, audioEnabled: option.value === 'with_audio' })}>
-              {option.value === 'with_audio' ? '生成音频' : '无声视频'}
+              {option.value === 'with_audio' ? t('generationParams.generateAudio') : t('generationParams.silentVideo')}
             </button>)}
           </ParamGroup> : null}
           {showCount ? (
-            <ParamGroup title={mode === 'video' ? '视频数' : '张数'} variant="choices">
+            <ParamGroup title={mode === 'video' ? t('generationParams.videoCount') : t('generationParams.imageCount')} variant="choices">
               {countOptions.length === 1 ? <p className="studio-params-panel__fixed-count">
-                当前模型仅支持 {countOptions[0].label}
-              </p> : countOptions.map(({ value: count, label }) => (
+                {t('generationParams.fixedCount', { quantity: formatCount(countOptions[0].value) })}
+              </p> : countOptions.map(({ value: count }) => (
                 <button
                   key={count}
                   type="button"
@@ -262,13 +268,13 @@ export function StudioParamsPopover({
                   className={(value.count ?? 1) === count ? 'is-active' : ''}
                   onClick={() => onChange({ ...value, count })}
                 >
-                  {label}
+                  {formatCount(count)}
                 </button>
               ))}
             </ParamGroup>
           ) : null}
           {qualityOptions.length ? (
-            <ParamGroup title="清晰度" variant="quality">
+            <ParamGroup title={t('generationParams.quality')} variant="quality">
               {qualityOptions.map(({ value: quality, label }) => (
                 <button
                   key={quality}
@@ -277,7 +283,7 @@ export function StudioParamsPopover({
                   className={activeQuality === quality ? 'is-active' : ''}
                   onClick={() => onChange({ ...value, quality, ...(imageSize ? { aspectRatio: imageSize.aspectRatio } : {}) })}
                 >
-                  <span>{formatQualityLabel(label)}</span>
+                  <span>{formatQualityLabel(label, t('generationParams.auto'))}</span>
                 </button>
               ))}
             </ParamGroup>
@@ -291,7 +297,7 @@ export function StudioParamsPopover({
             className={`studio-composer-chip--params studio-composer-chip--params-${mode}`}
             icon={<StudioChromeIcon name="skillSettings" fallback={<ControlOutlined />} />}
             label={chipLabel}
-            aria-label={`生成参数：${chipLabel}`}
+            aria-label={t('generationParams.summary', { options: chipLabel })}
             aria-haspopup="dialog"
             aria-expanded={open}
           />
@@ -307,6 +313,8 @@ function StudioVideoDurationSlider({ values, value, disabled, onCommit }: {
   disabled: boolean
   onCommit: (duration: number) => void
 }) {
+  const { language, t } = useUiLanguage()
+  const number = useMemo(() => new Intl.NumberFormat(language), [language])
   const [draft, setDraft] = useState<number | null>(null)
   const preview = draft ?? value
   const first = values[0]
@@ -328,8 +336,8 @@ function StudioVideoDurationSlider({ values, value, disabled, onCommit }: {
           value={preview}
           disabled={disabled}
           tooltip={{ open: false }}
-          ariaLabelForHandle="视频时长"
-          ariaValueTextFormatterForHandle={(seconds) => `${seconds} 秒`}
+          ariaLabelForHandle={t('generationParams.videoDuration')}
+          ariaValueTextFormatterForHandle={(seconds) => t('generationParams.durationSeconds', { seconds: number.format(seconds) })}
           onChange={setDraft}
           onChangeComplete={(duration) => {
             setDraft(null)
@@ -339,10 +347,10 @@ function StudioVideoDurationSlider({ values, value, disabled, onCommit }: {
       ) : null}
       <span
         className="studio-video-duration__value"
-        data-duration={first === last ? undefined : disabled ? '自动' : `${preview}s`}
+        data-duration={first === last ? undefined : disabled ? t('generationParams.auto') : `${number.format(preview)}s`}
         aria-hidden={first !== last || undefined}
       >
-        {first === last ? disabled ? '自动' : `${first} 秒` : null}
+        {first === last ? disabled ? t('generationParams.auto') : t('generationParams.durationSeconds', { seconds: number.format(first) }) : null}
       </span>
     </div>
   )
@@ -352,7 +360,7 @@ function ParamGroup({ title, children, variant }: { title: string; children: Rea
   return <section className={`studio-params-panel__group${variant ? ` studio-params-panel__group--${variant}` : ''}`}><h4>{title}</h4><div>{children}</div></section>
 }
 
-function formatQualityLabel(label: string): string {
-  if (/^auto$/i.test(label)) return '自动'
+function formatQualityLabel(label: string, autoLabel: string): string {
+  if (/^auto$/i.test(label)) return autoLabel
   return label.replace(/^(\d+)\s*[x×*]\s*(\d+)$/i, '$1 × $2')
 }

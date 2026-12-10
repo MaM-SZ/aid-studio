@@ -1,5 +1,7 @@
 'use client'
 
+import type { MessageKey } from '@/i18n/messages'
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import dynamic from 'next/dynamic'
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type DragEvent, type ReactNode, type RefObject } from 'react'
 import { CloseOutlined, PlusOutlined } from '@ant-design/icons'
@@ -30,21 +32,22 @@ const HomeCanvasAssistantSelections = dynamic(
 const sendDisabledIconUrl = assetUrl(btnSendDisabledRaw)
 
 const FLOW_PLACEHOLDERS = [
-  '描述想写的剧本，或上传已有的 TXT 剧本',
-  '雨夜的九龙城寨，一个送外卖的少年撞见了不该看见的交易……',
-  '民国上海，戏班花旦与巡捕房探长，一场持续十二集的猫鼠游戏',
-  '修仙宗门大比，被逐出师门的废柴少年当众觉醒剑骨'
-]
+  'composer.scriptPrompt',
+  'composer.scriptExample1',
+  'composer.scriptExample2',
+  'composer.scriptExample3'
+] as const
 
 const CANVAS_PLACEHOLDERS = [
-  '描述你想创作的画面、角色或镜头，发送后在新画布开始对话…',
-  '赛博朋克雨夜，女主角回头特写，霓虹倒映在水洼里',
-  '水墨风山门，大雪，镜头缓慢推进到匾额',
-  '一只橘猫坐在地铁车厢里，窗外城市飞速掠过'
-]
+  'composer.canvasPrompt',
+  'composer.canvasExample1',
+  'composer.canvasExample2',
+  'composer.canvasExample3'
+] as const
 
-function useTypingPlaceholder(ref: RefObject<HTMLTextAreaElement | null>, active: boolean, lines: readonly string[]) {
-  const firstLine = lines[0] ?? ''
+function useTypingPlaceholder(ref: RefObject<HTMLTextAreaElement | null>, active: boolean, lines: readonly MessageKey[]) {
+  const { t } = useUiLanguage()
+  const firstLine = lines[0] ? t(lines[0]) : ''
   useEffect(() => {
     const textarea = ref.current
     if (!textarea) return
@@ -65,7 +68,7 @@ function useTypingPlaceholder(ref: RefObject<HTMLTextAreaElement | null>, active
     const tick = () => {
       timer = 0
       if (!visible || document.hidden || motion.matches) return
-      const line = lines[lineIndex] ?? ''
+      const line = lines[lineIndex] ? t(lines[lineIndex]) : ''
       cursor += direction
       // This is a visual-only attribute. Keep the editor, pickers and other controls out of the tick.
       textarea.placeholder = line.slice(0, Math.max(0, cursor))
@@ -106,7 +109,7 @@ function useTypingPlaceholder(ref: RefObject<HTMLTextAreaElement | null>, active
       motion.removeEventListener('change', onMotionChange)
       textarea.placeholder = firstLine
     }
-  }, [active, firstLine, lines, ref])
+  }, [active, firstLine, lines, ref, t])
   return firstLine
 }
 
@@ -114,10 +117,10 @@ export type HomeComposerRatio = GlobalSettingData['aspectRatio']
 export type HomeComposerMode = 'flow' | 'canvas' | HomeMediaKind
 
 export const HOME_COMPOSER_MODES = {
-  image: { label: '创作图片', hint: '描述想生成的图片…' },
-  video: { label: '创作视频', hint: '描述想生成的视频…' },
-  flow: { label: '剧本成片', hint: '写下灵感，或上传剧本…' },
-  canvas: { label: '自由画布', hint: '描述画布创作想法…' }
+  image: { label: 'composer.imageMode', hint: 'composer.imageHint' },
+  video: { label: 'composer.videoMode', hint: 'composer.videoHint' },
+  flow: { label: 'composer.flowMode', hint: 'composer.flowHint' },
+  canvas: { label: 'studio.canvas', hint: 'composer.canvasHint' }
 } as const
 
 export interface HomeComposerBoxProps {
@@ -214,6 +217,7 @@ export function HomeComposerBox({
   canvasControls,
   variant = 'hero'
 }: HomeComposerBoxProps) {
+  const { t } = useUiLanguage()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const dragDepthRef = useRef(0)
@@ -299,7 +303,7 @@ export function HomeComposerBox({
             value={prompt}
             disabled={mode === 'canvas' && sending}
             onChange={(event) => onPromptChange(event.target.value)}
-            aria-label={mode === 'canvas' ? '画布创作想法' : '创作想法或剧本'}
+            aria-label={mode === 'canvas' ? t('composer.canvasIdea') : t('composer.scriptIdea')}
             placeholder={placeholder}
             rows={isDock ? 3 : 4}
             className="home-composer-textarea"
@@ -311,7 +315,7 @@ export function HomeComposerBox({
             {mode === 'flow' ? <>
             <button
               type="button"
-              aria-label="上传剧本"
+              aria-label={t('composer.uploadScript')}
               className="home-composer-upload"
               onClick={pickFile}
             >
@@ -324,20 +328,20 @@ export function HomeComposerBox({
               value={ratioValue}
               options={ratioOptions}
               placement={placement}
-              ariaLabel="选择比例"
+              ariaLabel={t('composer.ratio')}
               onChange={onRatioChange}
             >
               <ComposerChipTrigger
                 label={ratioValue}
                 icon={<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true"><rect x="2" y="4" width="12" height="8" rx="1.5" /></svg>}
-                ariaLabel="选择比例"
+                ariaLabel={t('composer.ratio')}
                 className="home-composer-ratio-trigger"
               />
             </AspectRatioPickerPopover>
             </> : canvasControls ? <HomeCanvasAssistantControls {...canvasControls} /> : null}
           </div> : null}
           <div className="flex shrink-0 items-center gap-2">
-            <span className="home-composer-count">{prompt.trim().length} 字</span>
+            <span className="home-composer-count">{t('composer.charCount', { count: prompt.trim().length })}</span>
             <ComposerSendButton
               hasContent={Boolean(prompt.trim())}
               mode="home"
@@ -366,10 +370,11 @@ export function HomeComposerMiniBar({
   prompt: string
   mode: HomeComposerMode
 }) {
+  const { t } = useUiLanguage()
   return (
     <button
       type="button"
-      aria-label="打开创作输入框"
+      aria-label={t('composer.openInput')}
       aria-expanded={expanded}
       aria-hidden={expanded}
       tabIndex={expanded ? -1 : undefined}
@@ -384,8 +389,8 @@ export function HomeComposerMiniBar({
           <UploadPlusIcon />
         </span>
       </span>
-      <span className="home-composer-mini__mode">{HOME_COMPOSER_MODES[mode].label}</span>
-      <span className="home-composer-mini__placeholder">{prompt.trim() || HOME_COMPOSER_MODES[mode].hint}</span>
+      <span className="home-composer-mini__mode">{t(HOME_COMPOSER_MODES[mode].label)}</span>
+      <span className="home-composer-mini__placeholder">{prompt.trim() || t(HOME_COMPOSER_MODES[mode].hint)}</span>
       <img src={sendDisabledIconUrl} alt="" width={32} height={32} className="h-8 w-8 shrink-0" />
     </button>
   )
@@ -402,13 +407,14 @@ const MODE_OPTIONS = (Object.keys(HOME_COMPOSER_MODES) as HomeComposerMode[]).ma
 }))
 
 export function HomeComposerModeSwitch({ mode, onChange, disabled = false }: HomeComposerModeSwitchProps) {
+  const { t } = useUiLanguage()
   return (
     <HomeSegmented
       className="home-seg--mode"
-      ariaLabel="创作模式"
+      ariaLabel={t('composer.mode')}
       value={mode}
       disabled={disabled}
-      options={MODE_OPTIONS}
+      options={MODE_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
       onChange={onChange}
     />
   )
@@ -417,10 +423,11 @@ export function HomeComposerModeSwitch({ mode, onChange, disabled = false }: Hom
 export function HomeComposerDockHeader({ onCollapse, ...switchProps }: HomeComposerModeSwitchProps & {
   onCollapse?: () => void
 }) {
+  const { t } = useUiLanguage()
   return (
     <div className="home-composer-dock-head">
       <HomeComposerModeSwitch {...switchProps} />
-      <button type="button" className="home-composer-dock-close" aria-label="收起创作输入框" onClick={onCollapse}>
+      <button type="button" className="home-composer-dock-close" aria-label={t('composer.collapseInput')} onClick={onCollapse}>
         <CloseOutlined />
       </button>
     </div>

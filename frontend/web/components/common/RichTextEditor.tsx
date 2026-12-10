@@ -494,6 +494,12 @@ export const RichTextEditor = forwardRef<RichTextEditorHandle, RichTextEditorPro
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [props.value, isComposing])
 
+    // Update language-dependent copy without reinitializing Quill or its history.
+    useEffect(() => {
+      const editor = quillRef.current?.root
+      if (editor) editor.dataset.placeholder = props.placeholder
+    }, [props.placeholder])
+
     // 原 watch(() => props.disabled)
     useEffect(() => {
       quillRef.current?.enable(!props.disabled)

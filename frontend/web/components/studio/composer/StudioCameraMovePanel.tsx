@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Input, Modal, message } from 'antd'
 import { SearchOutlined, VideoCameraOutlined } from '@ant-design/icons'
@@ -30,6 +31,7 @@ function CameraOptionPreview({ item }: { item: SettingSelectOption }) {
 }
 
 export function StudioCameraMovePanel({ imageOnly = false }: { imageOnly?: boolean }) {
+  const { t } = useUiLanguage()
   const defaultTab = imageOnly ? 'shot_size' : 'motion'
   const panelId = useId()
   const presentation = useStudioComposerPresentation()
@@ -86,7 +88,7 @@ export function StudioCameraMovePanel({ imageOnly = false }: { imageOnly?: boole
     <>
       <StudioComposerChip
         icon={<StudioChromeIcon name={imageOnly ? 'cameraShot' : 'cameraMove'} fallback={<VideoCameraOutlined />} />}
-        label={imageOnly ? "镜头" : "运镜"}
+        label={imageOnly ? t('media.camera') : t('media.cameraMovement')}
         active={open}
         onClick={() => {
           setTab(defaultTab)
@@ -102,12 +104,12 @@ export function StudioCameraMovePanel({ imageOnly = false }: { imageOnly?: boole
         title={(
           <div className="studio-camera-library__heading">
             <StudioSegmentedTabs options={imageOnly ? cameraTabs.slice(2) : cameraTabs}
-              value={tab} onChange={chooseTab} ariaLabel="镜头分类" panelId={panelId} />
+              value={tab} onChange={chooseTab} ariaLabel={t('media.cameraCategories')} panelId={panelId} />
             <Input
               allowClear
               prefix={<SearchOutlined />}
               placeholder="搜索词条名称"
-              aria-label="搜索镜头词条"
+              aria-label={t('media.searchCamera')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />

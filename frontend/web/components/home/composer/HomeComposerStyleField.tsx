@@ -1,5 +1,6 @@
 'use client'
 
+import { useUiLanguage } from '@/i18n/UiLanguageProvider'
 import { useEffect, useRef, useState } from 'react'
 import dialogSelectSelIconMod from '@/assets/img/icon/dialog-select-sel.svg'
 import { EllipsisTooltip } from '~/components/common/EllipsisTooltip'
@@ -36,7 +37,8 @@ export function HomeComposerStyleField({
   modelValue,
   onModelValueChange
 }: HomeComposerStyleFieldProps) {
-  const styleLockActionMessage = '无法切换风格'
+  const { t } = useUiLanguage()
+  const styleLockActionMessage = t('settings.switchStyleFailed')
   const {
     styleScrollRootRef,
     mergedStyleList,
@@ -102,7 +104,7 @@ export function HomeComposerStyleField({
         className={cardClass}
         onClick={() => selectStyle(style)}
       >
-        {style.featured ? <span className="featured-badge">精选</span> : null}
+        {style.featured ? <span className="featured-badge">{t('settings.featured')}</span> : null}
         <span
           className={`style-selected-mark${isActive ? ' style-selected-mark--visible' : ''}`}
           aria-hidden="true"
@@ -120,13 +122,13 @@ export function HomeComposerStyleField({
     )
   }
 
-  const label = selectedStyleShortcut?.name || '选择风格'
+  const label = selectedStyleShortcut?.name || t('settings.chooseStyle')
 
   return (
     <>
       <button
         type="button"
-        aria-label="选择风格"
+        aria-label={t('settings.chooseStyle')}
         aria-haspopup="dialog"
         aria-expanded={isStylePanelOpen}
         className="home-composer-select-trigger"
