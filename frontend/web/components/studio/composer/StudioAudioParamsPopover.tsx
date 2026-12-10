@@ -16,7 +16,10 @@ export function StudioAudioParamsPopover({ contract, value, errors, onChange, on
   onChange: (next: Record<string, unknown>) => void; onUpload: (path: string, file: File) => Promise<void>; disabled?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const label = studioAudioSettingChipLabel(contract, projectAudioSettingGroups(contract, value, audioConstraints(contract, value)))
+  const groups = projectAudioSettingGroups(contract, value, audioConstraints(contract, value))
+  if (groups.length === 0 && !contract.minimumBillableSeconds) return null
+
+  const label = studioAudioSettingChipLabel(contract, groups)
   return <StudioCanvasPopover trigger="click" nodePlacement arrow={false} open={!disabled && open} onOpenChange={value => { if (!disabled) setOpen(value) }}
     getPopupContainer={getStudioComposerPopupContainer} classNames={{ root: 'studio-composer-popover studio-composer-popover--canvas' }}
     content={<div className="studio-audio-settings studio-params-panel studio-params-panel--audio">

@@ -24,7 +24,8 @@ public final class TokenDanceAudioPayloads {
     private TokenDanceAudioPayloads() { }
 
     public static void validate(AiModelConfigVo config, MediaAudioGenerateRequest request) {
-        if (!"tokendance".equalsIgnoreCase(config.getProviderCode())) return;
+        if (!"tokendance".equalsIgnoreCase(config.getProviderCode())
+                && !TokenMktSpeechForm.supportsDedicatedRoute(config, config.getApiSuffix())) return;
         String protocol = config.getProtocol();
         if (request.isPreviewMode()) throw new ServiceException("请创建试听任务");
         if ("tokendance:openai:chat-completions".equals(protocol)) {

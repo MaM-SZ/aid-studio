@@ -47,7 +47,7 @@ public class DefaultTokenDanceTransport implements TokenDanceTransport
     public void validateConfiguration(AiModelConfigVo config, String relativePath,
             Map<String, String> protocolHeaders)
     {
-        requireConfig(config);
+        requireConfig(config, relativePath);
         ProviderEndpointUtils.buildSubmitUrl(config.getBaseUrl(), relativePath);
         SubmitTimeoutResolver.resolveMs(config, DEFAULT_TIMEOUT_MS);
         validateConfiguredHeaders(config.getExtraHeadersJson());
@@ -319,10 +319,11 @@ public class DefaultTokenDanceTransport implements TokenDanceTransport
         return normalized;
     }
 
-    private void requireConfig(AiModelConfigVo config)
+    private void requireConfig(AiModelConfigVo config, String relativePath)
     {
         if (config == null || (!TokenDanceProtocols.isTokenDance(config.getProviderCode())
-                && !OpenAiResponsesProtocol.isOfficialRoute(config))
+                && !OpenAiResponsesProtocol.isOfficialRoute(config)
+                && !com.aid.tokendance.provider.audio.TokenMktSpeechForm.supportsDedicatedRoute(config, relativePath))
                 || StrUtil.isBlank(config.getBaseUrl()) || StrUtil.isBlank(config.getApiKey()))
         {
             throw new IllegalArgumentException("模型配置不完整");

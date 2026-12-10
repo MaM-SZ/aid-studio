@@ -1,6 +1,7 @@
 package com.aid.media.provider.audio;
 
 import com.aid.aid.domain.AidAiModel;
+import com.aid.tokendance.provider.audio.TokenMktSpeechForm;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -22,6 +23,9 @@ public class OfficialAudioClientContract {
 
     public Map<String, Object> describe(AidAiModel model) {
         if (model == null || !"audio".equals(model.getModelType())) return null;
+        if (TokenMktSpeechForm.supports(model.getRealModelCode(), model.getProtocol(), model.getApiSuffix())) {
+            return TokenMktSpeechForm.describe();
+        }
         JsonNode configured;
         try { configured = JSON.readTree(model.getCapabilityJson()); }
         catch (Exception invalid) { return null; }

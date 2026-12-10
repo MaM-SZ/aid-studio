@@ -263,17 +263,23 @@ public class TokenDanceAudioRecoveryStore {
 
     private String recoveryKey(AiModelConfigVo config, MediaAudioGenerateRequest request,
                                byte[] trustedSample) {
+        boolean dedicated = config != null && TokenMktSpeechForm.supportsDedicatedRoute(config, config.getApiSuffix());
         if (config == null || request == null || request.getUserId() == null
                 || request.getUserId() == 0L || config.getProviderId() == null
-                || config.getProviderId() <= 0L || config.getCredentialVersion() == null
-                || config.getCredentialVersion() <= 0 || StrUtil.isBlank(config.getProtocol())) {
+                || config.getProviderId() <= 0L || StrUtil.isBlank(config.getProtocol())
+                || (!dedicated && (config.getCredentialVersion() == null || config.getCredentialVersion() <= 0))) {
             throw new ServiceException("配音恢复身份或凭证版本缺失");
         }
         try {
             ObjectNode root = MAPPER.createObjectNode();
             root.put("ownerId", request.getUserId());
             root.put("providerId", config.getProviderId());
-            root.put("credentialVersion", config.getCredentialVersion());
+            if (dedicated) {
+                root.put("dedicatedConnectionRevision", config.getDedicatedConnectionRevision());
+                root.put("modelId", config.getId());
+            } else {
+                root.put("credentialVersion", config.getCredentialVersion());
+            }
             root.put("protocol", config.getProtocol().trim());
             root.put("realModelCode", StrUtil.blankToDefault(config.getRealModelCode(), config.getModelCode()));
             JsonNode requestNode = MAPPER.valueToTree(request);

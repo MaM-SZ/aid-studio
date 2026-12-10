@@ -4,6 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import com.aid.common.exception.ServiceException;
 import com.aid.domain.vo.AiModelConfigVo;
 import com.aid.media.dto.MediaAudioGenerateRequest;
+import com.aid.media.provider.AudioOutputItem;
 import com.aid.media.provider.AudioProviderClient;
 import com.aid.media.provider.ModelCodeResolver;
 import com.aid.media.provider.ProviderSubmitResult;
@@ -19,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
@@ -40,6 +42,13 @@ public class TokenDanceAudioProviderClient implements AudioProviderClient {
     @Override public boolean supportsModel(String name) { return false; }
 
     @Override
+    public void validate(AiModelConfigVo config, MediaAudioGenerateRequest request, boolean verifyMetadata) {
+        if (TokenMktSpeechForm.supports(config.getRealModelCode(), config.getProtocol(), config.getApiSuffix())) {
+            TokenMktSpeechForm.apply(request);
+        }
+    }
+
+    @Override
     public ProviderSubmitResult submit(AiModelConfigVo config, MediaAudioGenerateRequest request) {
         TokenDanceAudioPayloads.validate(config, request);
         if (request.isPreviewMode()) throw new ServiceException("请创建试听任务");
@@ -53,8 +62,23 @@ public class TokenDanceAudioProviderClient implements AudioProviderClient {
                 return TokenDanceMimoAudioSupport.submit(config, request, sample == null ? null : sample.bytes(),
                         sample == null ? null : sample.mime(), transport, recoveryStore);
             }
-            if (ARK.equals(config.getProtocol())) return recoveryStore.recoverOrGenerate(
-                    config, request, null, () -> ark(config, request));
+            if (ARK.equals(config.getProtocol())) {
+                ProviderSubmitResult result = recoveryStore.recoverOrGenerate(
+                        config, request, null, () -> ark(config, request));
+                if (TokenMktSpeechForm.supportsDedicatedRoute(config, config.getApiSuffix())
+                        && StrUtil.isNotBlank(result.getOssUrl()) && "mp3".equals(request.getAudioFormat())) {
+                    // Canvas registers the saved audio through the media result manifest.
+                    AudioOutputItem output = new AudioOutputItem();
+                    output.setUrl(result.getOssUrl());
+                    output.setVariantIndex(0);
+                    output.setFormat("mp3");
+                    output.setContentType("audio/mpeg");
+                    output.setDurationMs(result.getAudioDurationMs());
+                    output.setPersisted(true);
+                    result.setAudioOutputs(List.of(output));
+                }
+                return result;
+            }
             throw new ServiceException("配音协议未接通");
         } catch (ServiceException ex) { throw ex; }
         catch (Exception ex) {
