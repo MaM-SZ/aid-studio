@@ -85,7 +85,8 @@ export function createStudioNode(
     aspectRatio: '16:9',
     duration: 5,
     voice: '自然叙事',
-    quality: kind === 'video' ? '1080p' : '2k',
+    // 视频清晰度在选定模型时取其默认值，避免预填值盖过模型配置。
+    quality: kind === 'video' ? undefined : '2k',
     count: 1,
     videoMode: 'imageToVideo',
     endFrameEnabled: false
