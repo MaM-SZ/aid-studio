@@ -1,0 +1,3100 @@
+{
+  "cases": [
+    {
+      "name": "Seedream meters a requested 1.5K image and its actual reference count",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "doubao-seedream-5-5-261028",
+          "requestBody": {
+            "size": "1536x1536",
+            "images": [
+              "https://example.com/a.png",
+              "https://example.com/b.png"
+            ],
+            "image_count": 99,
+            "input_image_count": 0
+          }
+        }
+      ],
+      "expected": {
+        "image_count": 1,
+        "resolution": "1.5K",
+        "input_image_count": 2
+      }
+    },
+    {
+      "name": "Seedream 5.0 Pro counts opaque multipart references",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "doubao-seedream-5-0-pro-260628",
+          "requestBody": {
+            "params": {
+              "size": "2K",
+              "images": [
+                {
+                  "__fileRef": "ref-1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "expected": {
+        "image_count": 1,
+        "resolution": "2K",
+        "input_image_count": 1
+      }
+    },
+    {
+      "name": "Kling meters the explicit upstream output tier on channel aliases",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "kling-alias",
+          "upstreamModel": "kling-image-v4",
+          "requestBody": {
+            "size": "1024x1024",
+            "params": {
+              "resolution": "8K"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "image_count": 1,
+        "resolution": "8K",
+        "input_image_count": 0
+      }
+    },
+    {
+      "name": "Banana 2 meters a 4K output without treating references as a separate billable field",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "banana-2",
+          "requestBody": {
+            "size": "3840x2160",
+            "images": [
+              "https://example.com/a.png",
+              "https://example.com/b.png"
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "image_count": 1,
+        "resolution": "4K"
+      }
+    },
+    {
+      "name": "Wan 2.7 meters the submitted high-quality mode",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "wan2.7-image",
+          "requestBody": {
+            "params": {
+              "quality": "pro"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "image_count": 1,
+        "quality": "pro"
+      }
+    },
+    {
+      "name": "Wan 2.7 defaults to standard image pricing",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "wan2.7-image",
+          "requestBody": {}
+        }
+      ],
+      "expected": {
+        "image_count": 1,
+        "quality": "standard"
+      }
+    },
+    {
+      "name": "Wan 2.6 continues to meter a single image",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "wan2.6-image",
+          "requestBody": {}
+        }
+      ],
+      "expected": {
+        "image_count": 1
+      }
+    },
+    {
+      "name": "Fixed image facts from submission survive asynchronous settlement without a request body",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {
+          "model": "doubao-seedream-5-5-261028"
+        },
+        {
+          "status": "SUCCESS",
+          "url": "https://example.com/out.png"
+        },
+        {}
+      ],
+      "expected": null
+    },
+    {
+      "name": "submit accepts the DreamBuilder body",
+      "hook": "native",
+      "member": "decodeImage",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "banana-2",
+              "prompt": "Blue dot",
+              "n": 1,
+              "size": "1024x1024"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "kind": "submit",
+        "model": "banana-2",
+        "requestBody": {
+          "model": "banana-2",
+          "prompt": "Blue dot",
+          "n": 1,
+          "size": "1024x1024"
+        }
+      }
+    },
+    {
+      "name": "Banana translates pixels to tier and aspect ratio",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai/",
+          "authHeader": "fixture",
+          "model": "banana-2",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "3840x2160",
+            "n": 1
+          },
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "banana-2",
+          "prompt": "Blue dot",
+          "params": {
+            "aspectRatio": "16:9",
+            "imageSize": "4K",
+            "n": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "Seedream 5.5 uses size and aspect_ratio",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "model": "doubao-seedream-5-5-261028",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "2K",
+            "aspect_ratio": "3:4",
+            "output_format": "png"
+          },
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "doubao-seedream-5-5-261028",
+          "prompt": "Blue dot",
+          "params": {
+            "size": "2K",
+            "aspect_ratio": "3:4",
+            "output_format": "png"
+          }
+        }
+      }
+    },
+    {
+      "name": "Kling 8K single image",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "model": "kling-image-v4",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "8K"
+          },
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "kling-image-v4",
+          "prompt": "Blue dot",
+          "params": {
+            "resolution": "8K",
+            "aspect_ratio": "1:1",
+            "result_type": "single",
+            "n": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "Midjourney supplies botType without a resolution tier",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "model": "mj_imagine",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "1024x1024"
+          },
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "mj_imagine",
+          "prompt": "Blue dot",
+          "params": {
+            "aspectRatio": "1:1",
+            "botType": "MID_JOURNEY",
+            "n": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "Wan 2.6 size is an aspect ratio",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "model": "wan2.6-image",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "1280x720"
+          },
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "wan2.6-image",
+          "prompt": "Blue dot",
+          "params": {
+            "size": "16:9",
+            "n": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "Wan 2.7 defaults to standard",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "model": "wan2.7-image",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "1:1"
+          },
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "wan2.7-image",
+          "prompt": "Blue dot",
+          "params": {
+            "size": "1:1",
+            "quality": "standard",
+            "n": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "multi-image request is rejected",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "banana-2",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "n": 2
+          }
+        }
+      ],
+      "expectedError": "Only n=1 is supported"
+    },
+    {
+      "name": "Kling rejects unsupported explicit tier",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "kling-image-v4",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "1K"
+          }
+        }
+      ],
+      "expectedError": "Unsupported resolution"
+    },
+    {
+      "name": "parse numeric upstream task ID",
+      "hook": "parseSubmitResponse",
+      "args": [
+        {},
+        {
+          "statusCode": 200,
+          "body": {
+            "code": 200,
+            "data": {
+              "task_id": 123456
+            }
+          }
+        }
+      ],
+      "expected": {
+        "taskId": "123456"
+      }
+    },
+    {
+      "name": "HTTP 200 business failure cannot create a task",
+      "hook": "parseSubmitResponse",
+      "args": [
+        {},
+        {
+          "statusCode": 200,
+          "body": {
+            "code": 400,
+            "data": {
+              "task_id": 123456
+            }
+          }
+        }
+      ],
+      "expectedError": "yux8 rejected task submission"
+    },
+    {
+      "name": "query uses the private upstream ID and Bearer auth",
+      "hook": "buildQueryRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "publicTaskId": "task_public",
+          "taskId": "123456",
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/status?task_id=123456",
+        "method": "GET",
+        "headers": {
+          "Authorization": "Bearer fixture"
+        }
+      }
+    },
+    {
+      "name": "do not use localized status as a state machine input",
+      "hook": "parseTaskResult",
+      "args": [
+        {},
+        {
+          "state": "running",
+          "is_final": false,
+          "status": "已完成",
+          "progress": "45%"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "IN_PROGRESS",
+        "progress": "45%"
+      }
+    },
+    {
+      "name": "successful task returns image URL",
+      "hook": "parseTaskResult",
+      "args": [
+        {},
+        {
+          "state": "success",
+          "is_final": true,
+          "result_url": "https://cdn.example.com/out.png"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "SUCCESS",
+        "progress": "100%",
+        "url": "https://cdn.example.com/out.png"
+      }
+    },
+    {
+      "name": "terminal failure returns failure",
+      "hook": "parseTaskResult",
+      "args": [
+        {},
+        {
+          "state": "failed",
+          "is_final": true,
+          "error": "generation failed"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "FAILURE",
+        "progress": "100%",
+        "reason": "generation failed"
+      }
+    },
+    {
+      "name": "malformed terminal snapshot remains retryable",
+      "hook": "parseTaskResult",
+      "args": [
+        {},
+        {
+          "state": "success",
+          "is_final": true,
+          "result_url": "file:///invalid"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "UNKNOWN",
+        "reason": "yux8 has not returned an image URL"
+      }
+    },
+    {
+      "name": "submission returns the gateway ID",
+      "hook": "native",
+      "member": "imageCreated",
+      "args": [
+        {},
+        {
+          "task_id": "task_public",
+          "status": "SUBMITTED",
+          "data": {
+            "data": {
+              "task_id": 123456
+            }
+          }
+        }
+      ],
+      "expected": {
+        "task_id": "task_public",
+        "status": "queued"
+      }
+    },
+    {
+      "name": "polling result matches DreamBuilder contract",
+      "hook": "native",
+      "member": "imageStatus",
+      "args": [
+        {},
+        {
+          "task_id": "task_public",
+          "status": "SUCCESS",
+          "progress": "100%",
+          "data": {
+            "task_id": 123456,
+            "result_url": "https://cdn.example.com/out.png"
+          }
+        }
+      ],
+      "expected": {
+        "task_id": "task_public",
+        "status": "completed",
+        "progress": 100,
+        "url": "https://cdn.example.com/out.png"
+      }
+    },
+    {
+      "name": "polling failure matches DreamBuilder contract",
+      "hook": "native",
+      "member": "imageStatus",
+      "args": [
+        {},
+        {
+          "task_id": "task_public",
+          "status": "FAILURE",
+          "progress": "100%",
+          "fail_reason": "generation failed"
+        }
+      ],
+      "expected": {
+        "task_id": "task_public",
+        "status": "failed",
+        "progress": 100,
+        "error": {
+          "message": "generation failed"
+        }
+      }
+    },
+    {
+      "name": "multipart edit carries one opaque reference",
+      "hook": "native",
+      "member": "decodeImage",
+      "args": [
+        {
+          "body": {
+            "kind": "multipart",
+            "fields": {
+              "model": [
+                "banana-pro"
+              ],
+              "prompt": [
+                "Blue dot"
+              ],
+              "size": [
+                "2048x2048"
+              ]
+            },
+            "files": [
+              {
+                "ref": "image:0",
+                "field": "image",
+                "mimeType": "image/png"
+              }
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "kind": "submit",
+        "model": "banana-pro",
+        "requestBody": {
+          "model": "banana-pro",
+          "prompt": "Blue dot",
+          "size": "2048x2048",
+          "images": [
+            {
+              "__fileRef": "image:0",
+              "encoding": "dataUrl",
+              "maxBytes": 10485760
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Banana 2.1 accepts a documented reference image",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "model": "banana-2.1",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "2K",
+            "aspectRatio": "9:16",
+            "images": [
+              "https://cdn.example.com/ref.png"
+            ]
+          },
+          "apiKey": "fixture"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "banana-2.1",
+          "prompt": "Blue dot",
+          "params": {
+            "aspectRatio": "9:16",
+            "imageSize": "2K",
+            "n": 1,
+            "images": [
+              "https://cdn.example.com/ref.png"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Seedream Pro rejects unsupported 4K",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "doubao-seedream-5-0-pro-260628",
+          "requestBody": {
+            "prompt": "Blue dot",
+            "size": "4K"
+          }
+        }
+      ],
+      "expectedError": "Unsupported resolution"
+    },
+    {
+      "name": "nonfinal success is not complete",
+      "hook": "parseTaskResult",
+      "args": [
+        {},
+        {
+          "state": "success",
+          "is_final": false,
+          "result_url": "https://cdn.example.com/out.png"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "UNKNOWN",
+        "reason": "Unrecognized yux8 task state"
+      }
+    },
+    {
+      "name": "terminal output exposes one image for billing",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {},
+        {
+          "status": "SUCCESS",
+          "url": "https://cdn.example.com/out.png"
+        },
+        {}
+      ],
+      "expected": {
+        "image_count": 1
+      }
+    },
+    {
+      "name": "queued task preserves numeric progress shape",
+      "hook": "native",
+      "member": "imageStatus",
+      "args": [
+        {},
+        {
+          "task_id": "task_public",
+          "status": "QUEUED",
+          "progress": "0%"
+        }
+      ],
+      "expected": {
+        "task_id": "task_public",
+        "status": "queued",
+        "progress": 0
+      }
+    },
+    {
+      "name": "DreamBuilder JSON accepted as a video task",
+      "hook": "native",
+      "member": "decodeVideo",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.0-anci",
+              "prompt": "Clouds crossing a mountain"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "kind": "submit",
+        "model": "seedance-2.0-anci",
+        "requestBody": {
+          "model": "seedance-2.0-anci",
+          "prompt": "Clouds crossing a mountain"
+        }
+      }
+    },
+    {
+      "name": "Submit defaults to five seconds at 720p on the fast tier",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "seedance-2.0-anci",
+          "baseUrl": "https://api.lk888.ai/",
+          "authHeader": "Bearer fixture",
+          "requestBody": {
+            "prompt": "Clouds crossing a mountain"
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "seedance-2.0-anci",
+          "prompt": "Clouds crossing a mountain",
+          "params": {
+            "mode": "cankaosheng",
+            "version": "快速",
+            "duration": "5",
+            "resolution": "720p",
+            "aspect_ratio": "16:9"
+          }
+        }
+      }
+    },
+    {
+      "name": "Map allowed reference images and numeric duration from DreamBuilder",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "seedance-2.0-anci",
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "requestBody": {
+            "prompt": "Ocean",
+            "ratio": "9:16",
+            "duration": 10,
+            "resolution": "720p",
+            "referenceImages": [
+              "https://example.com/reference.jpg"
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "seedance-2.0-anci",
+          "prompt": "Ocean",
+          "params": {
+            "mode": "cankaosheng",
+            "version": "快速",
+            "duration": "10",
+            "resolution": "720p",
+            "aspect_ratio": "9:16",
+            "images": [
+              "https://example.com/reference.jpg"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Reject a standard-tier request before any upstream charge",
+      "hook": "native",
+      "member": "decodeVideo",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.0-anci",
+              "prompt": "Clouds",
+              "version": "标准"
+            }
+          }
+        }
+      ],
+      "expectedError": "Only the fast tier"
+    },
+    {
+      "name": "Reject a resolution not sold on the fast tier",
+      "hook": "native",
+      "member": "decodeVideo",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.0-anci",
+              "prompt": "Sky",
+              "resolution": "1080p"
+            }
+          }
+        }
+      ],
+      "expectedError": "resolution must be 720p"
+    },
+    {
+      "name": "Extract Yux8 numeric task ID",
+      "hook": "parseSubmitResponse",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "statusCode": 200,
+          "body": {
+            "code": 200,
+            "data": {
+              "task_id": 123456
+            }
+          }
+        }
+      ],
+      "expected": {
+        "taskId": "123456"
+      }
+    },
+    {
+      "name": "Query upstream with the stored upstream task ID",
+      "hook": "buildQueryRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "taskId": "123456",
+          "apiKey": "fixture",
+          "model": "seedance-2.0-anci"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/status?task_id=123456",
+        "method": "GET",
+        "headers": {
+          "Authorization": "Bearer fixture"
+        }
+      }
+    },
+    {
+      "name": "Parse upstream in-progress state",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "state": "running",
+          "is_final": false,
+          "progress": "45%"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "IN_PROGRESS",
+        "progress": "45%"
+      }
+    },
+    {
+      "name": "A final result only succeeds when it includes a video URL",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "state": "success",
+          "is_final": true,
+          "result_url": "https://cdn.example.com/output.mp4",
+          "result_type": "video"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "SUCCESS",
+        "progress": "100%",
+        "url": "https://cdn.example.com/output.mp4"
+      }
+    },
+    {
+      "name": "Missing video URL remains queryable",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "state": "success",
+          "is_final": true,
+          "result_url": ""
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "UNKNOWN",
+        "reason": "yux8 has not returned a video URL"
+      }
+    },
+    {
+      "name": "Yux8 terminal failure is surfaced",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "state": "failed",
+          "is_final": true,
+          "error": "Generation failed"
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "FAILURE",
+        "progress": "100%",
+        "reason": "Generation failed"
+      }
+    },
+    {
+      "name": "Expose the gateway ID on submit",
+      "hook": "native",
+      "member": "videoCreated",
+      "args": [
+        {},
+        {
+          "task_id": "task_fixture",
+          "data": {
+            "task_id": 123456
+          }
+        }
+      ],
+      "expected": {
+        "task_id": "task_fixture",
+        "status": "queued"
+      }
+    },
+    {
+      "name": "Expose the URL in the DreamBuilder query shape",
+      "hook": "native",
+      "member": "videoStatus",
+      "args": [
+        {},
+        {
+          "task_id": "task_fixture",
+          "status": "SUCCESS",
+          "data": {
+            "result_url": "https://cdn.example.com/output.mp4"
+          }
+        }
+      ],
+      "expected": {
+        "task_id": "task_fixture",
+        "status": "completed",
+        "progress": 100,
+        "url": "https://cdn.example.com/output.mp4"
+      }
+    },
+    {
+      "name": "Bill one task independently of duration",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "requestBody": {
+            "duration": 15
+          },
+          "model": "seedance-2.0-anci"
+        }
+      ],
+      "expected": {
+        "video_count": 1
+      }
+    },
+    {
+      "name": "Settle a completed video to one task",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "status": "SUCCESS",
+          "url": "https://cdn.example.com/output.mp4"
+        }
+      ],
+      "expected": {
+        "video_count": 1
+      }
+    },
+    {
+      "name": "Image submit retains the existing image count and meters the default upstream tier",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "banana-2"
+        }
+      ],
+      "expected": {
+        "image_count": 1,
+        "resolution": "0.5K"
+      }
+    },
+    {
+      "name": "Video alias precharges one video using the mapped model",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "sample-alias",
+          "upstreamModel": "seedance-2.0-anci"
+        }
+      ],
+      "expected": {
+        "video_count": 1
+      }
+    },
+    {
+      "name": "Mapped video completion uses the video profile",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {
+          "model": "sample-alias",
+          "upstreamModel": "seedance-2.0-anci"
+        },
+        {
+          "status": "SUCCESS",
+          "url": "https://cdn.example.com/scene.mp4"
+        }
+      ],
+      "expected": {
+        "video_count": 1
+      }
+    },
+    {
+      "name": "Do not settle a failed video as success",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "status": "FAILURE"
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "Image decoder rejects a video model",
+      "hook": "native",
+      "member": "decodeImage",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.0-anci",
+              "prompt": "Clouds"
+            }
+          }
+        }
+      ],
+      "expectedError": "requires the video route"
+    },
+    {
+      "name": "Video decoder rejects an image model",
+      "hook": "native",
+      "member": "decodeVideo",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "banana-2",
+              "prompt": "Clouds"
+            }
+          }
+        }
+      ],
+      "expectedError": "requires the image route"
+    },
+    {
+      "name": "An image route alias cannot submit a video",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "example-alias",
+          "upstreamModel": "seedance-2.0-anci",
+          "path": "/yux8-media/images",
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "requestBody": {
+            "prompt": "Clouds"
+          }
+        }
+      ],
+      "expectedError": "requires the video route"
+    },
+    {
+      "name": "A video route alias cannot submit an image",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "example-alias",
+          "upstreamModel": "banana-2",
+          "path": "/yux8-media/videos",
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "requestBody": {
+            "prompt": "Clouds"
+          }
+        }
+      ],
+      "expectedError": "requires the image route"
+    },
+    {
+      "name": "Malformed upstream video task ID is rejected",
+      "hook": "parseSubmitResponse",
+      "args": [
+        {
+          "model": "seedance-2.0-anci"
+        },
+        {
+          "statusCode": 200,
+          "body": {
+            "code": 200,
+            "data": {
+              "task_id": "invalid"
+            }
+          }
+        }
+      ],
+      "expectedError": "no valid video task ID"
+    },
+    {
+      "name": "Token-priced video reserves estimated output tokens by resolution and duration",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "seedance-2.0-guanfang",
+          "requestBody": {
+            "prompt": "Clouds",
+            "resolution": "720p",
+            "duration": 5,
+            "tokens": 1
+          }
+        }
+      ],
+      "expected": {
+        "tokens": 108000,
+        "resolution": "720p",
+        "video_input": "none"
+      }
+    },
+    {
+      "name": "Automatic duration reserves the model maximum",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "seedance-2.5-flash",
+          "requestBody": {
+            "prompt": "Clouds",
+            "resolution": "720p",
+            "duration": -1
+          }
+        }
+      ],
+      "expected": {
+        "tokens": 648000,
+        "resolution": "720p",
+        "video_input": "none"
+      }
+    },
+    {
+      "name": "Reference video selects its own per-token price tier",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "seedance-2.5-guanfang",
+          "requestBody": {
+            "prompt": "Clouds",
+            "duration": 5,
+            "referenceVideos": [
+              "https://cdn.example.com/ref.mp4"
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "tokens": 108000,
+        "resolution": "720p",
+        "video_input": "video"
+      }
+    },
+    {
+      "name": "A Token model rejects legacy per-call billing",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "seedance-2.5-flash",
+          "usagePurpose": "billing_ratios",
+          "requestBody": {
+            "prompt": "Clouds"
+          }
+        }
+      ],
+      "expectedError": "requires Token pricing"
+    },
+    {
+      "name": "Submit official v3 request with mapped model and ordered content",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "seedance-2.5-flash",
+          "baseUrl": "https://api.lk888.ai/",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos",
+          "requestBody": {
+            "prompt": "Clouds",
+            "duration": 5,
+            "resolution": "720p",
+            "ratio": "16:9",
+            "referenceImages": [
+              "https://cdn.example.com/ref.jpg"
+            ],
+            "referenceVideos": [
+              "https://cdn.example.com/ref.mp4"
+            ],
+            "referenceAudios": [
+              "https://cdn.example.com/ref.mp3"
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/api/v3/contents/generations/tasks",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "doubao-seedance-2-5-flash-261115",
+          "content": [
+            {
+              "type": "text",
+              "text": "Clouds"
+            },
+            {
+              "type": "image_url",
+              "role": "reference_image",
+              "image_url": {
+                "url": "https://cdn.example.com/ref.jpg"
+              }
+            },
+            {
+              "type": "video_url",
+              "role": "reference_video",
+              "video_url": {
+                "url": "https://cdn.example.com/ref.mp4"
+              }
+            },
+            {
+              "type": "audio_url",
+              "role": "reference_audio",
+              "audio_url": {
+                "url": "https://cdn.example.com/ref.mp3"
+              }
+            }
+          ],
+          "duration": 5,
+          "resolution": "720p",
+          "ratio": "16:9"
+        }
+      }
+    },
+    {
+      "name": "Flash rejects unsupported resolution",
+      "hook": "native",
+      "member": "decodeVideo",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.5-flash",
+              "prompt": "Clouds",
+              "resolution": "1080p"
+            }
+          }
+        }
+      ],
+      "expectedError": "Unsupported video resolution"
+    },
+    {
+      "name": "Official API task ID is read from the root",
+      "hook": "parseSubmitResponse",
+      "args": [
+        {
+          "model": "seedance-2.0-guanfang"
+        },
+        {
+          "statusCode": 200,
+          "body": {
+            "id": "99936297"
+          }
+        }
+      ],
+      "expected": {
+        "taskId": "99936297"
+      }
+    },
+    {
+      "name": "Official API query uses the persisted upstream ID",
+      "hook": "buildQueryRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "taskId": "99936297",
+          "apiKey": "fixture",
+          "model": "video-alias",
+          "upstreamModel": "seedance-2.5-guanfang"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/api/v3/contents/generations/tasks/99936297",
+        "method": "GET",
+        "headers": {
+          "Authorization": "Bearer fixture"
+        }
+      }
+    },
+    {
+      "name": "Official API parses a successful video with final billing usage",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.0-guanfang"
+        },
+        {
+          "status": "succeeded",
+          "content": {
+            "video_url": "https://cdn.example.com/output.mp4"
+          },
+          "usage": {
+            "completion_tokens": 61000
+          }
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "SUCCESS",
+        "progress": "100%",
+        "url": "https://cdn.example.com/output.mp4"
+      }
+    },
+    {
+      "name": "Incomplete Token usage must not be billed as a successful result",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.5-guanfang"
+        },
+        {
+          "status": "succeeded",
+          "content": {
+            "video_url": "https://cdn.example.com/output.mp4"
+          },
+          "usage": {
+            "completion_tokens": 0,
+            "total_tokens": 400
+          }
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "UNKNOWN",
+        "reason": "yux8 has not returned billable video tokens"
+      }
+    },
+    {
+      "name": "Successful Token video settles using actual completion tokens and actual resolution",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {
+          "model": "my-video",
+          "upstreamModel": "seedance-2.0-guanfang"
+        },
+        {
+          "status": "SUCCESS",
+          "url": "https://cdn.example.com/output.mp4"
+        },
+        {
+          "status": "succeeded",
+          "resolution": "720p",
+          "usage": {
+            "completion_tokens": 61000,
+            "total_tokens": 82000
+          }
+        }
+      ],
+      "expected": {
+        "tokens": 61000,
+        "resolution": "720p"
+      }
+    },
+    {
+      "name": "Token response URL uses the DreamBuilder query shape",
+      "hook": "native",
+      "member": "videoStatus",
+      "args": [
+        {
+          "model": "seedance-2.5-guanfang"
+        },
+        {
+          "task_id": "task_fixture",
+          "status": "SUCCESS",
+          "data": {
+            "content": {
+              "video_url": "https://cdn.example.com/output.mp4"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "task_id": "task_fixture",
+        "status": "completed",
+        "progress": 100,
+        "url": "https://cdn.example.com/output.mp4"
+      }
+    },
+    {
+      "name": "A failed official task reports the upstream error",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.5-guanfang"
+        },
+        {
+          "status": "failed",
+          "error": {
+            "message": "Generation failed"
+          }
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "FAILURE",
+        "progress": "100%",
+        "reason": "Generation failed"
+      }
+    },
+    {
+      "name": "Token pricing ignores the provider usage on failures",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {
+          "model": "seedance-2.5-guanfang"
+        },
+        {
+          "status": "FAILURE",
+          "url": "https://cdn.example.com/output.mp4"
+        },
+        {
+          "status": "failed",
+          "usage": {
+            "completion_tokens": 500
+          }
+        }
+      ],
+      "expected": null
+    },
+    {
+      "name": "Token settlement retains the requested resolution if the vendor omits it",
+      "hook": "extractUsageOnComplete",
+      "args": [
+        {
+          "model": "seedance-2.5-flash"
+        },
+        {
+          "status": "SUCCESS",
+          "url": "https://cdn.example.com/output.mp4"
+        },
+        {
+          "status": "succeeded",
+          "usage": {
+            "completion_tokens": 110000
+          }
+        }
+      ],
+      "expected": {
+        "tokens": 110000
+      }
+    },
+    {
+      "name": "Official video completion waits for a valid artifact",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "model": "seedance-2.5-flash"
+        },
+        {
+          "status": "succeeded",
+          "content": {},
+          "usage": {
+            "completion_tokens": 110000
+          }
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "UNKNOWN",
+        "reason": "yux8 has not returned a video URL"
+      }
+    },
+    {
+      "name": "Seedance 2.0 official supports the maximum 4K token estimate",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "seedance-2.0-guanfang",
+          "requestBody": {
+            "prompt": "Clouds",
+            "duration": 15,
+            "resolution": "4K"
+          }
+        }
+      ],
+      "expected": {
+        "tokens": 2916000,
+        "resolution": "4k",
+        "video_input": "none"
+      }
+    },
+    {
+      "name": "An official video cannot be submitted as an image",
+      "hook": "native",
+      "member": "decodeImage",
+      "args": [
+        {
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.5-guanfang",
+              "prompt": "Clouds"
+            }
+          }
+        }
+      ],
+      "expectedError": "requires the video route"
+    },
+    {
+      "name": "Ark compatibility route accepts the DreamBuilder Seedance request",
+      "hook": "native",
+      "args": [
+        {
+          "path": "/yux8-media/ark/videos",
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.5-flash",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "A red kite"
+                },
+                {
+                  "type": "video_url",
+                  "role": "reference_video",
+                  "video_url": {
+                    "url": "https://example.com/ref.mp4"
+                  }
+                }
+              ],
+              "duration": 4,
+              "resolution": "720p",
+              "ratio": "16:9"
+            }
+          }
+        }
+      ],
+      "member": "decodeArkVideo",
+      "expected": {
+        "kind": "submit",
+        "model": "seedance-2.5-flash",
+        "requestBody": {
+          "model": "seedance-2.5-flash",
+          "content": [
+            {
+              "type": "text",
+              "text": "A red kite"
+            },
+            {
+              "type": "video_url",
+              "role": "reference_video",
+              "video_url": {
+                "url": "https://example.com/ref.mp4"
+              }
+            }
+          ],
+          "duration": 4,
+          "resolution": "720p",
+          "ratio": "16:9"
+        }
+      }
+    },
+    {
+      "name": "Ark route excludes per-generation models",
+      "hook": "native",
+      "args": [
+        {
+          "path": "/yux8-media/ark/videos",
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.0-anci",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "A red kite"
+                },
+                {
+                  "type": "video_url",
+                  "role": "reference_video",
+                  "video_url": {
+                    "url": "https://example.com/ref.mp4"
+                  }
+                }
+              ],
+              "duration": 4,
+              "resolution": "720p",
+              "ratio": "16:9"
+            }
+          }
+        }
+      ],
+      "member": "decodeArkVideo",
+      "expectedError": "Ark route only supports Token-priced models"
+    },
+    {
+      "name": "Ark submit preserves reference roles while selecting the upstream model",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "path": "/yux8-media/ark/videos",
+          "baseUrl": "https://api.lk888.ai/",
+          "authHeader": "fixture",
+          "model": "seedance-2.5-flash",
+          "requestBody": {
+            "model": "seedance-2.5-flash",
+            "content": [
+              {
+                "type": "text",
+                "text": "A red kite"
+              },
+              {
+                "type": "video_url",
+                "role": "reference_video",
+                "video_url": {
+                  "url": "https://example.com/ref.mp4"
+                }
+              }
+            ],
+            "duration": 4,
+            "resolution": "720p",
+            "ratio": "16:9"
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/api/v3/contents/generations/tasks",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "doubao-seedance-2-5-flash-261115",
+          "content": [
+            {
+              "type": "text",
+              "text": "A red kite"
+            },
+            {
+              "type": "video_url",
+              "role": "reference_video",
+              "video_url": {
+                "url": "https://example.com/ref.mp4"
+              }
+            }
+          ],
+          "duration": 4,
+          "resolution": "720p",
+          "ratio": "16:9"
+        }
+      }
+    },
+    {
+      "name": "Ark submit counts reference video for Token pricing",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "path": "/yux8-media/ark/videos",
+          "baseUrl": "https://api.lk888.ai/",
+          "authHeader": "fixture",
+          "model": "seedance-2.5-flash",
+          "requestBody": {
+            "model": "seedance-2.5-flash",
+            "content": [
+              {
+                "type": "text",
+                "text": "A red kite"
+              },
+              {
+                "type": "video_url",
+                "role": "reference_video",
+                "video_url": {
+                  "url": "https://example.com/ref.mp4"
+                }
+              }
+            ],
+            "duration": 4,
+            "resolution": "720p",
+            "ratio": "16:9"
+          }
+        }
+      ],
+      "expected": {
+        "tokens": 86400,
+        "resolution": "720p",
+        "video_input": "video"
+      }
+    },
+    {
+      "name": "Ark submit rejects non-HTTP references",
+      "hook": "native",
+      "args": [
+        {
+          "path": "/yux8-media/ark/videos",
+          "body": {
+            "kind": "json",
+            "value": {
+              "model": "seedance-2.5-flash",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "A red kite"
+                },
+                {
+                  "type": "video_url",
+                  "role": "reference_video",
+                  "video_url": {
+                    "url": "asset://unknown"
+                  }
+                }
+              ],
+              "duration": 4,
+              "resolution": "720p",
+              "ratio": "16:9"
+            }
+          }
+        }
+      ],
+      "member": "decodeArkVideo",
+      "expectedError": "Invalid Ark media reference"
+    },
+    {
+      "name": "Ark creation returns the TokenMKT task ID",
+      "hook": "native",
+      "args": [
+        {},
+        {
+          "task_id": "task_gateway"
+        }
+      ],
+      "member": "arkVideoCreated",
+      "expected": {
+        "id": "task_gateway"
+      }
+    },
+    {
+      "name": "Ark completion sends the actual TokenMKT upstream usage to DreamBuilder",
+      "hook": "native",
+      "args": [
+        {},
+        {
+          "task_id": "task_gateway",
+          "status": "SUCCESS",
+          "data": {
+            "status": "succeeded",
+            "duration": 4,
+            "content": {
+              "video_url": "https://example.com/out.mp4"
+            },
+            "usage": {
+              "completion_tokens": 90210,
+              "total_tokens": 90211
+            }
+          }
+        }
+      ],
+      "member": "arkVideoStatus",
+      "expected": {
+        "id": "task_gateway",
+        "status": "succeeded",
+        "duration": 4,
+        "content": {
+          "video_url": "https://example.com/out.mp4"
+        },
+        "usage": {
+          "completion_tokens": 90210,
+          "total_tokens": 90211
+        }
+      }
+    },
+    {
+      "name": "Ark completion never claims success before Token usage is available",
+      "hook": "native",
+      "args": [
+        {},
+        {
+          "task_id": "task_gateway",
+          "status": "SUCCESS",
+          "data": {
+            "content": {
+              "video_url": "https://example.com/out.mp4"
+            }
+          }
+        }
+      ],
+      "member": "arkVideoStatus",
+      "expected": {
+        "id": "task_gateway",
+        "status": "running"
+      }
+    },
+    {
+      "name": "Ark renderer reports failure on a refunded task",
+      "hook": "native",
+      "args": [
+        {},
+        {
+          "task_id": "task_gateway",
+          "status": "FAILURE",
+          "fail_reason": "Generation failed"
+        }
+      ],
+      "member": "arkVideoStatus",
+      "expected": {
+        "id": "task_gateway",
+        "status": "failed",
+        "error": {
+          "message": "Generation failed"
+        }
+      }
+    },
+    {
+      "name": "seedance-2.0-guanfang-anmiao submits through the Ark seconds endpoint",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.0-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/api/v3/anmiao/contents/generations/tasks",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "doubao-seedance-2-0-260128",
+          "content": [
+            {
+              "type": "text",
+              "text": "Kite"
+            }
+          ],
+          "duration": 5,
+          "resolution": "720p",
+          "ratio": "16:9"
+        }
+      }
+    },
+    {
+      "name": "seedance-2.0-guanfang-anmiao queries through the Ark seconds endpoint",
+      "hook": "buildQueryRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.0-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          },
+          "taskId": "995"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/api/v3/anmiao/contents/generations/tasks/995",
+        "method": "GET",
+        "headers": {
+          "Authorization": "Bearer fixture"
+        }
+      }
+    },
+    {
+      "name": "seedance-2.0-guanfang-anmiao prices fixed requested seconds",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.0-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        }
+      ],
+      "expected": {
+        "seconds": 5,
+        "resolution": "720p"
+      }
+    },
+    {
+      "name": "seedance-2.0-guanfang-anmiao completes with zero tokens after upstream deducted by seconds",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.0-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        },
+        {
+          "status": "succeeded",
+          "duration": 5,
+          "usage": {
+            "completion_tokens": 0,
+            "output_seconds": 5
+          },
+          "content": {
+            "video_url": "https://example.com/video.mp4"
+          }
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "SUCCESS",
+        "progress": "100%",
+        "url": "https://example.com/video.mp4"
+      }
+    },
+    {
+      "name": "seedance-2.0-anmiao-quannengcankao sends DreamBuilder reference images via the media protocol",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.0-anmiao-quannengcankao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9",
+            "referenceImages": [
+              "https://example.com/kite.png"
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "seedance-2.0-anmiao-quannengcankao",
+          "prompt": "Kite",
+          "params": {
+            "resolution": "720p",
+            "duration": "5",
+            "aspect_ratio": "16:9",
+            "image_url": [
+              "https://example.com/kite.png"
+            ],
+            "video_url": [],
+            "audio_url": [],
+            "version": "Mini"
+          }
+        }
+      }
+    },
+    {
+      "name": "seedance-2.0-anmiao-quannengcankao refuses reference video until its line surcharge is configured",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.0-anmiao-quannengcankao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9",
+            "referenceImages": [
+              "https://example.com/kite.png"
+            ],
+            "referenceVideos": [
+              "https://example.com/ref.mp4"
+            ]
+          }
+        }
+      ],
+      "expectedError": "Reference video pricing is unavailable on this seconds route"
+    },
+    {
+      "name": "seedance-2.5-guanfang-anmiao submits through the Ark seconds endpoint",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.5-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/api/v3/anmiao/contents/generations/tasks",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "doubao-seedance-2-5-260628",
+          "content": [
+            {
+              "type": "text",
+              "text": "Kite"
+            }
+          ],
+          "duration": 5,
+          "resolution": "720p",
+          "ratio": "16:9"
+        }
+      }
+    },
+    {
+      "name": "seedance-2.5-guanfang-anmiao queries through the Ark seconds endpoint",
+      "hook": "buildQueryRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.5-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          },
+          "taskId": "995"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/api/v3/anmiao/contents/generations/tasks/995",
+        "method": "GET",
+        "headers": {
+          "Authorization": "Bearer fixture"
+        }
+      }
+    },
+    {
+      "name": "seedance-2.5-guanfang-anmiao prices fixed requested seconds",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.5-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        }
+      ],
+      "expected": {
+        "seconds": 5,
+        "resolution": "720p"
+      }
+    },
+    {
+      "name": "seedance-2.5-guanfang-anmiao completes with zero tokens after upstream deducted by seconds",
+      "hook": "parseTaskResult",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.5-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9"
+          }
+        },
+        {
+          "status": "succeeded",
+          "duration": 5,
+          "usage": {
+            "completion_tokens": 0,
+            "output_seconds": 5
+          },
+          "content": {
+            "video_url": "https://example.com/video.mp4"
+          }
+        },
+        {
+          "status": 200
+        }
+      ],
+      "expected": {
+        "status": "SUCCESS",
+        "progress": "100%",
+        "url": "https://example.com/video.mp4"
+      }
+    },
+    {
+      "name": "seedance-2.5-anmiao-quannengcankao sends DreamBuilder reference images via the media protocol",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.5-anmiao-quannengcankao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9",
+            "referenceImages": [
+              "https://example.com/kite.png"
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "seedance-2.5-anmiao-quannengcankao",
+          "prompt": "Kite",
+          "params": {
+            "resolution": "720p",
+            "duration": "5",
+            "aspect_ratio": "16:9",
+            "image_url": [
+              "https://example.com/kite.png"
+            ],
+            "video_url": [],
+            "audio_url": []
+          }
+        }
+      }
+    },
+    {
+      "name": "seedance-2.5-anmiao-quannengcankao refuses reference video until its line surcharge is configured",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.5-anmiao-quannengcankao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": 5,
+            "ratio": "16:9",
+            "referenceImages": [
+              "https://example.com/kite.png"
+            ],
+            "referenceVideos": [
+              "https://example.com/ref.mp4"
+            ]
+          }
+        }
+      ],
+      "expectedError": "Reference video pricing is unavailable on this seconds route"
+    },
+    {
+      "name": "Seconds-priced video rejects automatic duration",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "baseUrl": "https://api.lk888.ai",
+          "authHeader": "fixture",
+          "path": "/yux8-media/videos",
+          "model": "seedance-2.0-guanfang-anmiao",
+          "requestBody": {
+            "prompt": "Kite",
+            "resolution": "720p",
+            "duration": -1,
+            "ratio": "16:9"
+          }
+        }
+      ],
+      "expectedError": "Seconds pricing requires a fixed duration"
+    },
+    {
+      "name": "minimax-h3 request 1 maps the documented media parameters",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-minimax-h3",
+          "requestBody": {
+            "model": "yux8-minimax-h3",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 4,
+            "resolution": "4K",
+            "ratio": "21:9"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "minimax-h3",
+          "prompt": "A paper boat drifting",
+          "params": {
+            "duration": "4",
+            "resolution": "4K",
+            "aspect_ratio": "21:9",
+            "mode": "shouweizhen"
+          }
+        }
+      }
+    },
+    {
+      "name": "minimax-h3 request 1 meters the normalized duration and resolution",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-minimax-h3",
+          "requestBody": {
+            "model": "yux8-minimax-h3",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 4,
+            "resolution": "4K",
+            "ratio": "21:9"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "seconds": 4,
+        "resolution": "4k"
+      }
+    },
+    {
+      "name": "minimax-h3 request 2 maps the documented media parameters",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-minimax-h3",
+          "requestBody": {
+            "model": "yux8-minimax-h3",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "resolution": "768P",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ],
+            "mode": "cankaosheng"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "minimax-h3",
+          "prompt": "A paper boat drifting",
+          "params": {
+            "duration": "5",
+            "resolution": "768P",
+            "aspect_ratio": "16:9",
+            "mode": "cankaosheng",
+            "image_url": [
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "minimax-h3 request 2 meters the normalized duration and resolution",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-minimax-h3",
+          "requestBody": {
+            "model": "yux8-minimax-h3",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "resolution": "768P",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ],
+            "mode": "cankaosheng"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "seconds": 5,
+        "resolution": "768p"
+      }
+    },
+    {
+      "name": "minimax-h3-max request 3 maps the documented media parameters",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "resolution": "480P"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "minimax-h3-max",
+          "prompt": "A paper boat drifting",
+          "params": {
+            "duration": "5",
+            "resolution": "480P",
+            "aspect_ratio": "16:9",
+            "mode": "wensheng"
+          }
+        }
+      }
+    },
+    {
+      "name": "minimax-h3-max request 3 meters the normalized duration and resolution",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "resolution": "480P"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "seconds": 5,
+        "resolution": "480p"
+      }
+    },
+    {
+      "name": "minimax-h3-max request 4 maps the documented media parameters",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "resolution": "768P",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ]
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "minimax-h3-max",
+          "prompt": "A paper boat drifting",
+          "params": {
+            "duration": "5",
+            "resolution": "768P",
+            "aspect_ratio": "16:9",
+            "mode": "shouweizhen",
+            "images": [
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "minimax-h3-max request 4 meters the normalized duration and resolution",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "resolution": "768P",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ]
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "seconds": 5,
+        "resolution": "768p"
+      }
+    },
+    {
+      "name": "kling-v4-flash request 5 maps the documented media parameters",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-kling-v4-flash",
+          "requestBody": {
+            "model": "yux8-kling-v4-flash",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 3,
+            "resolution": "720P",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ],
+            "ratio": "adaptive"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "kling-v4-flash",
+          "prompt": "A paper boat drifting",
+          "params": {
+            "duration": "3",
+            "resolution": "720p",
+            "aspect_ratio": "adaptive",
+            "image_url": [
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "kling-v4-flash request 5 meters the normalized duration and resolution",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-kling-v4-flash",
+          "requestBody": {
+            "model": "yux8-kling-v4-flash",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 3,
+            "resolution": "720P",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ],
+            "ratio": "adaptive"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "seconds": 3,
+        "resolution": "720p"
+      }
+    },
+    {
+      "name": "kling-v4-video request 6 maps the documented media parameters",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-kling-v4-video",
+          "requestBody": {
+            "model": "yux8-kling-v4-video",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 30,
+            "resolution": "1080P",
+            "referenceImages": [
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ],
+            "ratio": "21:9"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "kling-v4-video",
+          "prompt": "A paper boat drifting",
+          "params": {
+            "duration": "30",
+            "resolution": "1080p",
+            "aspect_ratio": "21:9",
+            "image_url": [
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "kling-v4-video request 6 meters the normalized duration and resolution",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-kling-v4-video",
+          "requestBody": {
+            "model": "yux8-kling-v4-video",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 30,
+            "resolution": "1080P",
+            "referenceImages": [
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ],
+            "ratio": "21:9"
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "seconds": 30,
+        "resolution": "1080p"
+      }
+    },
+    {
+      "name": "magi-2 request 7 maps the documented media parameters",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-magi-2",
+          "requestBody": {
+            "model": "yux8-magi-2",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 4,
+            "resolution": "1080P",
+            "referenceImages": [
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ]
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "magi-2",
+          "prompt": "A paper boat drifting",
+          "params": {
+            "duration": "4",
+            "resolution": "1080p",
+            "aspect_ratio": "16:9",
+            "mode": "shouweizhen",
+            "images": [
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "magi-2 request 7 meters the normalized duration and resolution",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-magi-2",
+          "requestBody": {
+            "model": "yux8-magi-2",
+            "prompt": "A paper boat drifting",
+            "n": 1,
+            "duration": 4,
+            "resolution": "1080P",
+            "referenceImages": [
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ]
+          },
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos"
+        }
+      ],
+      "expected": {
+        "seconds": 4,
+        "resolution": "1080p"
+      }
+    },
+    {
+      "name": "kling-v4-video rejects referenceVideos outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-kling-v4-video",
+          "requestBody": {
+            "model": "yux8-kling-v4-video",
+            "prompt": "A paper boat drifting",
+            "referenceVideos": [
+              "https://example.com/ref.mp4"
+            ]
+          }
+        }
+      ],
+      "expectedError": "Reference video pricing is unavailable"
+    },
+    {
+      "name": "kling-v4-flash rejects duration outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-kling-v4-flash",
+          "requestBody": {
+            "model": "yux8-kling-v4-flash",
+            "prompt": "A paper boat drifting",
+            "duration": 21
+          }
+        }
+      ],
+      "expectedError": "duration must be an integer from 3 to 20"
+    },
+    {
+      "name": "minimax-h3-max rejects resolution outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "A paper boat drifting",
+            "resolution": "2K"
+          }
+        }
+      ],
+      "expectedError": "Unsupported video resolution"
+    },
+    {
+      "name": "magi-2 rejects ratio outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-magi-2",
+          "requestBody": {
+            "model": "yux8-magi-2",
+            "prompt": "A paper boat drifting",
+            "ratio": "adaptive"
+          }
+        }
+      ],
+      "expectedError": "Unsupported aspect ratio"
+    },
+    {
+      "name": "minimax-h3 rejects mode outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-minimax-h3",
+          "requestBody": {
+            "model": "yux8-minimax-h3",
+            "prompt": "A paper boat drifting",
+            "mode": "cankaosheng",
+            "referenceImages": [
+              "https://example.com/still.png",
+              "https://example.com/still.png",
+              "https://example.com/still.png",
+              "https://example.com/still.png",
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      ],
+      "expectedError": "Expected at most 5"
+    },
+    {
+      "name": "kling-v4-flash rejects referenceImages outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-kling-v4-flash",
+          "requestBody": {
+            "model": "yux8-kling-v4-flash",
+            "prompt": "A paper boat drifting",
+            "referenceImages": [
+              "https://example.com/still.png",
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      ],
+      "expectedError": "Expected at most 1"
+    },
+    {
+      "name": "minimax-h3-max rejects mode outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "A paper boat drifting",
+            "mode": "wensheng",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ]
+          }
+        }
+      ],
+      "expectedError": "Text mode does not allow references"
+    },
+    {
+      "name": "kling-v4-video rejects params outside the published billing envelope",
+      "hook": "extractUsage",
+      "args": [
+        {
+          "model": "yux8-kling-v4-video",
+          "requestBody": {
+            "model": "yux8-kling-v4-video",
+            "prompt": "A paper boat drifting",
+            "params": {
+              "video_url": [
+                "https://example.com/ref.mp4"
+              ]
+            }
+          }
+        }
+      ],
+      "expectedError": "Use top-level video parameters"
+    },
+    {
+      "name": "yux8-minimax-h3-max accepts documented parameter types and frame order",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "Paper boat",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ],
+            "lastFrameImageUrl": "https://example.com/end.png"
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "minimax-h3-max",
+          "prompt": "Paper boat",
+          "params": {
+            "duration": "5",
+            "resolution": "480P",
+            "aspect_ratio": "16:9",
+            "mode": "shouweizhen",
+            "images": [
+              "https://example.com/still.png",
+              "https://example.com/end.png"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "yux8-magi-2 accepts documented parameter types and frame order",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-magi-2",
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos",
+          "requestBody": {
+            "model": "yux8-magi-2",
+            "prompt": "Paper boat",
+            "generate_audio": true
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "magi-2",
+          "prompt": "Paper boat",
+          "params": {
+            "duration": "5",
+            "resolution": "1080p",
+            "aspect_ratio": "16:9",
+            "mode": "shouweizhen",
+            "generate_audio": true
+          }
+        }
+      }
+    },
+    {
+      "name": "H3 Max first and last frames let the upstream choose the aspect ratio",
+      "hook": "buildSubmitRequest",
+      "args": [
+        {
+          "model": "yux8-minimax-h3-max",
+          "baseUrl": "https://api.lk888.ai",
+          "apiKey": "fixture",
+          "path": "/yux8-media/videos",
+          "requestBody": {
+            "model": "yux8-minimax-h3-max",
+            "prompt": "Paper boat",
+            "referenceImages": [
+              "https://example.com/still.png"
+            ],
+            "lastFrameImageUrl": "https://example.com/end.png",
+            "ratio": "adaptive"
+          }
+        }
+      ],
+      "expected": {
+        "url": "https://api.lk888.ai/v1/media/generate",
+        "method": "POST",
+        "headers": {
+          "Authorization": "Bearer fixture",
+          "Content-Type": "application/json"
+        },
+        "body": {
+          "model": "minimax-h3-max",
+          "prompt": "Paper boat",
+          "params": {
+            "duration": "5",
+            "resolution": "480P",
+            "mode": "shouweizhen",
+            "images": [
+              "https://example.com/still.png",
+              "https://example.com/end.png"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
