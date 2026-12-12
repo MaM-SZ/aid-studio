@@ -185,6 +185,7 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
         submission.setRequestJson(AssistantMainInputContract.validatedJson(providerRequest,
                 context.getBinding().getInputSchemaJson()));
         NativeSubmittedAnswerReceipt.enable(catalog.bindings(), providerRequest);
+        NativeContextDemandProjection.bindContractReferences(providerRequest, catalog.tools(), catalog.bindings());
         submission.setOutputSchemaJson(null);
         submission.setNativeToolsJson(catalog.tools().toJSONString(JSONWriter.Feature.WriteMapNullValue));
         submission.setNativeToolBindingsJson(catalog.bindings().toJSONString(JSONWriter.Feature.WriteMapNullValue));
@@ -308,7 +309,7 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
         }
         if ("TOOL".equals(action))
             arguments = canonicalToolArguments(arguments, template,
-                    trustedBindings.envelope().getString("schemaVersion"), verifiedCall.trustedContractDigest(), sourceIdentity);
+                    trustedBindings.envelope(), verifiedCall.trustedContractDigest(), sourceIdentity);
         boolean visibleAsk = NativeAskVisibleContextContract.applies(trustedBindings.envelope().getString("schemaVersion"), action);
         if (visibleAsk) {
             CONTROL_V1.requireAskSecurity(arguments);
@@ -567,7 +568,7 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
             JSONObject binding = verified.binding();
             JSONObject template = binding.getJSONObject("payloadTemplate");
             arguments = canonicalToolArguments(arguments, template,
-                    trustedBindings.envelope().getString("schemaVersion"), verified.trustedContractDigest(), sourceIdentity);
+                    trustedBindings.envelope(), verified.trustedContractDigest(), sourceIdentity);
             validateConfiguredOutput(frozenAgentBinding, visible, call, arguments);
             JSONObject payload = executionToolPayload(template);
             String stableStepId = payload.getString("stableStepId");
@@ -616,9 +617,13 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
     }
 
     /** Single and batched reads compile the same trusted bindings before strict execution validation. */
-    private static JSONObject canonicalToolArguments(JSONObject arguments, JSONObject template, String schemaVersion,
+    private static JSONObject canonicalToolArguments(JSONObject arguments, JSONObject template, JSONObject bindings,
                                                      String contractDigest, NativeRejectedSourceIdentity sourceIdentity)
     {
+        String schemaVersion = bindings.getString("schemaVersion");
+        if (!NativeContextDemandProjection.allowsContractRead(bindings, template, arguments))
+            throw new NativeDecisionValidationRejectedException(
+                    AssistantDecisionValidationFeedback.argumentSchemaMismatch(contractDigest), sourceIdentity);
         if (NativeAssistantBindingPolicy.hostInputs(schemaVersion) && template.containsKey(CAPABILITY_SCHEMA))
             arguments = NativeHostFixedToolInput.arguments(arguments, template.getJSONObject(CAPABILITY_SCHEMA));
         if (template.containsKey(NativeHostNodeInput.FIELD))
@@ -1181,6 +1186,12 @@ public class NativeAssistantLoopExecutor implements AssistantLoopExecutor
             if (!NativeSubmittedAnswerReceipt.VERSION.equals(envelope.get(NativeSubmittedAnswerReceipt.BINDING_FIELD)))
                 fail("原生已提交回答回执协议无效");
             envelopeFields.add(NativeSubmittedAnswerReceipt.BINDING_FIELD);
+        }
+        if (envelope.containsKey(NativeContextDemandProjection.CONTRACT_REFERENCES)) {
+            if (!NativeContextDemandProjection.validContractReferences(
+                    envelope.get(NativeContextDemandProjection.CONTRACT_REFERENCES)))
+                fail("原生目录契约引用绑定无效");
+            envelopeFields.add(NativeContextDemandProjection.CONTRACT_REFERENCES);
         }
         if (envelope.containsKey(FlowScreenplayDecisionContract.DESIGN_DELIVERY)) {
             if (!Boolean.TRUE.equals(envelope.get(FlowScreenplayDecisionContract.DESIGN_DELIVERY)))
