@@ -1079,6 +1079,10 @@ export default function AgentVersionPanel({ active }: { active: boolean }) {
     value: item.modelCode, disabled: !item.available,
     label: `${item.modelName || item.modelCode}${item.providerName ? ` · ${item.providerName}` : ''}${item.available ? '' : `（${item.unavailableReason || '不可用'}）`}`
   }));
+  const selectableModelOptions = modelOptions.map((option) => ({
+    ...option,
+    disabled: option.disabled && !selectableModelCodes?.includes(option.value)
+  }));
   const unresolvedSkillVersionIds = editorBindingResolution?.unresolvedSkillVersionIds || [];
   const unresolvedToolCodes = editorBindingResolution?.unresolvedToolCodes || [];
   const unresolvedSkillLabels = unresolvedSkillVersionIds.map((id) => {
@@ -1261,7 +1265,7 @@ export default function AgentVersionPanel({ active }: { active: boolean }) {
               <RuntimeAgentResponsePolicyFields />
               <Form.Item name="modelCapabilityCode" label="能力协议"><Select disabled options={[{ value: 'text.chat', label: 'text.chat' }]} /></Form.Item>
               <Form.Item name="selectableModelCodes" label="允许模型" rules={[{ required: true, type: 'array', min: 1 }]}>
-                <Select mode="multiple" showSearch optionFilterProp="label" options={modelOptions}
+                <Select mode="multiple" showSearch optionFilterProp="label" options={selectableModelOptions}
                   onChange={(codes: string[]) => {
                     const currentDefault = editorForm.getFieldValue('defaultModelCode');
                     if (!codes.includes(currentDefault)) {
